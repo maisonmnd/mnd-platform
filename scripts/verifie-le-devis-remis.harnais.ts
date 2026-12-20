@@ -433,7 +433,7 @@ dit(10, 'la marque ne se pose ni sur une commande de la Boutique, ni deux fois',
 const tabs = source('src/apps/couronne/Tabs.tsx');
 dit(10, 'Ma Couronne : la cloche, la pastille et « Mes commandes » ne montrent qu un devis remis', [true, true, true, true, true], [
   /i\.clientId === clientId && i\.kind === 'devis' && visiblePourElle\(i\)/.test(tabs),
-  /\(estCommandeBoutique\(i\) \|\| \(i\.kind === 'devis' && lisibleParElle\(i\)\)\) && i\.status !== 'brouillon'/.test(tabs),
+  /\(estCommandeBoutique\(i\) \|\| \(i\.kind === 'devis' && lisibleParElle\(i\)\) \|\| estVenteDirecteDeLaCaisse\(i\)\) && i\.status !== 'brouillon'/.test(tabs),
   /devis\.filter\(\(x\) => attendElle\(x, todayIso\(\)\)/.test(tabs),
   /const apres = apresLeGeste\(i, g, todayIso\(\)\);/.test(tabs), /const geste = gesteDeLaCliente\(d, todayIso\(\)\);/.test(tabs),
 ]);

@@ -229,7 +229,7 @@ dit('le choix de la caisse ne s ouvre qu à qui peut la changer', true,
 dit('un versement par part, chacun avec sa caisse', true,
   /\.\.\.\(p\.caisse \? \{ cashbox: p\.caisse \} : \{\}\),/.test(regle) && (caisse.match(/versementsDesParts\(parts, \{/g) ?? []).length >= 3);
 /* La caisse qui naît avant l'écriture de la pièce neuve : le repère trouvé, sinon l'épreuve crie (garde indexOf ≥ 0). */
-const iNait = caisse.indexOf('if (caisseANaitre && !mndPay && pay) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre));');
+const iNait = caisse.indexOf('if (caisseANaitre && !mndPay && pay && !venteNonPayee) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre));');
 const iEcrit = iNait >= 0 ? caisse.indexOf('setInvoices((prev) => verseSurLaPiece<Invoice>(prev, inv));', iNait) : -1;
 dit('la caisse qui manque naît AVANT que l argent s écrive', true, iNait > 0 && iEcrit > iNait);
 dit('une année antérieure : la caisse des années passées, par la règle (le jour du rituel compte)', true,
@@ -252,7 +252,7 @@ dit('la Caisse suit la même règle, offre les deux moyens neufs, fait naître l
 dit('le reste d une facture aussi : la caisse se déduit du paiement et naît au versement, dans la vente', [true, true, true, true],
   [/const ouvreLEncaissement = \(d: Invoice\) => navigate\(VERS\.encaisserLaPiece\(d\.id\)/.test(factures),
     /comptantXof: mndPay \? 0 : resteDuGeste, moyen: pay, caisse: activeCashbox \|\| undefined, idDuComptant: idDuReste,/.test(caisse),
-    /if \(caisseANaitre && !mndPay && pay\) cashboxesStore\.set\(\(prev\) => poseLaCaisse\(prev, caisseANaitre\)\);/.test(caisse),
+    /if \(caisseANaitre && !mndPay && pay && !venteNonPayee\) cashboxesStore\.set\(\(prev\) => poseLaCaisse\(prev, caisseANaitre\)\);/.test(caisse),
     /avecLesMoyensDeLaMaison\(methods, signalement\.moyen\)/.test(factures)]);
 dit('la fiche du personnel n ouvre plus de caisse de caissier', false, /caisseNeuveDuCaissier|Ouvrir sa caisse/.test(personnel));
 

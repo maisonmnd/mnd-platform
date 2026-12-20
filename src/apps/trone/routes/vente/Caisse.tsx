@@ -146,10 +146,31 @@ import { motDuLienRegler } from '../../../../shared/regler-par-fedapay-pur';
 import { cheminDeLaConversation } from '../../../../shared/conversations';
 import { appelDe } from '../../../../shared/civilite';
 import { noteLaProposition } from '../../../../shared/la-gamme-au-bon-moment-pur';
+import { useEnvoiDeLaPiece } from './envoi-de-la-piece';
+import { supabase } from '../../../../shared/supabase';
 
 /** L'heure du comptoir (HH:MM) : chaque versement écrit ici la porte, pour
     que la garde d'un autre poste puisse dire « Réglée à HH:MM » (P5, L15). */
 const heureDuComptoir = (): string => new Date().toTimeString().slice(0, 5);
+
+/** LA FACTURE NON PAYÉE ATTEINT-ELLE LE SERVEUR ? — 19 décembre 2026.
+    Le lien « Régler » d'une pièce sans rendez-vous se demande à la fonction
+    `terminer-et-regler`, qui lit la pièce DANS LA BASE. La Caisse écrit
+    d'abord au poste (la synchronisation part 250 ms après), et l'envoi ne
+    doit pas partir avant que la pièce soit là : sinon le serveur répond
+    « introuvable » et le lien manque au message. On attend donc la ligne,
+    un quart de seconde à la fois, six secondes au plus. Sans réseau, on
+    rend `false` : la facture reste enregistrée non payée, et l'envoi se
+    refait depuis Factures. */
+const attendreLaPieceAuServeur = async (pieceId: string, essais = 24): Promise<boolean> => {
+  if (!supabase) return false;
+  for (let essai = 0; essai < essais; essai += 1) {
+    const { data } = await supabase.from('invoices').select('id').eq('id', pieceId).maybeSingle();
+    if (data) return true;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return false;
+};
 
 /** La tuile MND PAY dans la grille des moyens : un moyen à part, qui ne
     s'encaisse pas d'un bouton mais par la confirmation du prestataire. */
@@ -225,6 +246,8 @@ export default function Caisse() {
   const [invoices, setInvoices] = usePiecesDeLaMaison();
   const [cashboxes] = useCashboxes();
   const [methods] = usePaymentMethods();
+  /* L'ENVOI DE LA FACTURE PAR WHATSAPP, LE MÊME QUE FACTURES — 19 décembre 2026. */
+  const envoiDeLaPiece = useEnvoiDeLaPiece();
 
   const [cart, setCart] = useState<Record<string, CartLine>>({});
   /* GARDE ANTI DOUBLE-CLIC. Le chemin « Lien WhatsApp » attend la generation du
@@ -622,7 +645,13 @@ export default function Caisse() {
      rythme et tarifer le suivant comme celui-ci. */
   /* `avisGoogle` (3 décembre 2026, Portes, V3) : la conversation de l'avis de
      sa première venue, le mot déjà écrit (vente/apres-l-encaissement). */
-  const [reussite, setReussite] = useState<{ montant: string; detail: string; invoiceId: string; clientId: string; serviceIds: string[]; rituelId?: string; jour: string; longueur: LongueurId; avisDeLaGarde?: string; avisGoogle?: string } | null>(null);
+  const [reussite, setReussite] = useState<{ montant: string; detail: string; invoiceId: string; clientId: string; serviceIds: string[]; rituelId?: string; jour: string; longueur: LongueurId; avisDeLaGarde?: string; avisGoogle?: string; nonPaye?: boolean } | null>(null);
+  /* LA VENTE LIBRE EN NON PAYÉ — 19 décembre 2026 : « quand j'effectue une
+     vente de produit directement dans la caisse je veux la possibilité
+     d'enregistrer la facture en non payé et réclamer l'argent par le lien de
+     règlement en envoyant la facture » (Yéman). Aucune contrepartie n'entre :
+     la pièce naît « envoyée », ses lignes et son stock suivent la vente, et
+     la facture part sur son WhatsApp avec le lien « Régler ». */
   /* CE QUI VOYAGE AVEC LE RENDEZ-VOUS (Portes, V6, 15 décembre 2026) : la
      capture lue (`&capture=`) et les espèces d'un TPE de poche (`&especes=`).
      Posées une fois la vente ouverte (`pose`) ; la capture se marque
@@ -1997,6 +2026,29 @@ export default function Caisse() {
     : 0;
   const verdictDuCredit = peutPartirDevant(payeurDuTicket?.plafondCreditXof, duAilleurs, resteApresParts);
   const alerteCredit = partielPossible && !verdictDuCredit.autorise;
+  /* ══ LA VENTE LIBRE PEUT PARTIR SANS ENCAISSER — 19 décembre 2026 ═══════
+     Le bouton n'existe que sur un ticket à part (genre « panier »), sans
+     rendez-vous, sans pièce reprise, sans genre V5, sans pièce déjà émise,
+     et hors de l'écran de réussite. Il lui faut une fiche cliente (la
+     facture se retrouve dans son compte Ma Couronne) et le ticket doit être
+     simple : ni avoir, ni parts, ni pourboire, ni devise, ni acompte. Ces
+     gardes sont dites par le titre du bouton, jamais en silence. L'argent,
+     lui, ne manque pas : la pièce naît « envoyée », sans aucun versement, et
+     son lien « Régler » part sur son WhatsApp. */
+  const nonPayeVisible = genre === 'panier' && !apptToSettle && !rituelChoisi && !resteDePiece && !genreV5
+    && !verrou && !ticketVide && !reussite;
+  const nonPayePossible = nonPayeVisible && !!posClient && !occupe && !fxOnEff && posAvoir === 0
+    && parts.length === 0 && pourboire === 0 && devisMissing.length === 0 && ticket.acompteXof === 0 && !pieceEmise;
+  const pourquoiNonPayeImpossible = (): string | undefined => {
+    if (!posClient) return 'Choisissez une cliente : la facture s’adresse à sa fiche et se retrouve dans son compte Ma Couronne.';
+    if (occupe) return 'Vérification en cours…';
+    if (fxOnEff) return 'Retirez la devise étrangère : une facture non payée se règle en francs.';
+    if (posAvoir > 0 || parts.length > 0 || pourboire > 0) return 'Retirez l’avoir, les parts et le pourboire : la facture non payée ne les encaisse pas.';
+    if (devisMissing.length > 0) return 'Un montant sur devis manque au ticket.';
+    if (ticket.acompteXof > 0) return 'Un acompte est déjà sur le ticket : encaissez-le ou retirez-le.';
+    if (pieceEmise) return 'La pièce est déjà émise : rouvrez le ticket.';
+    return undefined;
+  };
   /* Elle donne moins que le dû : ses billets deviennent une part en espèces,
      et le reste attend un autre moyen, à choisir. */
   const partEspecesPossible = enEspeces && donne > 0 && donne < resteApresParts;
@@ -2617,22 +2669,35 @@ export default function Caisse() {
   /* `mndPay` : la demande que FedaPay vient de confirmer. C'est ELLE qui ferme
      le ticket (le panneau appelle ce geste), avec le montant réellement payé,
      sa caisse et son moyen. Sans elle, le moyen choisi règle le reste. */
-  const checkout = async (mndPay?: DemandeMndPay, partiel = false) => {
+  const checkout = async (mndPay?: DemandeMndPay, partiel = false, nonPaye = false) => {
+    /* LA VENTE LIBRE SANS ENCAISSEMENT — 19 décembre 2026. Le troisième
+       paramètre est le geste exprès « Enregistrer non payé » : une vente à
+       part, une cliente dans sa fiche, aucun argent, aucune part, aucun avoir,
+       aucun pourboire. Le reste du chemin est celui de la vente libre : les
+       remises, le code, le soin offert et le stock suivent la vente ; seuls
+       les versements, la caisse et le reçu se taisent. La pièce naît
+       « envoyée » avec tout son dû, puis son lien « Régler » part. */
+    const venteNonPayee = nonPaye && !mndPay && !partiel;
     if (ticketVide || devisMissing.length > 0) return;
-    if (pay === MND && !mndPay) return;
-    /* LE TICKET VERROUILLÉ (V2) : sa pièce est émise pour le serveur, rien ne
-       s'encaisse d'un bouton ; « Rouvrir » reprend la pièce (V3). Un moyen du
-       serveur touché n'écrit rien non plus : son panneau fait la demande. */
-    if (verrou || (optionServeur && !mndPay)) return;
-    /* LE PAIEMENT EN PARTIE (V3) : les parts posées s'écrivent, le reste attend
-       sur la pièce ; il ne demande alors ni moyen, ni trace, ni monnaie. */
-    if (partiel && (!!mndPay || !partielPossible)) return;
-    /* UN GENRE DE V5 (une échéance, une carte, un avoir) : ni FedaPay, ni
-       paiement en partie, ni parts ; un moyen que le genre refuse (MTN noté,
-       le terminal) ne s'encaisse pas, sa raison est dite ; un refus déjà dit
-       se rouvre d'abord. */
-    if (genreV5 && (mndPay || partiel || parts.length > 0 || moyenRefuseV5 || avisV5 || montantV5 <= 0)) return;
-    const resteDuGeste = partiel ? 0 : resteApresParts;
+    if (venteNonPayee) {
+      if (apptToSettle || rituelChoisi || resteDePiece || genreV5 || verrou || pieceEmise || !posClient
+        || parts.length > 0 || posAvoir > 0 || pourboire > 0 || fxOnEff || ticket.acompteXof > 0) return;
+    } else {
+      if (pay === MND && !mndPay) return;
+      /* LE TICKET VERROUILLÉ (V2) : sa pièce est émise pour le serveur, rien ne
+         s'encaisse d'un bouton ; « Rouvrir » reprend la pièce (V3). Un moyen du
+         serveur touché n'écrit rien non plus : son panneau fait la demande. */
+      if (verrou || (optionServeur && !mndPay)) return;
+      /* LE PAIEMENT EN PARTIE (V3) : les parts posées s'écrivent, le reste attend
+         sur la pièce ; il ne demande alors ni moyen, ni trace, ni monnaie. */
+      if (partiel && (!!mndPay || !partielPossible)) return;
+      /* UN GENRE DE V5 (une échéance, une carte, un avoir) : ni FedaPay, ni
+         paiement en partie, ni parts ; un moyen que le genre refuse (MTN noté,
+         le terminal) ne s'encaisse pas, sa raison est dite ; un refus déjà dit
+         se rouvre d'abord. */
+      if (genreV5 && (mndPay || partiel || parts.length > 0 || moyenRefuseV5 || avisV5 || montantV5 <= 0)) return;
+    }
+    const resteDuGeste = venteNonPayee ? 0 : partiel ? 0 : resteApresParts;
     if (!mndPay && resteDuGeste > 0 && !traceDuMoyenOk) return;
     /* Rien de choisi, ou des espèces qui ne couvrent pas le dû : on n'encaisse pas. */
     if (!mndPay && resteDuGeste > 0 && (!pay || especesCourtes)) return;
@@ -2646,8 +2711,9 @@ export default function Caisse() {
     /* Des parts qui dépassent le net (il a baissé après elles) : on en retire une d'abord. */
     if (!mndPay && partsDebordent) return;
     /* « Qui encaisse ? » d'abord, quand le poste ne le sait pas (P2). La
-       confirmation de FedaPay, elle, n'attend pas : l'argent est déjà là. */
-    if (!mndPay && quiManque) return;
+       confirmation de FedaPay, elle, n'attend pas : l'argent est déjà là.
+       La vente non payée n'a rien à encaisser : elle ne demande pas de main. */
+    if (!venteNonPayee && !mndPay && quiManque) return;
     /* Une part se vérifie encore (sa référence MTN) : elle se pose d'abord. */
     if (!mndPay && prouveEnCours) return;
     if (submitting.current) return;
@@ -2881,13 +2947,13 @@ export default function Caisse() {
     setVeilleDeLaPiece(null);
     /* La caisse du paiement naît au premier argent qui y entre (21 octobre
        2026 ; le chèque le faisait depuis le 18). */
-    if (caisseANaitre && !mndPay && pay) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre));
+    if (caisseANaitre && !mndPay && pay && !venteNonPayee) cashboxesStore.set((prev) => poseLaCaisse(prev, caisseANaitre));
     const client = branchClients.find((c) => c.id === clientId);
     const grossXof = lines.reduce((s, l) => s + l.unit * l.qty, 0);
     /* LES FRAIS DE CARTE DU TERMINAL (P6, revue du lot, 1.4) : ceux des parts,
        puis ceux du reste quand c'est la Maison qui les ajoute. FedaPay les
        compte dans sa demande ; l'argent en devise n'en porte pas. */
-    const fraisDuReste = !mndPay && !partiel && fraisDuPaiement?.qui === 'maison' && optionDuPay === 'terminal' ? fraisDuPaiement.fraisXof : 0;
+    const fraisDuReste = !venteNonPayee && !mndPay && !partiel && fraisDuPaiement?.qui === 'maison' && optionDuPay === 'terminal' ? fraisDuPaiement.fraisXof : 0;
     const totalFrais = parts.reduce((n, x) => n + (x.fraisCarteXof ?? 0), 0) + fraisDuReste;
     const lignesDesFrais = totalFrais > 0 ? [ligneDesFraisDeCarte(totalFrais, `il-frais-${uid()}`, tauxDe(settings.frais, 'carteTerminalPct'))] : [];
     const lignesDuTicket = lines.map((l) => figeLaLigne(ligneFacture(l.n, l.unit, l.qty, l.discEff), null));
@@ -2906,8 +2972,8 @@ export default function Caisse() {
     const caisseFinale = mndPay ? CAISSE_MND_PAY : partsReglentTout ? (parts[0].caisse ?? '') : activeCashbox;
     /* Le pourboire que FedaPay a fait payer, quand c'est lui qui ferme : la
        case a pu changer entre la demande et le vert. */
-    const pourboireRecu = mndPay ? Math.max(0, Math.round(mndPay.pourboireXof ?? 0)) : pourboire;
-    const avecPourboire = pourboireRecu > 0 && beneficiaires.length > 0;
+    const pourboireRecu = venteNonPayee ? 0 : mndPay ? Math.max(0, Math.round(mndPay.pourboireXof ?? 0)) : pourboire;
+    const avecPourboire = !venteNonPayee && pourboireRecu > 0 && beneficiaires.length > 0;
     /* ══ LE RESTE D'UNE FACTURE SANS RENDEZ-VOUS — 10 décembre 2026 (Portes, V4, écran E) ══
        Le versement s'inscrit sur la pièce tenue depuis l'ouverture (relue dans
        le registre entier : `relisLaPiece`, plus haut, APRÈS la garde L15),
@@ -3292,7 +3358,7 @@ export default function Caisse() {
     const piece: Invoice = { ...nouvelleFacture({
       branchId: branch.id,
       serie: 'MND',
-      status: 'payée',
+      status: venteNonPayee ? 'envoyée' : 'payée',
       /* Compte famille : facture au nom du PARENT PAYEUR, cliente soignée en mention. */
       clientId: posPayerId || client?.id || '',
       clientName: client ? undefined : 'Walk-in',
@@ -3319,16 +3385,21 @@ export default function Caisse() {
       ...(promoXof === 0 && globalDisc > 0 && ticket.remisePct === 0 ? { discountLabel: `Remise ${globalDisc} %` } : {}),
       ...(promoXof > 0 && codePromo ? { discountLabel: libelleDuCode(codePromo.code, codePromo.remisePct ?? 0, ticket.arrondiXof) }
         : promoXof > 0 && offreCodee ? { discountLabel: libelleDuCode(offreCodee.code ?? normaliseLeCode(codeTape), offreCodee.discountPct ?? 0, ticket.arrondiXof) } : {}),
-      fx: !mndPay && fxOnEff && fxAmount > 0 ? { code: fxCodeEff, rate: fxRateNum, amount: fxAmount } : undefined,
-      payment: posCashDue > 0 ? methodeFinale : (posAvoir > 0 ? 'Avoir' : methodeFinale),
-      cashbox: caisseFinale || undefined,
-      avoirXof: posAvoir > 0 ? posAvoir : undefined,
-      depositCreditXof: ticket.acompteXof > 0 ? ticket.acompteXof : undefined,
+      fx: !venteNonPayee && !mndPay && fxOnEff && fxAmount > 0 ? { code: fxCodeEff, rate: fxRateNum, amount: fxAmount } : undefined,
+      /* Une pièce non payée n'a ni moyen, ni caisse, ni avoir, ni acompte :
+         rien n'est entré. Le dû entier reste sur elle. */
+      ...(venteNonPayee ? {} : {
+        payment: posCashDue > 0 ? methodeFinale : (posAvoir > 0 ? 'Avoir' : methodeFinale),
+        cashbox: caisseFinale || undefined,
+        avoirXof: posAvoir > 0 ? posAvoir : undefined,
+        depositCreditXof: ticket.acompteXof > 0 ? ticket.acompteXof : undefined,
+      }),
     }),
     /* L'identifiant réservé du ticket : la demande MND PAY le nomme déjà. */
     id: ticketId,
-    /* Le nom touché à « Qui encaisse ? » quand le poste ne le savait pas (P2). */
-    ...(quiEcrit ? { encaissePar: quiEcrit } : {}),
+    /* Le nom touché à « Qui encaisse ? » quand le poste ne le savait pas (P2).
+       Rien n'a été encaissé pour une facture non payée : le champ se tait. */
+    ...(!venteNonPayee && quiEcrit ? { encaissePar: quiEcrit } : {}),
     ...(avecPourboire ? { tipXof: pourboireRecu } : {}),
     /* Le merci d'une collecte rapprochée est sur le compte MTN : sa caisse est MTN Collection (A5) ; le reste du pourboire suit la règle de la pièce. */
     ...(avecPourboire && merciDeLaCollecte > 0 ? {
@@ -3359,7 +3430,7 @@ export default function Caisse() {
     /* L'ORDRE DE L'ARGENT : ce qui était déjà reçu, les parts du comptoir,
        ce qui ferme le ticket (le moyen choisi, ou la demande MND PAY avec
        l'identifiant de sa demande), puis l'avoir. */
-    const versements: InvoicePayment[] = [
+    const versements: InvoicePayment[] = venteNonPayee ? [] : [
       ...parNature.filter((v) => v.method === 'Acompte'),
       ...versementsDesParts(parts, { date: dateVente, time: piece.time, encaissePar: piece.encaissePar, demandes: [] }),
       ...(mndPay ? [versementDeLaDemande(mndPay, piece.encaissePar)] : parNature.filter((v) => v.method !== 'Acompte' && v.method !== 'Avoir')),
@@ -3632,15 +3703,15 @@ export default function Caisse() {
        il encaissait la vente sans que l'argent soit là (la pièce « payée »
        par un versement du même nom). « Envoyer le lien Régler » le remplacera
        (lot V2) ; d'ici là, rien ne le remplace dans la vente. */
-    setWaHint(null);
+    setWaHint(venteNonPayee ? 'Envoi de la facture et de son lien de règlement sur son WhatsApp…' : null);
     /* LE REÇU PART SEUL SUR SON WHATSAPP (MND PAY, sa décision). Il ne retient
        pas la caisse : la vente est faite, l'envoi se dit quand il revient. */
     setRecuHint(null);
     /* JAMAIS DE REÇU POUR UN RATTRAPAGE (18 octobre 2026) : une vente datée
        d'un jour passé, ou le règlement d'un rituel passé, ne prévient pas la
        cliente. */
-    const recuPermis = recuAEnvoyer({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi?.date, aujourdhui: todayIso() });
-    if (envoyerRecu && destinataire?.phone && !recuPermis) {
+    const recuPermis = venteNonPayee ? false : recuAEnvoyer({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi?.date, aujourdhui: todayIso() });
+    if (!venteNonPayee && envoyerRecu && destinataire?.phone && !recuPermis) {
       setRecuHint(raisonSansRecu({ jourDuPaiement: dateVente, jourDuRituel: rituelChoisi?.date, aujourdhui: todayIso() }, fmtDateFr));
     }
     if (envoyerRecu && destinataire?.phone && destinataire.sansPapiersWa !== true && recuPermis) {
@@ -3665,22 +3736,30 @@ export default function Caisse() {
        dans quelle caisse ; puis le ticket suivant ou son prochain rendez-vous. */
     const entreXof = argentEntre.reduce((n, v) => n + v.amountXof, 0);
     setReussite({
-      montant: fmtMoney(entreXof, currency),
-      detail: [
-        client?.name ?? 'Cliente de passage',
-        argentDuJour.length ? moyensDits : (posAvoir > 0 ? 'par avoir' : 'rien à encaisser'),
-        inv.cashbox && argentDuJour.length === 1 ? `caisse ${inv.cashbox}` : '',
-        posAvoir > 0 && argentDuJour.length ? `avoir ${fmtMoney(posAvoir, currency)}` : '',
-        ticket.acompteXof > 0 ? `acompte déjà reçu ${fmtMoney(ticket.acompteXof, currency)}` : '',
-        totalFrais > 0 ? `frais de carte ${fmtMoney(totalFrais, currency)}` : '',
-        avecPourboire ? `pourboire ${fmtMoney(pourboireRecu, currency)} pour l’équipe` : '',
-        enEspeces && monnaie.renduXof > 0 ? `monnaie rendue ${fmtMoney(monnaie.renduXof, currency)}` : '',
-      ].filter(Boolean).join(' · '),
+      montant: fmtMoney(venteNonPayee ? invoiceTotal(inv) : entreXof, currency),
+      detail: (venteNonPayee
+        ? [
+          client?.name ?? 'Cliente de passage',
+          `facture ${inv.number} non payée`,
+          'rien n’a été encaissé',
+          'à régler par le lien de règlement',
+        ]
+        : [
+          client?.name ?? 'Cliente de passage',
+          argentDuJour.length ? moyensDits : (posAvoir > 0 ? 'par avoir' : 'rien à encaisser'),
+          inv.cashbox && argentDuJour.length === 1 ? `caisse ${inv.cashbox}` : '',
+          posAvoir > 0 && argentDuJour.length ? `avoir ${fmtMoney(posAvoir, currency)}` : '',
+          ticket.acompteXof > 0 ? `acompte déjà reçu ${fmtMoney(ticket.acompteXof, currency)}` : '',
+          totalFrais > 0 ? `frais de carte ${fmtMoney(totalFrais, currency)}` : '',
+          avecPourboire ? `pourboire ${fmtMoney(pourboireRecu, currency)} pour l’équipe` : '',
+          enEspeces && monnaie.renduXof > 0 ? `monnaie rendue ${fmtMoney(monnaie.renduXof, currency)}` : '',
+        ]).filter(Boolean).join(' · '),
       invoiceId: inv.id,
       clientId: client?.id ?? '',
       serviceIds: lines.filter((l) => l.kind === 'service').map((l) => l.key.slice(2)),
       /* Le rendez-vous soldé : sa suite (un seul prochain) et, après une création, La Retouche comprise. */
       rituelId: apptToSettle || undefined,
+      nonPaye: venteNonPayee,
       jour: dateVente,
       longueur,
       ...(avisDeLaGarde ? { avisDeLaGarde } : {}),
@@ -3692,6 +3771,23 @@ export default function Caisse() {
         return avis ? { avisGoogle: avis } : {};
       })()),
     });
+    /* LA FACTURE NON PAYÉE PART AVEC SON LIEN — 19 décembre 2026. On attend
+       qu'elle soit sur le serveur (la synchronisation part 250 ms après
+       l'écriture ; le lien se tire au serveur), puis le même envoi que
+       Factures : la facture en PDF et le bouton « Régler » sur son WhatsApp.
+       La vente, elle, est déjà faite et enregistrée : un envoi qui n'aboutit
+       pas ne la défait pas. */
+    if (venteNonPayee) {
+      void (async () => {
+        const partie = await attendreLaPieceAuServeur(inv.id);
+        if (!partie) {
+          if (generation.current === gen) setWaHint('Facture enregistrée non payée. L’envoi n’a pas pu être confirmé : envoyez-la depuis Factures dans un instant.');
+          return;
+        }
+        const dit = await envoiDeLaPiece.aRegler(inv.id, dateVente, { memePasse: true });
+        if (generation.current === gen) setWaHint(dit ?? 'Facture enregistrée non payée. Vérifiez l’envoi dans Factures.');
+      })();
+    }
     remetsLaVenteANeuf();
     } finally {
       submitting.current = false;
@@ -3790,7 +3886,7 @@ export default function Caisse() {
           </div>
           {reussite ? (
               <div className="trv-reussite" aria-live="polite">
-                <span className="trv-reussite__coche">Encaissé</span>
+                <span className={`trv-reussite__coche${reussite.nonPaye ? ' is-nonpaye' : ''}`}>{reussite.nonPaye ? 'Facture non payée' : 'Encaissé'}</span>
                 <span className="trv-reussite__montant">{reussite.montant}</span>
                 <p>{reussite.detail}</p>
                 {reussite.avisDeLaGarde && <p data-garde="inconnu">{reussite.avisDeLaGarde}</p>}
@@ -5193,6 +5289,18 @@ export default function Caisse() {
                   ? `${ficheDuRail(optionServeur).nom} · caisse ${optionServeur === 'mtn' ? CAISSE_MTN_COLLECTION : CAISSE_KKIAPAY}`
                   : pay ? `${pay}${pay !== MND && activeCashbox ? ` · caisse ${activeCashbox}` : ''}` : (!ticketVide && resteApresParts > 0 ? 'choisissez le moyen' : '')}{remisesXof > 0 ? ` · remises −${fmtMoney(remisesXof, currency)}` : ''}</span>
               </div>
+              {nonPayeVisible && (
+                <button
+                  type="button"
+                  className="trv-ticket__nonpaye"
+                  data-caisse="enregistrer-non-paye"
+                  disabled={!nonPayePossible}
+                  title={nonPayePossible ? 'Enregistre la facture sans rien encaisser et l’envoie sur son WhatsApp avec le lien pour régler.' : pourquoiNonPayeImpossible()}
+                  onClick={() => void checkout(undefined, false, true)}
+                >
+                  Enregistrer non payé
+                </button>
+              )}
               {pay === MND ? (
                 <span className="trv-ticket__pied-mnd">La demande FedaPay ferme le ticket dès que FedaPay confirme.</span>
               ) : optionServeur ? (
@@ -5243,6 +5351,18 @@ export default function Caisse() {
               </div>
               {/* MND PAY et les moyens du serveur (V2) s'encaissent par la
                   confirmation du prestataire, pas par ce bouton : il mène au panneau. */}
+              {nonPayeVisible && (
+                <button
+                  type="button"
+                  className="trv-totalbar__nonpaye"
+                  data-caisse="enregistrer-non-paye"
+                  disabled={!nonPayePossible}
+                  title={nonPayePossible ? 'Enregistre la facture sans rien encaisser et l’envoie sur son WhatsApp avec le lien pour régler.' : pourquoiNonPayeImpossible()}
+                  onClick={() => void checkout(undefined, false, true)}
+                >
+                  Non payé
+                </button>
+              )}
               <button
                 className="trv-totalbar__go"
                 disabled={ticketVide || (pay !== MND && !optionServeur && partsDebordent) || occupe || devisMissing.length > 0 || !!moyenRefuseV5 || !!avisV5 || (pay !== MND && !optionServeur && fxOnEff && resteApresParts > 0 && (!hasCashbox || fxAmount <= 0)) || (pay !== MND && !optionServeur && resteApresParts > 0 && (!pay || especesCourtes)) || (pay !== MND && !optionServeur && horsCarnet > 0) || (pay !== MND && !optionServeur && (horsGamme.length > 0 || !!avisDeLaReprise)) || (pay !== MND && !optionServeur && resteApresParts > 0 && !traceDuMoyenOk) || (pay !== MND && !optionServeur && quiManque) || (pay !== MND && !optionServeur && venteFermee) || (!optionServeur && verrou) || (!optionServeur && pourboireSansMoyen)}

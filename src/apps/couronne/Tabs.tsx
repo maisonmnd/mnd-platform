@@ -350,6 +350,18 @@ function useClientDevis(): Invoice[] {
   );
 }
 
+/** UNE VENTE DIRECTE DE LA CAISSE — 19 décembre 2026.
+    Une facture hors rendez-vous et hors contrat : c'est ce que la Caisse
+    écrit en vente libre (payée ou non payée). « quand j'effectue une vente
+    de produit directement dans la caisse […] je veux aussi faire apparaître
+    ses ventes là sur le compte Ma Couronne » (Yéman). Elle se suit donc dans
+    « Mes commandes », comme une commande de la Gamme, et son reste se lit
+    aussi dans « Mon solde ». Une commande de la Boutique garde sa propre
+    lecture (`boutique`), même si elle est née sans rendez-vous. */
+function estVenteDirecteDeLaCaisse(o: Invoice): boolean {
+  return o.kind === 'facture' && !o.apptId && !o.subId && !(o as Invoice & { boutique?: unknown }).boutique;
+}
+
 /** Commandes de la cliente — tous ses devis transmis (produits & prestations).
     Une commande de la Boutique peut aussi porter l'identifiant de son COMPTE
     (le serveur la rattache par le jeton, 22 octobre 2026) : elle compte aussi.
@@ -364,7 +376,7 @@ function useClientOrders(): Invoice[] {
       invoices
         /* Un devis qui attend son rendez-vous ne paraît pas ici non plus (17 novembre 2026). */
         .filter((i) => (i.clientId === clientId || (!!compte && i.clientId === compte))
-          && (estCommandeBoutique(i) || (i.kind === 'devis' && lisibleParElle(i))) && i.status !== 'brouillon')
+          && (estCommandeBoutique(i) || (i.kind === 'devis' && lisibleParElle(i)) || estVenteDirecteDeLaCaisse(i)) && i.status !== 'brouillon')
         .slice()
         .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)),
     [invoices, clientId, compte]
@@ -2250,6 +2262,14 @@ const ORDER_STATUS: Record<Invoice['status'], { label: string; cls: string }> = 
 type EtatBoutique = { etat?: 'a-preparer' | 'prete' | 'remise'; paiement?: string };
 function etatDeLaCommande(o: Invoice): { label: string; cls: string } {
   const b = (o as Invoice & { boutique?: EtatBoutique }).boutique;
+  if (!b && estVenteDirecteDeLaCaisse(o)) {
+    /* Une facture de la Caisse n'est pas un devis : « envoyée » y veut dire
+       « à régler », pas « reçue par la maison ». Réglée en ligne par son lien,
+       elle devient « payée » et le dit. */
+    if (o.status === 'payée') return { label: 'Réglée', cls: 'mc-stchip--ok' };
+    if (o.status === 'brouillon') return ORDER_STATUS.brouillon;
+    return { label: 'À régler', cls: 'mc-stchip--wait' };
+  }
   if (!b) return ORDER_STATUS[o.status];
   if (b.etat === 'remise') return { label: 'Remise', cls: 'mc-stchip--ok' };
   if (b.etat === 'prete') return { label: 'Prête', cls: 'mc-stchip--info' };

@@ -142,7 +142,7 @@ const FAUTES = [
   { n: 10, fichier: GE, avant: '            if (!r.ok) devisFerme = `À remettre au rendez-vous. ${r.raison}`;', apres: '' },
   { n: 10, fichier: CO, avant: "      if (doc.kind === 'devis') remetsLeDevis(doc.id);", apres: '' },
   { n: 10, fichier: RE, avant: 'i.id === id && !horsRegle(i) && !estRemis(i)', apres: 'i.id === id' },
-  { n: 10, fichier: TA, avant: "(estCommandeBoutique(i) || (i.kind === 'devis' && lisibleParElle(i))) && i.status !== 'brouillon'", apres: "(i.kind === 'devis' || estCommandeBoutique(i)) && i.status !== 'brouillon'" },
+  { n: 10, fichier: TA, avant: "(estCommandeBoutique(i) || (i.kind === 'devis' && lisibleParElle(i)) || estVenteDirecteDeLaCaisse(i)) && i.status !== 'brouillon'", apres: "(i.kind === 'devis' || estCommandeBoutique(i)) && i.status !== 'brouillon'" },
   { n: 10, fichier: TA, avant: '                  : a.depositConfirmed && (a.depositXof ?? 0) > 0', apres: '                  : true' },
   { n: 10, fichier: TA, avant: 'attendElle(x, todayIso())', apres: 'attendElle(x)' },
   /* #11 : le texte de la migration. */

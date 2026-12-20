@@ -75,12 +75,16 @@ export function useEnvoiDeLaPiece() {
     ? `${sujet} : ce renvoi vient de partir il y a moins d’une minute, rien de plus n’est envoyé.`
     : enRouteAilleurs(r) ? `${sujet} : un autre poste l’envoie en ce moment, rien de plus n’est envoyé.`
       : `${sujet} déjà ${participe} sur son WhatsApp depuis un autre poste : rien de plus n’est envoyé.`);
-  const dit = (numero: string, r: ResultatDeLaFacture, renvoi = false) => toast(r.ok
-    ? (r.enAttente ? `Facture ${numero} gardée : elle partira sur son WhatsApp au retour du réseau.`
-      : r.deja ? ditLeDeja(`Facture ${numero}`, 'partie', r, renvoi)
-        : r.repli === 'lien' ? `Facture ${numero} : le lien de paiement est parti sur son WhatsApp, sans le PDF tant que Meta n’a pas approuvé « ${MODELE_FACTURE} ».`
-          : `Facture ${numero} ${renvoi ? 'renvoyée' : 'envoyée'} sur son WhatsApp.`)
-    : `Facture ${numero} non envoyée : ${r.erreur}`);
+  const dit = (numero: string, r: ResultatDeLaFacture, renvoi = false) => {
+    const message = r.ok
+      ? (r.enAttente ? `Facture ${numero} gardée : elle partira sur son WhatsApp au retour du réseau.`
+        : r.deja ? ditLeDeja(`Facture ${numero}`, 'partie', r, renvoi)
+          : r.repli === 'lien' ? `Facture ${numero} : le lien de paiement est parti sur son WhatsApp, sans le PDF tant que Meta n’a pas approuvé « ${MODELE_FACTURE} ».`
+            : `Facture ${numero} ${renvoi ? 'renvoyée' : 'envoyée'} sur son WhatsApp.`)
+      : `Facture ${numero} non envoyée : ${r.erreur}`;
+    toast(message);
+    return message;
+  };
 
   /* ══ UNE PIÈCE, UN SEUL WHATSAPP — 1er novembre 2026 ══════════════════
      La pièce 0166, partie à 14 h 37 d'un poste (le rituel honoré), est
@@ -217,7 +221,7 @@ export function useEnvoiDeLaPiece() {
     if (r.ok && !r.enAttente && !enRouteAilleurs(r)) noteLaPiecePartie(p.piece.id, infoDuDepart(r, MODELE_FACTURE));
     /* « Renvoyée » seulement si le papier était déjà parti : le même bouton sur une pièce
        vierge est un premier envoi, sur la clé de la pièce (1er novembre 2026). */
-    dit(p.piece.number, r, !!o?.renvoi && pieceDejaPartie(avant));
+    return dit(p.piece.number, r, !!o?.renvoi && pieceDejaPartie(avant));
   };
 
   /** LA FACTURE DU FOYER — 27 octobre 2026 (« la facture de N. et de son

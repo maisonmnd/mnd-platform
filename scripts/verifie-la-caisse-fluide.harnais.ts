@@ -118,7 +118,7 @@ const caisse = source('src/apps/trone/routes/vente/Caisse.tsx');
      rituel figé à régler (`ticketVide`). */
   dit(5, 'on n encaisse pas sans moyen, ni des especes qui ne couvrent pas le du', [true, true, true], [
     /if \(!mndPay && resteDuGeste > 0 && \(!pay \|\| especesCourtes\)\) return;/.test(caisse),
-    /const resteDuGeste = partiel \? 0 : resteApresParts;/.test(caisse),
+    /const resteDuGeste = venteNonPayee \? 0 : partiel \? 0 : resteApresParts;/.test(caisse),
     /disabled=\{\(resteApresParts > 0 && \(!pay \|\| especesCourtes\)\) \|\| ticketVide/.test(caisse),
   ]);
 }

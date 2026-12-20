@@ -111,7 +111,7 @@ dit('la photo vit sous le compte qui l a prise ; la direction la voit, qui l a p
   dit('la Caisse : ni part ni reste sans trace, et la trace s écrit', [true, true, true, true, true],
     [/const partPossible = [^;]*&& traceDuMoyenOk;/.test(caisse),
       /* Le reste du GESTE (Portes, V3) : rien quand seules les parts s'écrivent. */
-      /if \(!mndPay && resteDuGeste > 0 && !traceDuMoyenOk\) return;/.test(caisse) && /const resteDuGeste = partiel \? 0 : resteApresParts;/.test(caisse),
+      /if \(!mndPay && resteDuGeste > 0 && !traceDuMoyenOk\) return;/.test(caisse) && /const resteDuGeste = venteNonPayee \? 0 : partiel \? 0 : resteApresParts;/.test(caisse),
       /* « Qui encaisse ? » peut suivre la garde (Portes du paiement, P2), puis
          la vente fermée par un règlement arrivé pendant elle (P5, L15). */
       /* Puis le verrou d'une pièce émise pour le serveur (Portes, V2, 9 décembre 2026). */
@@ -152,7 +152,7 @@ dit('la photo vit sous le compte qui l a prise ; la direction la voit, qui l a p
     [/caisseANaitre = activeCashbox && activeCashbox === proposeePos\.caisse \? proposeePos\.aCreer/.test(caisse) && !/poseLaCaisse\(prev, neuve\)/.test(act),
       /caisseANaitre = activeCashbox && activeCashbox === proposeePos\.caisse \? proposeePos\.aCreer/.test(caisse) && /poseLaCaisse\(prev, caisseANaitre\)/.test(caisse),
       /* Le reste d'une facture passe par la vente (Portes, V4, 10 décembre 2026) : la caisse à naître y naît au premier argent. */
-      /const ouvreLEncaissement = \(d: Invoice\) => navigate\(VERS\.encaisserLaPiece\(d\.id\)/.test(fac) && /if \(caisseANaitre && !mndPay && pay\) cashboxesStore\.set\(\(prev\) => poseLaCaisse\(prev, caisseANaitre\)\);/.test(caisse)]);
+      /const ouvreLEncaissement = \(d: Invoice\) => navigate\(VERS\.encaisserLaPiece\(d\.id\)/.test(fac) && /if \(caisseANaitre && !mndPay && pay && !venteNonPayee\) cashboxesStore\.set\(\(prev\) => poseLaCaisse\(prev, caisseANaitre\)\);/.test(caisse)]);
   const sql = lis('supabase/migrations/0134_la_trace_des_cheques.sql');
   dit('le coffre des photos est privé ; on n y dépose que dans son dossier ; la direction et qui a pris la photo la lisent', [true, true, true, true],
     [/'traces-privees', 'traces-privees', false,/.test(sql),

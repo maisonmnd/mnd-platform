@@ -240,7 +240,7 @@ console.log('\nII. L ecriture, jouee');
 console.log('\nIII. Le cablage');
 {
   const c = sansCommentaires(lis('src/apps/trone/routes/vente/Caisse.tsx'));
-  const k = corps(c, 'const checkout = async (mndPay?: DemandeMndPay, partiel = false) => {', '\n  /* LE JOURNAL DE CAISSE');
+  const k = corps(c, 'const checkout = async (mndPay?: DemandeMndPay, partiel = false, nonPaye = false) => {', '\n  /* LE JOURNAL DE CAISSE');
   const reste = corps(k, 'if (resteDePiece && !rituelChoisi) {', 'if (rituelFige && rituelChoisi) {');
   const iGarde = k.indexOf('if (!mndPay && veilleArmee) {');
   const iLue = k.indexOf('let lue = relisLaPiece();');

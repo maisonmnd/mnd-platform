@@ -1082,6 +1082,16 @@
     font-family: var(--font-sans); font-size: 12px; font-weight: 600;
     letter-spacing: 0.12em; text-transform: uppercase; padding: 16px 22px;
   }
+  /* LA VENTE LIBRE EN NON PAYÉ — 19 décembre 2026 : à côté d'« Encaisser »,
+     plus petite, sur le même filet de cuivre que les actions secondaires. */
+  .trv-totalbar__nonpaye {
+    flex: none; cursor: pointer; border: 1px solid var(--copper-300); border-radius: 3px;
+    background: transparent; color: var(--color-indigo);
+    font-family: var(--font-sans); font-size: 10.5px; font-weight: 600;
+    letter-spacing: 0.1em; text-transform: uppercase; padding: 13px 12px;
+  }
+  .trv-totalbar__nonpaye:disabled { opacity: 0.45; cursor: default; }
+  .trv-totalbar__nonpaye:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .trv-totalbar__go:disabled { opacity: 0.45; cursor: default; }
   .trv-totalbar__go:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
@@ -1568,11 +1578,22 @@
 .trv-ticket__pied-info .v { font-family: var(--font-serif); font-size: 28px; line-height: 1.1; color: var(--color-ivoire); font-variant-numeric: tabular-nums; }
 .trv-ticket__pied-info .m { font-family: var(--font-sans); font-size: 12px; color: var(--copper-200); overflow-wrap: anywhere; }
 .trv-ticket__pied-mnd { font-family: var(--font-sans); font-size: 12px; color: var(--copper-200); max-width: 26ch; }
+/* LE SECOND GESTE DU PIED : enregistrer la facture non payée, à côté
+   d'« Encaisser », sans prendre la place du bouton de cuivre. */
+.trv-ticket__nonpaye {
+  flex: none; cursor: pointer; border: 1px solid var(--copper-300); border-radius: 3px;
+  background: transparent; color: var(--color-ivoire);
+  font-family: var(--font-sans); font-size: 10.5px; font-weight: 600;
+  letter-spacing: 0.12em; text-transform: uppercase; padding: 14px 16px;
+}
+.trv-ticket__nonpaye:disabled { opacity: 0.45; cursor: default; }
+.trv-ticket__nonpaye:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 /* Au téléphone, la barre du pouce fait le même geste : une seule barre à la fois. */
 @media (max-width: 1100px) { .trv-ticket__pied { display: none; } }
 
 .trv-reussite { padding: 26px 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .trv-reussite__coche { font-family: var(--font-sans); font-size: 10.5px; letter-spacing: .18em; text-transform: uppercase; color: #41604A; }
+.trv-reussite__coche.is-nonpaye { color: var(--copper-700); }
 .trv-reussite__montant { font-family: var(--font-serif); font-size: 40px; line-height: 1; color: var(--color-indigo); font-variant-numeric: tabular-nums; }
 .trv-reussite p { margin: 0; font-family: var(--font-sans); font-size: 13.5px; color: var(--ink-soft); line-height: 1.5; }
 .trv-reussite__boutons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }

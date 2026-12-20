@@ -95,9 +95,9 @@ const BRANCHEMENTS = [
     const c = sansCommentaires(l(CAISSE));
     return /const quiDuPoste = quiEncaisse\(\);/.test(c)
       && /const quiManque = !quiDuPoste && !quiChoisi && equipeDeLaMaison\.length > 0;/.test(c)
-      && /if \(!mndPay && quiManque\) return;/.test(c)
+      && /if \(!venteNonPayee && !mndPay && quiManque\) return;/.test(c)
       /* La pièce neuve, puis la pièce d'un Moment née dans la reprise (V3). */
-      && /id: ticketId,\n\s*\.\.\.\(quiEcrit \? \{ encaissePar: quiEcrit \} : \{\}\),\n\s*\.\.\.\(avecPourboire/.test(c)
+      && /id: ticketId,\n\s*\.\.\.\(!venteNonPayee && quiEcrit \? \{ encaissePar: quiEcrit \} : \{\}\),\n\s*\.\.\.\(avecPourboire/.test(c)
       && /\}\), id: ticketId, \.\.\.\(quiEcrit \? \{ encaissePar: quiEcrit \} : \{\}\) \};/.test(c)
       && /\{!quiDuPoste && \(\n\s*<div className="trv-qui-encaisse"/.test(c)
       /* La garde de la vente (P5, L15) ferme aussi ce bouton, après « Qui encaisse ? » ;
@@ -169,7 +169,7 @@ const PANNES = [
   ['rester a la Caisse garde le retour', CAISSE, 'onClick={() => { quitteLaVente(); setRetour(null); }}>Revenir à la caisse', 'onClick={quitteLaVente}>Revenir à la caisse'],
   ['« Encaisse » ne ramene plus au depart', CAISSE, 'onFerme={retour ? () => { ticketSuivant(); rentre(); } : ticketSuivant}', 'onFerme={ticketSuivant}'],
   ['une ligne de la journee contourne la regle', CAISSE, 'onEncaisser={(rdvId) => encaisseLeRdv(rdvId)}', 'onEncaisser={ouvreLeRendezVous}'],
-  ['on encaisse sans savoir qui', CAISSE, '    if (!mndPay && quiManque) return;\n', ''],
+  ['on encaisse sans savoir qui', CAISSE, '    if (!venteNonPayee && !mndPay && quiManque) return;\n', ''],
   ['le nom touche ne va pas sur la piece', CAISSE, '    ...(quiEcrit ? { encaissePar: quiEcrit } : {}),\n', ''],
   ['le nom touche ne va pas sur la piece neuve d un Moment', CAISSE, '}), id: ticketId, ...(quiEcrit ? { encaissePar: quiEcrit } : {}) };', '}), id: ticketId };'],
   ['Creer › Encaisser s offre a qui ne voit pas la Caisse', MENU, "act: () => navigate('/caisse', { state: { retour: ici } }), ou: '/caisse' },", "act: () => navigate('/caisse', { state: { retour: ici } }) },"],
