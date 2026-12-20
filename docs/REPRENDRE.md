@@ -2,6 +2,16 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE STOCK CLASSE ET RENOMME SES PRODUITS — 20 décembre 2026, EN LIGNE (aucun SQL, aucun secret ; Trône build 20261220183256 @ ff5640bbe, 657/657 octets identiques au servi)
+
+« met les arrows pour monter et descendre l'ordre des noms, ensuite le botton modifier, pour modifier le nom » (Yéman, 20 décembre 2026, capture de Stock & Achats).
+
+- **Les flèches** (`apps/trone/routes/vente/stock/LeStock.tsx`) : chaque ligne d'un produit de la Gamme (rayon « À vendre ») porte ▲ et ▼ dans ses actions. Elles échangent son `order` avec celui du produit voisin de la même catégorie, par `productsStore` (`deplacerDansLaGamme`). C'est ce même `order` que lisent Le Catalogue et la Caisse ; la liste se réordonne aussitôt, Caisse et Catalogue suivent. Aux deux bords de la ligne, la flèche est grisée ; pendant une recherche, les deux le sont (l'ordre complet ne se lit plus). Une fiche de stock seule n'a pas de rang de Gamme : elle n'a pas de flèches. Les flèches ne changent pas de catégorie (on reste dans la ligne).
+- **Modifier** : chaque ligne, produit ou fiche seule, a un bouton « Modifier » qui ouvre « Modifier le nom. ». Le nom est nettoyé (espaces de début et de fin retirés) puis enregistré : pour un produit, le catalogue change, et les fiches de stock qui portaient encore l'ancien nom suivent (les noms de cases propres — une taille, une couleur — restent intacts) ; pour une fiche seule, c'est sa fiche qui change. Le nom vide est refusé, un nom identique n'écrit rien. Message « Nom enregistré. ». Les ventes passées gardent leur ancien nom (factures et mouvements).
+- **Bancs** : typecheck 0. `verifie-le-stock-simplifie.mjs` : 44/44 épreuves + les branchements, vert. `banc-le-stock-simplifie.mjs` augmenté d'une étape 8 : les noms à vendre dans l'ordre de la Gamme, la flèche Descendre échange le rang de Brume et Bonnet, la liste montre le nouvel ordre, Monter remet celui du départ, « Modifier » ouvre le nom, le nom reste sur le catalogue ET la fiche de stock, la liste le reprend ; aucune erreur de page, rien ne déborde à 390 px. Tout est vert.
+- **Publication** : le Trône seul (aucun changement de Ma Couronne, aucun SQL). Site servi vérifié : 657/657 identiques.
+
+
 ## LES FLACONS VIDES PRENNENT LEUR NOM DE GAMME — 20 décembre 2026, EN BASE (aucun code, aucun site, aucun secret ; `supabase/reglage_renommage_flacons_vides_20261220.sql` @ a940900c1, 2 fiches catalogue + 2 fiches stock, repli `repli_renommage_flacons_vides_20261220` 4 lignes RLS vraie)
 
 « je valide Le Flacon de la Brume · Hydra Mist (vide) et Le Petit Flacon de la Brume · Hydra Mist (vide). Ajoute au catalogue » (Yéman, 20 décembre 2026). Les deux fiches de flacons vides prennent le nom validé, dans le catalogue et dans le stock :
