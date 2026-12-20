@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE TRÔNE AU TÉLÉPHONE : LE CALENDRIER, LE RENDEZ-VOUS, LA CAISSE ET ENCAISSEMENTS SE LISENT EN ENTIER — 20 décembre 2026, commit ee1c85594 (aucun SQL, aucune fonction, aucun secret ; mise en ligne du Trône confiée à l'agent, voir le commit du servi)
+## LE TRÔNE AU TÉLÉPHONE : LE CALENDRIER, LE RENDEZ-VOUS, LA CAISSE ET ENCAISSEMENTS SE LISENT EN ENTIER — 20 décembre 2026, EN LIGNE (aucun SQL, aucune fonction, aucun secret ; Trône build 20261220053954 @ 7d001fb99, 657/657 octets identiques au servi)
 
 « Make RDV, POS, et encaisser completely phone responsive. I need to see all pages dans la totalité. Par exemple impossible de voir toutes les informations de la checkout page » (Yéman, 20 décembre 2026). Du CSS seulement, mesuré sur le vrai Trône à 390 et 360 px.
 
