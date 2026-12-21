@@ -2653,7 +2653,7 @@ function RdvModalCorps({
   const heureDeFin = heureDe(finDuRdv);
   const repasAEcrire = (x?: Appointment) => suiviAEcrire({
     avant: x?.repas, heure: heureDuRepas || heureDeFin, note: noteDuRepas,
-    lignesAvant: lignesDeRepas(x?.gamme, reglagesRepas.menu).toutes, lignes: lignesDeRepas(gamme, reglagesRepas.menu).toutes,
+    menu: reglagesRepas.menu, gammeAvant: x?.gamme, gamme,
   });
   /* La fenêtre dit autre chose que le rendez-vous enregistré : la suite attend. */
   const repasPasEnregistre = !!appt && (() => {
@@ -4604,8 +4604,7 @@ function RdvModalCorps({
         {appt && (
           <SuiteDuRepas
             apptId={appt.id} heureDeFin={heureDeFin} aEnregistrer={repasPasEnregistre} avantDePartir={onClose}
-            onRetireLesPlats={() => {
-              const plats = new Set(reglagesRepas.menu.filter((x) => x.source === 'traiteur').map((x) => x.id));
+            onRetireLesPlats={(_a, plats) => {
               setGamme((g) => g.filter((l) => !plats.has(l.id) || !!l.regleeAt));
               toast('Plats retirés : enregistrez le rendez-vous.');
             }}

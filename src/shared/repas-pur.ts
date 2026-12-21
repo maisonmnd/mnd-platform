@@ -1,7 +1,12 @@
 /* ══ LES REPAS ET BOISSONS DU RENDEZ-VOUS — 21 décembre 2026 ═══════════════
    Vendre un repas ou une boisson juste après le rituel, sans cuisine sur
-   place : un traiteur partenaire livre les plats, les boissons et en-cas
+   place : des traiteurs partenaires livrent les plats, les boissons et en-cas
    viennent de la réserve de la Maison.
+
+   PLUSIEURS TRAITEURS, PLUSIEURS MENUS (« Plusieurs menu, plusieurs
+   traiteurs », Yéman) : chacun a son WhatsApp, ses plats et ses heures. Une
+   commande se lit donc EN PARTS : une par traiteur, une pour la réserve.
+   Chaque part a sa suite ; l'un peut refuser quand l'autre livre.
 
    TROIS CHEMINS, JUGÉS À L'HEURE QU'IL EST :
    · PRÉCOMMANDE, jusqu'à la veille au soir : elle paie, la liste part au
@@ -23,42 +28,50 @@ import type { LigneGamme } from './gamme';
 export type SourceDuRepas = 'traiteur' | 'place';
 
 /** Un article du menu. `id` est celui de son produit au catalogue : c'est lui
-    qui porte le nom, le prix de vente et la réserve. */
-export type ArticleDuMenu = { id: string; source: SourceDuRepas; coutXof: number; actif: boolean };
+    qui porte le nom, le prix de vente et la réserve. `traiteurId` dit qui le
+    prépare ; un article de la réserve n'en a pas. */
+export type ArticleDuMenu = { id: string; source: SourceDuRepas; traiteurId?: string; coutXof: number; actif: boolean };
 
-export type ReglagesDesRepas = {
-  traiteurNom: string;
-  traiteurTel: string;
+export type HeuresDuTraiteur = {
   /** Le jour même, plus aucun plat après cette heure. */
   limiteJour: string;
   /** La veille, dernière heure d'une précommande. */
   limiteVeille: string;
-  /** Le temps qu'il faut au traiteur, en minutes. */
+  /** Le temps qu'il lui faut, en minutes. */
   delaiMin: number;
-  menu: ArticleDuMenu[];
 };
+export type Traiteur = HeuresDuTraiteur & { id: string; nom: string; tel: string; actif: boolean };
 
-export const REGLAGES_PAR_DEFAUT: ReglagesDesRepas = {
-  traiteurNom: '', traiteurTel: '', limiteJour: '11:00', limiteVeille: '18:00', delaiMin: 90, menu: [],
-};
+export type ReglagesDesRepas = { traiteurs: Traiteur[]; menu: ArticleDuMenu[] };
+
+export const HEURES_PAR_DEFAUT: HeuresDuTraiteur = { limiteJour: '11:00', limiteVeille: '18:00', delaiMin: 90 };
 
 /** Un geste daté, et la commande exacte pour laquelle il a été fait. */
 export type GesteSurLaCommande = { le: string; pour: string };
+
+/** Ce qui est arrivé à UNE part : les plats d'un traiteur, ou la réserve. */
+export type SuiviDUnePart = {
+  accord?: GesteSurLaCommande;
+  refus?: GesteSurLaCommande;
+  envoi?: GesteSurLaCommande;
+  recuLe?: string;
+  /** Le traiteur n'a pas livré : ses plats payés sont à rembourser. */
+  defautLe?: string;
+  serviLe?: string;
+  rembourseLe?: string;
+};
 
 export type SuiviDuRepas = {
   /** L'heure du repas ; absente, c'est la fin du rituel. */
   heure?: string;
   /** Allergies, sans piment… : ce que la cuisine doit savoir. */
   note?: string;
-  accord?: GesteSurLaCommande;
-  refus?: GesteSurLaCommande;
-  envoi?: GesteSurLaCommande;
-  recuLe?: string;
-  /** Le traiteur n'a pas livré : le plat payé est à rembourser. */
-  defautLe?: string;
-  serviLe?: string;
-  rembourseLe?: string;
+  /** Par part : l'identifiant du traiteur, ou `PLACE`. */
+  parts?: Record<string, SuiviDUnePart>;
 };
+
+/** La part servie depuis la réserve de la Maison. */
+export const PLACE = 'place';
 
 export type Maintenant = { jour: string; heure: string };
 
@@ -80,18 +93,31 @@ export function veilleDe(jour: string): string {
 /** LES RÉGLAGES LUS, tels que la base les rend (ou rien). */
 export function reglagesLus(brut: unknown): ReglagesDesRepas {
   const r = brut && typeof brut === 'object' && !Array.isArray(brut) ? (brut as Partial<ReglagesDesRepas>) : {};
-  const delai = Math.round(Number(r.delaiMin));
   return {
-    traiteurNom: typeof r.traiteurNom === 'string' ? r.traiteurNom : '',
-    traiteurTel: typeof r.traiteurTel === 'string' ? r.traiteurTel : '',
-    limiteJour: estUneHeure(r.limiteJour) ? r.limiteJour : REGLAGES_PAR_DEFAUT.limiteJour,
-    limiteVeille: estUneHeure(r.limiteVeille) ? r.limiteVeille : REGLAGES_PAR_DEFAUT.limiteVeille,
-    delaiMin: r.delaiMin !== undefined && Number.isFinite(delai) && delai >= 0 && delai <= 600 ? delai : REGLAGES_PAR_DEFAUT.delaiMin,
+    traiteurs: (Array.isArray(r.traiteurs) ? r.traiteurs : []).flatMap((t) => {
+      if (!t || typeof t.id !== 'string' || !t.id || t.id === PLACE) return [];
+      const delai = Math.round(Number(t.delaiMin));
+      return [{
+        id: t.id,
+        nom: typeof t.nom === 'string' ? t.nom : '',
+        tel: typeof t.tel === 'string' ? t.tel : '',
+        limiteJour: estUneHeure(t.limiteJour) ? t.limiteJour : HEURES_PAR_DEFAUT.limiteJour,
+        limiteVeille: estUneHeure(t.limiteVeille) ? t.limiteVeille : HEURES_PAR_DEFAUT.limiteVeille,
+        delaiMin: t.delaiMin !== undefined && Number.isFinite(delai) && delai >= 0 && delai <= 600 ? delai : HEURES_PAR_DEFAUT.delaiMin,
+        actif: t.actif !== false,
+      }];
+    }),
     menu: (Array.isArray(r.menu) ? r.menu : []).flatMap((a) => (a && typeof a.id === 'string' && a.id
-      ? [{ id: a.id, source: a.source === 'place' ? 'place' as const : 'traiteur' as const, coutXof: Math.max(0, Math.round(Number(a.coutXof) || 0)), actif: a.actif !== false }]
+      ? [{
+        id: a.id, coutXof: Math.max(0, Math.round(Number(a.coutXof) || 0)), actif: a.actif !== false,
+        ...(a.source === 'place' ? { source: 'place' as const } : { source: 'traiteur' as const, traiteurId: typeof a.traiteurId === 'string' ? a.traiteurId : '' }),
+      }]
       : [])),
   };
 }
+
+export const leTraiteur = (r: ReglagesDesRepas, id: string): Traiteur | undefined => r.traiteurs.find((t) => t.id === id);
+export const nomDuTraiteur = (r: ReglagesDesRepas, id: string): string => leTraiteur(r, id)?.nom.trim() || 'Le traiteur';
 
 /** Les lignes de repas d'un rendez-vous, plats et réserve séparés. Un article
     retiré du menu reste reconnu : une commande prise ne se perd pas. */
@@ -101,19 +127,30 @@ export function lignesDeRepas(gamme: readonly LigneGamme[] | undefined, menu: re
   return { toutes, plats: toutes.filter((l) => source.get(l.id) === 'traiteur'), place: toutes.filter((l) => source.get(l.id) === 'place') };
 }
 
+/** LES PARTS D'UNE COMMANDE : les plats de chaque traiteur, dans l'ordre du
+    menu, puis la réserve. */
+export function partsDuRepas(gamme: readonly LigneGamme[] | undefined, menu: readonly ArticleDuMenu[]): { cle: string; lignes: LigneGamme[] }[] {
+  const cles = new Map(menu.map((a) => [a.id, a.source === 'place' ? PLACE : a.traiteurId ?? '']));
+  const parts = new Map<string, LigneGamme[]>();
+  for (const l of lignesDeRepas(gamme, menu).toutes) { const c = cles.get(l.id)!; parts.set(c, [...(parts.get(c) ?? []), l]); }
+  const rang = new Map([...cles.values()].map((c, i) => [c, i] as const));
+  return [...parts.entries()].map(([cle, lignes]) => ({ cle, lignes }))
+    .sort((a, b) => Number(a.cle === PLACE) - Number(b.cle === PLACE) || rang.get(a.cle)! - rang.get(b.cle)!);
+}
+
 /* ── LE CHEMIN DES PLATS ─────────────────────────────────────────────── */
 
 export type VoieDesPlats = { voie: 'precommande' | 'minute' } | { voie: 'ferme'; dit: string };
 
-export function voieDesPlats(o: { jour: string; heure: string; maintenant: Maintenant; reglages: ReglagesDesRepas }): VoieDesPlats {
-  const { jour, heure, maintenant: m, reglages: r } = o;
+export function voieDesPlats(o: { jour: string; heure: string; maintenant: Maintenant; heures: HeuresDuTraiteur }): VoieDesPlats {
+  const { jour, heure, maintenant: m, heures: r } = o;
   if (jour < m.jour) return { voie: 'ferme', dit: 'Ce jour est passé.' };
   const veille = veilleDe(jour);
   if (m.jour < veille || (m.jour === veille && m.heure <= r.limiteVeille)) return { voie: 'precommande' };
   if (m.jour === veille) return { voie: 'minute' };
-  if (m.heure > r.limiteJour) return { voie: 'ferme', dit: `Après ${heureDite(r.limiteJour)}, plus de plat pour aujourd’hui : les boissons et en-cas sur place seulement.` };
+  if (m.heure > r.limiteJour) return { voie: 'ferme', dit: `Après ${heureDite(r.limiteJour)}, plus de plat de ce traiteur pour aujourd’hui.` };
   if (minutesDe(heure) - minutesDe(m.heure) < r.delaiMin) {
-    return { voie: 'ferme', dit: `Le traiteur a besoin de ${heureDite(heureDe(r.delaiMin))} : un plat commandé maintenant arrive au plus tôt à ${heureDite(heureDe(minutesDe(m.heure) + r.delaiMin))}.` };
+    return { voie: 'ferme', dit: `Ce traiteur a besoin de ${heureDite(heureDe(r.delaiMin))} : un plat commandé maintenant arrive au plus tôt à ${heureDite(heureDe(minutesDe(m.heure) + r.delaiMin))}.` };
   }
   return { voie: 'minute' };
 }
@@ -146,57 +183,75 @@ export type EtapeDuRepas =
   /** Annulé après l'envoi : le plat est dû, rien n'est rendu. */
   | 'garde';
 
-export type LectureDuRepas = {
+export type LectureDUnePart = {
+  /** L'identifiant du traiteur, ou `PLACE`. */
+  cle: string;
+  lignes: LigneGamme[];
   etape: EtapeDuRepas;
   empreinte: string;
   /** Une phrase quand la voie est fermée, ou l'envoi en retard. */
   dit?: string;
-  /** Il reste à payer (une boisson ajoutée après coup, par exemple). */
+  /** Il reste à payer dans cette part. */
   resteAPayer: boolean;
 };
 
+/** LA COMMANDE LUE, part par part. Aucune part : rien à suivre. */
 export function lisLeRepas(o: {
   jour: string; statut: string; heure: string;
   gamme: readonly LigneGamme[] | undefined;
   suivi: SuiviDuRepas | undefined;
   maintenant: Maintenant; reglages: ReglagesDesRepas;
-}): LectureDuRepas {
-  const { plats, place, toutes } = lignesDeRepas(o.gamme, o.reglages.menu);
-  const s = o.suivi ?? {};
-  const empreinte = empreinteDesPlats({ jour: o.jour, heure: o.heure, plats, note: s.note });
-  const resteAPayer = toutes.some((l) => !l.regleeAt);
-  const rend = (etape: EtapeDuRepas, dit?: string): LectureDuRepas => ({ etape, empreinte, resteAPayer, ...(dit ? { dit } : {}) });
-  if (toutes.length === 0) return rend('rien');
-  const quelqueChosePaye = toutes.some((l) => !!l.regleeAt);
+}): LectureDUnePart[] {
+  return partsDuRepas(o.gamme, o.reglages.menu).map(({ cle, lignes }) => {
+    const empreinte = empreinteDesPlats({ jour: o.jour, heure: o.heure, plats: lignes, note: o.suivi?.note });
+    const lu = etapeDeLaPart({
+      jour: o.jour, statut: o.statut, heure: o.heure, maintenant: o.maintenant, cle, lignes, empreinte,
+      s: o.suivi?.parts?.[cle] ?? {}, heures: leTraiteur(o.reglages, cle) ?? HEURES_PAR_DEFAUT,
+    });
+    return { cle, lignes, empreinte, resteAPayer: lignes.some((l) => !l.regleeAt), ...lu };
+  }).filter((p) => p.etape !== 'rien');
+}
+
+function etapeDeLaPart(o: {
+  jour: string; statut: string; heure: string; maintenant: Maintenant;
+  cle: string; lignes: readonly LigneGamme[]; empreinte: string; s: SuiviDUnePart; heures: HeuresDuTraiteur;
+}): { etape: EtapeDuRepas; dit?: string } {
+  const { s, empreinte } = o;
+  const surPlace = o.cle === PLACE;
+  const quelqueChosePaye = o.lignes.some((l) => !!l.regleeAt);
+  const toutPaye = o.lignes.every((l) => !!l.regleeAt);
 
   if (o.statut === 'annulé') {
-    if (!quelqueChosePaye) return rend('rien');
-    if (s.rembourseLe) return rend('rembourse');
-    if (s.serviLe) return rend('servi');
-    return plats.some((l) => l.regleeAt) && s.envoi && !s.defautLe ? rend('garde') : rend('a-rembourser');
+    if (!quelqueChosePaye) return { etape: 'rien' };
+    if (s.rembourseLe) return { etape: 'rembourse' };
+    if (s.serviLe) return { etape: 'servi' };
+    return { etape: !surPlace && s.envoi && !s.defautLe ? 'garde' : 'a-rembourser' };
   }
-  if (s.serviLe) return rend('servi');
-  if (plats.length === 0) return rend(resteAPayer ? 'a-encaisser' : 'a-servir');
+  if (s.serviLe) return { etape: 'servi' };
+  if (surPlace) return { etape: toutPaye ? 'a-servir' : 'a-encaisser' };
 
-  const platsPayes = plats.every((l) => !!l.regleeAt);
-  if (s.defautLe) return rend(s.rembourseLe ? 'rembourse' : 'a-rembourser');
-  const refuse = s.refus?.pour === empreinte;
-  if (refuse) return !quelqueChosePaye ? rend('refuse') : rend(s.rembourseLe ? 'rembourse' : 'a-rembourser');
+  if (s.defautLe) return { etape: s.rembourseLe ? 'rembourse' : 'a-rembourser' };
+  if (s.refus?.pour === empreinte) return { etape: !quelqueChosePaye ? 'refuse' : s.rembourseLe ? 'rembourse' : 'a-rembourser' };
   /* Reçu : le traiteur a livré, payé ou non, il reste à servir. */
-  if (s.recuLe) return rend(platsPayes ? 'a-servir' : 'a-encaisser');
+  if (s.recuLe) return { etape: toutPaye ? 'a-servir' : 'a-encaisser' };
 
-  const voie = voieDesPlats({ jour: o.jour, heure: o.heure, maintenant: o.maintenant, reglages: o.reglages });
+  const voie = voieDesPlats({ jour: o.jour, heure: o.heure, maintenant: o.maintenant, heures: o.heures });
   const accorde = s.accord?.pour === empreinte;
-  if (!platsPayes) {
-    if (accorde || voie.voie === 'precommande') return rend('a-encaisser');
-    return voie.voie === 'ferme' ? rend('trop-tard', voie.dit) : rend('a-demander');
+  if (!toutPaye) {
+    if (accorde || voie.voie === 'precommande') return { etape: 'a-encaisser' };
+    return voie.voie === 'ferme' ? { etape: 'trop-tard', dit: voie.dit } : { etape: 'a-demander' };
   }
   if (!s.envoi) {
-    return rend('a-envoyer', voie.voie === 'precommande' || accorde ? undefined : 'L’heure de la liste est passée : appelez le traiteur avant de promettre.');
+    return voie.voie === 'precommande' || accorde ? { etape: 'a-envoyer' }
+      : { etape: 'a-envoyer', dit: 'L’heure de la liste est passée : appelez le traiteur avant de promettre.' };
   }
-  if (s.envoi.pour !== empreinte) return rend('change');
-  return rend('attendu');
+  return { etape: s.envoi.pour !== empreinte ? 'change' : 'attendu' };
 }
+
+/** UN SEUL PAIEMENT POUR TOUTE LA COMMANDE : il attend que chaque traiteur ait
+    répondu, sinon elle paierait un plat que personne n'a promis. */
+export const laPartQuiRetient = (parts: readonly LectureDUnePart[]): LectureDUnePart | undefined =>
+  parts.find((p) => p.resteAPayer && (p.etape === 'a-demander' || p.etape === 'refuse' || p.etape === 'trop-tard'));
 
 export const ETAPES_DITES: Record<EtapeDuRepas, string> = {
   rien: '',
@@ -217,22 +272,27 @@ export const ETAPES_DITES: Record<EtapeDuRepas, string> = {
 /* ── CE QUI S'ÉCRIT ──────────────────────────────────────────────────── */
 
 /** LE SUIVI À L'ENREGISTREMENT : l'heure et la note de la fenêtre, les gestes
-    déjà faits tels que la base les porte. Un repas servi puis complété
-    redevient à servir. Sans aucune ligne de repas, plus de suivi, sauf s'il
-    porte un remboursement. */
+    déjà faits tels que la base les porte. Une part servie puis complétée
+    redevient à servir. Une part sans plus aucune ligne perd son suivi, sauf
+    si elle porte un remboursement. */
 export function suiviAEcrire(o: {
   avant: SuiviDuRepas | undefined;
-  heure: string; note: string;
-  lignesAvant: readonly LigneGamme[]; lignes: readonly LigneGamme[];
+  heure: string; note: string; menu: readonly ArticleDuMenu[];
+  gammeAvant: readonly LigneGamme[] | undefined; gamme: readonly LigneGamme[] | undefined;
 }): SuiviDuRepas | undefined {
-  if (o.lignes.length === 0) return o.avant?.rembourseLe ? o.avant : undefined;
-  const { heure: _h, note: _n, ...gestes } = o.avant ?? {};
-  void _h; void _n;
-  const qte = (ls: readonly LigneGamme[], id: string) => ls.find((l) => l.id === id)?.qty ?? 0;
-  const ajoute = o.lignes.some((l) => l.qty > qte(o.lignesAvant, l.id));
-  if (ajoute) delete gestes.serviLe;
+  const maintenant = partsDuRepas(o.gamme, o.menu);
+  const parts: Record<string, SuiviDUnePart> = {};
+  for (const [cle, gestes] of Object.entries(o.avant?.parts ?? {})) {
+    const part = maintenant.find((p) => p.cle === cle);
+    if (!part) { if (gestes.rembourseLe) parts[cle] = gestes; continue; }
+    const ajoute = part.lignes.some((l) => l.qty > ((o.gammeAvant ?? []).find((x) => x.id === l.id)?.qty ?? 0));
+    const { serviLe, ...reste } = gestes;
+    parts[cle] = serviLe && !ajoute ? gestes : reste;
+  }
+  const garde = Object.keys(parts).length ? { parts } : {};
+  if (maintenant.length === 0) return garde.parts ? { ...o.avant, ...garde } : undefined;
   return {
-    ...gestes,
+    ...garde,
     ...(estUneHeure(o.heure) ? { heure: o.heure } : {}),
     ...(o.note.trim() ? { note: o.note.trim() } : {}),
   };
@@ -269,9 +329,16 @@ export function messageAuTraiteur(o: { maison: string; jourDit: string; commande
   return [tete, ...lignes, o.demande === 'confirmer' ? 'Merci de répondre oui ou non.' : 'Merci de confirmer la réception.'].join('\n');
 }
 
-/** Ce que la Maison doit au traiteur : les plats REÇUS, à leur coût. */
-export function duAuTraiteurXof(commandes: readonly { plats: readonly LigneGamme[]; suivi: SuiviDuRepas | undefined }[], menu: readonly ArticleDuMenu[]): number {
+/** Ce que la Maison doit à CHAQUE traiteur : ses plats REÇUS, à leur coût. */
+export function duAuxTraiteursXof(commandes: readonly { gamme: readonly LigneGamme[] | undefined; suivi: SuiviDuRepas | undefined }[], menu: readonly ArticleDuMenu[]): Record<string, number> {
   const cout = new Map(menu.map((a) => [a.id, a.coutXof]));
-  return commandes.filter((c) => c.suivi?.recuLe && !c.suivi.defautLe)
-    .reduce((n, c) => n + c.plats.reduce((m, l) => m + (cout.get(l.id) ?? 0) * l.qty, 0), 0);
+  const du: Record<string, number> = {};
+  for (const c of commandes) {
+    for (const { cle, lignes } of partsDuRepas(c.gamme, menu)) {
+      const s = c.suivi?.parts?.[cle];
+      if (cle === PLACE || !s?.recuLe || s.defautLe) continue;
+      du[cle] = (du[cle] ?? 0) + lignes.reduce((n, l) => n + (cout.get(l.id) ?? 0) * l.qty, 0);
+    }
+  }
+  return du;
 }

@@ -12,8 +12,8 @@ import {
   maintenantIci, useReglagesDesRepas,
 } from '../../../../shared/repas';
 import {
-  ETAPES_DITES, heureDite, lignesDeRepas, lisLeRepas, messageAuTraiteur, voieDesPlats,
-  type CommandeAuTraiteur, type EtapeDuRepas, type Maintenant,
+  ETAPES_DITES, PLACE, heureDite, laPartQuiRetient, leTraiteur, lignesDeRepas, lisLeRepas, messageAuTraiteur, nomDuTraiteur, voieDesPlats,
+  type EtapeDuRepas, type LectureDUnePart, type Maintenant, type Traiteur,
 } from '../../../../shared/repas-pur';
 import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
 import './repas.css';
@@ -46,8 +46,8 @@ export function EcrireAuTraiteur({ tel, texte, label }: { tel: string; texte: st
   return (
     <Button size="sm" variant="ghost" onClick={() => {
       navigator.clipboard?.writeText(texte).then(
-        () => toast('Message copié. Le numéro du traiteur se pose dans Repas et boissons.'),
-        () => toast('Copie impossible sur ce poste : posez le numéro du traiteur dans Repas et boissons.'),
+        () => toast('Message copié. Le WhatsApp de ce traiteur se pose dans Repas et boissons.'),
+        () => toast('Copie impossible sur ce poste : posez le WhatsApp de ce traiteur dans Repas et boissons.'),
       );
     }}>Copier le message</Button>
   );
@@ -66,14 +66,12 @@ export function ChoixDuRepas({ branchId, date, gamme, setGamme, heure, setHeure,
   const [produits] = useProducts();
   const maintenant = useMaintenant();
   const nomDe = (id: string) => produits.find((p) => p.id === id);
-  const { toutes, plats } = lignesDeRepas(gamme, reglages.menu);
-  const voie = voieDesPlats({ jour: date, heure: heure || heureDeFin, maintenant, reglages });
+  const { toutes } = lignesDeRepas(gamme, reglages.menu);
   const offre = reglages.menu.filter((a) => a.actif && !toutes.some((l) => l.id === a.id)).flatMap((a) => {
     const p = nomDe(a.id);
     return p ? [{ ...a, p }] : [];
   });
   const surPlace = offre.filter((a) => a.source === 'place');
-  const duTraiteur = offre.filter((a) => a.source === 'traiteur');
   const bouton = (a: (typeof offre)[number], ferme: boolean) => (
     <button key={a.id} type="button" className="trc-rep__article" disabled={ferme} onClick={() => setGamme((g) => poseUnProduit(g, a.p, 1))}>
       {a.p.name} <small>· {argent(a.p.priceXof)}{a.source === 'place' ? ` · ${a.p.stock > 0 ? `reste ${a.p.stock}` : 'épuisé'}` : ''}</small>
@@ -109,19 +107,16 @@ export function ChoixDuRepas({ branchId, date, gamme, setGamme, heure, setHeure,
             <div className="trc-rep__choix">{surPlace.map((a) => bouton(a, a.p.stock <= 0))}</div>
           </div>
         )}
-        {duTraiteur.length > 0 && (
-          <div className="trc-rep__groupe">
-            <span className="trc-rep__t">Du traiteur</span>
-            <div className="trc-rep__choix">{duTraiteur.map((a) => bouton(a, voie.voie === 'ferme'))}</div>
-          </div>
-        )}
-        {(duTraiteur.length > 0 || plats.length > 0) && (
-          <p className="trc-rep__dit" role="status">
-            {voie.voie === 'ferme' ? voie.dit
-              : voie.voie === 'minute' ? 'Dernière minute : le traiteur confirme d’abord, elle paie ensuite.'
-                : `Précommande : jusqu’à la veille ${heureDite(reglages.limiteVeille)}. Elle paie, puis la liste part au traiteur.`}
-          </p>
-        )}
+        {reglages.traiteurs.map((t) => (
+          <LeMenuDuTraiteur
+            key={t.id} t={t}
+            voie={voieDesPlats({ jour: date, heure: heure || heureDeFin, maintenant, heures: t })}
+            /* Mis de côté, il ne se propose plus ; sa commande en cours garde sa phrase. */
+            offre={t.actif ? offre.filter((a) => a.source === 'traiteur' && a.traiteurId === t.id) : []}
+            commande={toutes.some((l) => reglages.menu.some((a) => a.id === l.id && a.traiteurId === t.id))}
+            bouton={bouton}
+          />
+        ))}
         {toutes.length > 0 && (
           <div className="trc-rep__champs">
             <Field label="À servir à"><Input type="time" value={heure || heureDeFin} onChange={(e) => setHeure(e.target.value)} /></Field>
@@ -129,6 +124,24 @@ export function ChoixDuRepas({ branchId, date, gamme, setGamme, heure, setHeure,
           </div>
         )}
       </div>
+  );
+}
+
+/** Les plats d'un traiteur, et ce que l'heure permet encore chez lui. */
+function LeMenuDuTraiteur<A extends { id: string }>({ t, voie, offre, commande, bouton }: {
+  t: Traiteur; voie: ReturnType<typeof voieDesPlats>; offre: A[]; commande: boolean; bouton: (a: A, ferme: boolean) => React.ReactNode;
+}) {
+  if (offre.length === 0 && !commande) return null;
+  return (
+    <div className="trc-rep__groupe" data-traiteur={t.id}>
+      <span className="trc-rep__t">{t.nom || 'Le traiteur'}</span>
+      {offre.length > 0 && <div className="trc-rep__choix">{offre.map((a) => bouton(a, voie.voie === 'ferme'))}</div>}
+      <p className="trc-rep__dit" role="status">
+        {voie.voie === 'ferme' ? voie.dit
+          : voie.voie === 'minute' ? 'Dernière minute : ce traiteur confirme d’abord, elle paie ensuite.'
+            : `Précommande : jusqu’à la veille ${heureDite(t.limiteVeille)}. Elle paie, puis la liste lui part.`}
+      </p>
+    </div>
   );
 }
 
@@ -142,7 +155,8 @@ export function SuiteDuRepas({ apptId, heureDeFin, tete, aEnregistrer, onRetireL
   tete?: React.ReactNode;
   /** La fenêtre porte un choix pas encore enregistré : la suite attend. */
   aEnregistrer?: boolean;
-  onRetireLesPlats: (a: Appointment) => void;
+  /** Retirer les plats d'un traiteur qui ne viendra pas (`ids` : ses articles). */
+  onRetireLesPlats: (a: Appointment, ids: ReadonlySet<string>) => void;
   /** Avant de quitter l'écran (fermer la fenêtre). */
   avantDePartir?: () => void;
 }) {
@@ -156,60 +170,79 @@ export function SuiteDuRepas({ apptId, heureDeFin, tete, aEnregistrer, onRetireL
   const lieu = useLocation();
   if (!a) return null;
   const heure = a.repas?.heure ?? heureDeFin;
-  const lu = lisLeRepas({ jour: a.date, statut: a.status, heure, gamme: a.gamme, suivi: a.repas, maintenant, reglages });
-  if (lu.etape === 'rien') return null;
-  const { plats, place, toutes } = lignesDeRepas(a.gamme, reglages.menu);
+  const parts = lisLeRepas({ jour: a.date, statut: a.status, heure, gamme: a.gamme, suivi: a.repas, maintenant, reglages });
+  if (parts.length === 0) return null;
   const nom = (id: string) => produits.find((p) => p.id === id)?.name ?? 'Article';
-  const commande: CommandeAuTraiteur = { heure, plats: plats.map((l) => ({ nom: nom(l.id), qty: l.qty })), note: a.repas?.note };
-  const message = (d: 'confirmer' | 'preparer' | 'corriger') => messageAuTraiteur({ maison: maisonNom(), jourDit: jourDit(a.date), commandes: [commande], demande: d });
   const va = (chemin: string) => { avantDePartir?.(); navigate(chemin, { state: { retour: `${lieu.pathname}${lieu.search}` } }); };
-  const encaisser = peutEncaisser && <Button size="sm" onClick={() => va(VERS.encaisserLeRepas(a.id))}>Encaisser le repas</Button>;
-  const servi = (label = 'Servi') => <Button size="sm" onClick={() => { leRepasEstServi(a.id); toast('Servi.'); }}>{label}</Button>;
-  const piece = toutes.find((l) => l.pieceId)?.pieceId ?? a.invoiceId;
-  const e = lu.etape;
-  return (
-    <div className={`trc-rep__suite${URGENTES.includes(e) ? ' est-urgent' : ''}`} data-repas="suite" data-etape={e}>
-      <div className="trc-rep__tete">
-        {tete ?? <span className="trc-rep__t">Son repas, {heureDite(heure)}</span>}
-        <b>{ETAPES_DITES[e]}</b>
+  const retenue = laPartQuiRetient(parts);
+  const aPayer = a.status !== 'annulé' && parts.some((p) => p.resteAPayer);
+  const toutAServir = parts.length > 1 && parts.every((p) => p.etape === 'a-servir');
+  const gestes = (p: LectureDUnePart) => {
+    const { cle, etape: e, lignes } = p;
+    const t = leTraiteur(reglages, cle);
+    const ecrire = (demandeAuTraiteur: 'confirmer' | 'preparer' | 'corriger', label: string) => (
+      <EcrireAuTraiteur tel={t?.tel ?? ''} label={label} texte={messageAuTraiteur({
+        maison: maisonNom(), jourDit: jourDit(a.date), demande: demandeAuTraiteur,
+        commandes: [{ heure, plats: lignes.map((l) => ({ nom: nom(l.id), qty: l.qty })), note: a.repas?.note }],
+      })} />
+    );
+    const servi = (label = 'Servi') => <Button size="sm" onClick={() => { leRepasEstServi(a.id, cle); toast('Servi.'); }}>{label}</Button>;
+    const piece = lignes.find((l) => l.pieceId)?.pieceId ?? a.invoiceId;
+    return (
+      <div className="trc-rep__gestes">
+        {e === 'a-demander' && <>
+          {ecrire('confirmer', 'Demander au traiteur')}
+          <Button size="sm" onClick={() => { leTraiteurAccepte(a.id, cle, heure); toast('Accord noté.'); }}>Il confirme</Button>
+          <Button size="sm" variant="ghost" onClick={() => { leTraiteurRefuse(a.id, cle, heure); toast('Refus noté.'); }}>Il refuse</Button>
+        </>}
+        {(e === 'refuse' || e === 'trop-tard') && <Button size="sm" variant="ghost" onClick={() => onRetireLesPlats(a, new Set(lignes.map((l) => l.id)))}>Retirer ces plats</Button>}
+        {e === 'a-encaisser' && cle === PLACE && servi('Servi, elle règle avec son rituel')}
+        {e === 'a-encaisser' && cle !== PLACE && a.repas?.parts?.[cle]?.recuLe && servi()}
+        {(e === 'a-envoyer' || e === 'change') && <>
+          {ecrire(e === 'change' ? 'corriger' : 'preparer', 'Écrire au traiteur')}
+          <Button size="sm" onClick={() => { laListeEstPartie(a.id, cle, heure); toast('Commande envoyée.'); }}>C’est envoyé</Button>
+        </>}
+        {e === 'attendu' && <>
+          <Button size="sm" onClick={() => { leRepasEstRecu(a.id, cle); toast('Reçu : il reste à servir.'); }}>Reçu du traiteur</Button>
+          <Button size="sm" variant="ghost" onClick={async () => {
+            if (await demande({ quoi: 'Livraison du traiteur', titre: 'Noter ces plats non livrés ?', dit: `Les plats payés passent « à rembourser », et la Maison ne les doit pas (${nomDuTraiteur(reglages, cle)}).`, accepter: 'Noter non livré', refuser: 'Revenir' })) leTraiteurAFaitDefaut(a.id, cle);
+          }}>Pas livré</Button>
+        </>}
+        {e === 'a-servir' && !toutAServir && servi()}
+        {e === 'a-rembourser' && <>
+          {piece && peutEncaisser && <Button size="sm" variant="ghost" onClick={() => va(`/factures?id=${encodeURIComponent(piece)}`)}>Voir la pièce</Button>}
+          <Button size="sm" onClick={() => { leRepasEstRembourse(a.id, cle); toast('Remboursement noté.'); }}>Elle est remboursée</Button>
+        </>}
       </div>
-      <p className="trc-rep__dit">
-        {toutes.map((l) => `${l.qty} × ${nom(l.id)}`).join(', ')}{a.repas?.note ? ` · ${a.repas.note}` : ''}
-      </p>
-      {lu.dit && <p className="trc-rep__dit">{lu.dit}</p>}
-      {e === 'a-rembourser' && <p className="trc-rep__dit">Rendez-lui son argent depuis la pièce, puis notez-le ici.</p>}
-      {aEnregistrer ? <p className="trc-rep__dit">Enregistrez le rendez-vous : la suite se fera sur la commande changée.</p> : (
-        <div className="trc-rep__gestes">
-          {e === 'a-demander' && <>
-            <EcrireAuTraiteur tel={reglages.traiteurTel} texte={message('confirmer')} label="Demander au traiteur" />
-            <Button size="sm" onClick={() => { leTraiteurAccepte(a.id, heure); toast('Confirmé : elle peut payer.'); }}>Il confirme</Button>
-            <Button size="sm" variant="ghost" onClick={() => { leTraiteurRefuse(a.id, heure); toast('Refus noté.'); }}>Il refuse</Button>
-          </>}
-          {(e === 'refuse' || e === 'trop-tard') && <Button size="sm" variant="ghost" onClick={() => onRetireLesPlats(a)}>Retirer les plats</Button>}
-          {e === 'a-encaisser' && <>
-            {encaisser}
-            {plats.length === 0 && servi('Servi, elle règle avec son rituel')}
-            {plats.length > 0 && a.repas?.recuLe && servi()}
-          </>}
-          {(e === 'a-envoyer' || e === 'change') && <>
-            <EcrireAuTraiteur tel={reglages.traiteurTel} texte={message(e === 'change' ? 'corriger' : 'preparer')} label="Écrire au traiteur" />
-            <Button size="sm" onClick={() => { laListeEstPartie(a.id, heure); toast('Commande envoyée.'); }}>C’est envoyé</Button>
-          </>}
-          {e === 'attendu' && <>
-            <Button size="sm" onClick={() => { leRepasEstRecu(a.id); toast('Reçu : il reste à servir.'); }}>Reçu du traiteur</Button>
-            <Button size="sm" variant="ghost" onClick={async () => {
-              if (await demande({ quoi: 'Livraison du traiteur', titre: 'Noter ce plat non livré ?', dit: 'Le plat payé passe « à rembourser », et la Maison ne le doit pas au traiteur.', accepter: 'Noter non livré', refuser: 'Revenir' })) leTraiteurAFaitDefaut(a.id);
-            }}>Pas livré</Button>
-          </>}
-          {e === 'a-servir' && servi()}
-          {e === 'a-rembourser' && <>
-            {piece && peutEncaisser && <Button size="sm" variant="ghost" onClick={() => va(`/factures?id=${encodeURIComponent(piece)}`)}>Voir la pièce</Button>}
-            <Button size="sm" onClick={() => { leRepasEstRembourse(a.id); toast('Remboursement noté.'); }}>Elle est remboursée</Button>
-          </>}
-          {lu.resteAPayer && ['attendu', 'a-servir', 'a-envoyer', 'servi'].includes(e) && a.status !== 'annulé' && encaisser}
-          {place.length > 0 && plats.length > 0 && e === 'attendu' && <span className="trc-rep__dit">Les boissons se servent avec le plat.</span>}
+    );
+  };
+  return (
+    <div className={`trc-rep__suite${parts.some((p) => URGENTES.includes(p.etape)) ? ' est-urgent' : ''}`} data-repas="suite">
+      <div className="trc-rep__tete">{tete ?? <span className="trc-rep__t">Son repas, {heureDite(heure)}</span>}</div>
+      {a.repas?.note && <p className="trc-rep__dit">Pour la cuisine : {a.repas.note}</p>}
+      {parts.map((p) => (
+        <div key={p.cle} className="trc-rep__part" data-part={p.cle} data-etape={p.etape}>
+          <div className="trc-rep__tete">
+            <span>{p.cle === PLACE ? 'Sur place' : nomDuTraiteur(reglages, p.cle)}</span>
+            <b>{ETAPES_DITES[p.etape]}</b>
+          </div>
+          <p className="trc-rep__dit">{p.lignes.map((l) => `${l.qty} × ${nom(l.id)}`).join(', ')}</p>
+          {p.dit && <p className="trc-rep__dit">{p.dit}</p>}
+          {p.etape === 'a-rembourser' && <p className="trc-rep__dit">Rendez-lui l’argent de ces articles depuis la pièce, puis notez-le ici.</p>}
+          {!aEnregistrer && gestes(p)}
         </div>
-      )}
+      ))}
+      {aEnregistrer ? <p className="trc-rep__dit">Enregistrez le rendez-vous : la suite se fera sur la commande changée.</p> : <>
+        {aPayer && retenue && (
+          <p className="trc-rep__dit">
+            {retenue.etape === 'a-demander' ? `Elle paie quand ${nomDuTraiteur(reglages, retenue.cle)} a répondu.` : `Retirez d’abord les plats de ${nomDuTraiteur(reglages, retenue.cle)} : elle paiera le reste.`}
+          </p>
+        )}
+        <div className="trc-rep__gestes">
+          {aPayer && !retenue && peutEncaisser && <Button size="sm" onClick={() => va(VERS.encaisserLeRepas(a.id))}>Encaisser le repas</Button>}
+          {toutAServir && <Button size="sm" onClick={() => { parts.forEach((p) => leRepasEstServi(a.id, p.cle)); toast('Servi.'); }}>Tout est servi</Button>}
+        </div>
+      </>}
     </div>
   );
 }
