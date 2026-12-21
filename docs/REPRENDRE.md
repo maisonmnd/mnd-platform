@@ -2,15 +2,25 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE 25 DÉCEMBRE 2026 : LA CLIENTE DU CRÉNEAU DÉPLACÉE EST PRÉVENUE — 21 décembre 2026, EN BASE (aucun code, aucun secret ; `supabase/envoi_noel_20261221.sql` @ 3a88b8846, envoi `confirmation_rdv` parti et remis)
+
+« les clientes qui ont pris RDV pour le 25 les informer que nous pourrons les recevoir le 24 ou le 26 » (Yéman, 21 décembre 2026).
+
+- **Une seule cliente restait concernée** : le rendez-vous du 25 à 16 h (SÍNSIN™ Essentiel · La Reprise, chez Team) avait été déplacé par Yéman le 21 décembre vers 18 h 06 au **samedi 26 décembre à 14 h 30**, confirmé. Un autre ancien rendez-vous du 25 avait déjà été déplacé au mardi 22 décembre le 20 novembre, avec sa confirmation ; il ne recevait pas le message du 25.
+- **Le message** est parti le 21 décembre à 18 h 19 par le modèle approuvé `confirmation_rdv` (deux variables, la nouvelle date du 26, la fermeture du vendredi 25 et la possibilité du jeudi 24). Statut de l'envoi : **envoyé** et **remis** chez WhatsApp, la trace est dans le fil de la cliente. La ligne de l'envoi est `conf-noel-20261221-ap-inyqzvxyf5-whatsapp`.
+- **Rien d'autre n'a bougé** : si elle choisit le 24, la Maison déplacera son rendez-vous ; il reste au 26 à 14 h 30 en attendant. Plus aucun rendez-vous sur le 25, aucune demande ni liste d'attente ce jour-là. Google n'est pas touché : l'horaire spécial du 25 reste à poser dans Google Business Profile, le pont Make ne gère que les avis.
+- **Le message SQL** (sans nom ni numéro de cliente) sélectionne le rendez-vous par sa date, son heure et le déplacement du 25 au 26 inscrit au journal, puis lit le prénom et le téléphone dans la fiche. Sa clé est fixe, `on conflict do nothing` : le rejouer ne renvoie pas le message. Ce fichier ne contient aucune donnée personnelle.
+
+
 ## LE 25 DÉCEMBRE 2026 EST FERMÉ — 21 décembre 2026, EN BASE (aucun code, aucun site, aucun secret ; `supabase/reglage_fermeture_noel_20261221.sql` @ 22c0a6c47, une journée ajoutée à `mnd_horaires_exceptions`, repli `repli_fermeture_noel_20261221` 1 ligne RLS vraie)
 
 « je veux a present bloquer sur le calendrier de reservation la date du 25 Decembre. Le jour de Noel nous ne travaillons pas. Sur ma couronne, le site et sur google » (Yéman, 21 décembre 2026).
 
 - **La journée** : `hx-noel-2026-12-25`, date `2026-12-25`, note « Noël », `closed: true`. Elle vit dans `mnd_horaires_exceptions`, que lisent la réservation du site, Ma Couronne, Le Trône, WhatsApp, Perle, Opale et les fonctions serveur : le jour est donc fermé aux nouvelles réservations sur tous ces chemins sans redéployer. L'identifiant n'est pas celui du mode « saison des fêtes » : ce mode ne la retire pas et ne la réaligne pas.
-- **Un rendez-vous existait déjà** : Firdaous Moussa, le 25 décembre à 16 h, SÍNSIN™ Essentiel · La Reprise, chez Team ; il est confirmé et la fermeture ne l'annule pas. Il n'a été ni annulé ni déplacé, et aucune demande ni liste d'attente ne portait ce jour-là. La Maison doit décider avec la cliente de le déplacer ou de l'annuler ; les rappels ne sont pas coupés par la fermeture.
+- **Le rendez-vous qui existait déjà** (SÍNSIN™ Essentiel · La Reprise, chez Team, 16 h) a été déplacé par Yéman le 21 décembre au samedi 26 décembre à 14 h 30 ; la cliente a été prévenue le même soir (section suivante). La fermeture ne l'a pas annulé ; aucune demande ni liste d'attente ne portait ce jour-là.
 - **Google** : pas touché. Le pont Google actuel (Make) ne gère que les avis ; les horaires de la fiche Google ne se modifient pas depuis Le Trône. L'horaire spécial « 25 décembre 2026, fermé » reste à poser dans Google Business Profile à la main, ou par un scénario Make à créer. Les horaires ordinaires de la fiche, eux, sont inchangés.
 - **Année suivante** : le 25 décembre 2027 n'est pas posé ; l'exception de cette année est ponctuelle. Le mode « saison des fêtes » ne gère toujours que les lundis de décembre et la fermeture du 1er au 5 janvier.
-- **Repli** : `repli_fermeture_noel_20261221` garde la liste des exceptions d'avant (1 ligne, RLS vraie). Le SQL n'ajoute la journée que si aucune journée de la Maison ne porte déjà le 25 décembre ; il est rejouable. Vérification : l'exception est présente, le rendez-vous de 16 h est intact, une seule ligne de repli.
+- **Repli** : `repli_fermeture_noel_20261221` garde la liste des exceptions d'avant (1 ligne, RLS vraie). Le SQL n'ajoute la journée que si aucune journée de la Maison ne porte déjà le 25 décembre ; il est rejouable. Vérification : l'exception est présente, plus aucun rendez-vous le 25, une seule ligne de repli.
 
 
 ## QUATRE REVENTES SANS FICHE DE VENTE PASSENT À 5 000 F — 21 décembre 2026, EN BASE (aucun code, aucun site, aucun secret ; `supabase/reglage_revente_5000_20261221.sql` @ 7ea5aa6cf, 3 fiches de vente créées, 4 fiches de stock rattachées, repli `repli_revente_5000_20261221` 5 lignes RLS vraie)

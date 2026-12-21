@@ -13,9 +13,9 @@
 -- la touche pas, et elle se relit dans Paramètres › Horaires comme les autres.
 --
 -- CE QUI N’EST PAS FAIT ICI :
---   · Le rendez-vous confirmé du 25 à 16 h (Firdaous Moussa, SÍNSIN™
---     Essentiel, Team) n’est ni annulé ni déplacé : il faut l’accord de la
---     Maison et de la cliente. La fermeture ne l’efface pas.
+--   · Le rendez-vous confirmé du 25 à 16 h (SÍNSIN™ Essentiel, Team)
+--     n’est ni annulé ni déplacé par cette fermeture. La Maison et la
+--     cliente décideront de son déplacement ; la fermeture ne l’efface pas.
 --   · Google Business Profile : le pont Google actuel ne gère que les avis.
 --     Les horaires de la fiche Google ne se modifient pas depuis Le Trône ;
 --     l’horaire spécial « 25 décembre 2026, fermé » se pose à la main dans
