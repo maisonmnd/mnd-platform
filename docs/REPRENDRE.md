@@ -2,6 +2,18 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## UNE CONSULTATION N'EST PAS UNE SÉANCE — 21 décembre 2026, EN LIGNE (aucun SQL, aucun secret ; `src/shared/entre-deux-pur.ts`, `src/apps/couronne/EntreDeux.tsx` et `supabase/functions/rappels-j1/index.ts` @ 72a090ee9 ; `rappels-j1` v108, version `2026-12-21-a` ; Ma Couronne publiée, build 20261221174219)
+
+« Il ne faut jamais demander comment vont vos locks quand la personne n'a choisi de faire qu'une consultation. Bien corriger pour que cela ne se produise plus. » (Yéman, 21 décembre 2026, à propos d'un rendez-vous de consultation).
+
+- **La cause** : les points d'étape prenaient tout rendez-vous honoré pour une séance. Une consultation dont l'unique prestation était `KÒKÒ™ Accueil` a donc reçu, sept jours après, le point « comment vont vos locks ? ».
+- **La règle** : `nEstQueConsultation` (entre-deux-pur) reconnaît un rendez-vous dont toutes les prestations sont des consultations. Ma Couronne l'écarte de ses séances avant de calculer le point d'après et le point d'avant, et n'affiche rien tant que le catalogue n'est pas lu. `rappels-j1` lit les services des clientes concernées, reconnaît les consultations par leur catégorie (`koko`, `doto`) ou leur nom (`consultation`, `diagnostic`), et les retire des points d'étape. Si cette lecture échoue, aucun point ne part : on ne demande pas à tort.
+- **Ce qui reste une séance** : une consultation suivie d'un vrai soin dans le même rendez-vous. Le point d'après et le point d'avant ne sont écartés que lorsque toutes les prestations sont des consultations.
+- **Déjà envoyé** : un point d'après était déjà parti pour un rendez-vous de consultation avant cette correction ; un message WhatsApp ne s'efface pas. Il n'y a pas d'autre point de consultation dans l'historique, et aucun n'était en attente. Pour la suite, plus aucun point ne part après une consultation seule.
+- **Vérification** : typecheck 0 erreur ; `verifie-entre-deux-seances` ajoute la consultation seule, la consultation suivie d'un soin et le point du jour ; `verifie-points-d-etape` contrôle que `rappels-j1` se sert de `catalog_services` et de `nEstQueConsultation` ; `verifie-les-heures-des-rappels` reste vert après la nouvelle version. Le contrôle « le tableau de bord alerte sur la santé et le retard » de `verifie-entre-deux-seances` reste décalé sur main (il attend une ligne de `Dashboard.tsx` qui a changé), sans rapport avec ce chantier.
+- **Où c'est en ligne** : `rappels-j1` v108 au commit 72a090ee9 ; Ma Couronne servie au build 20261221174219. Ma Couronne ne contient plus la question pour un rendez-vous de consultation ; le message déjà dans le fil WhatsApp reste dans le fil.
+
+
 ## LE 25 DÉCEMBRE 2026 : LA CLIENTE DU CRÉNEAU DÉPLACÉE EST PRÉVENUE — 21 décembre 2026, EN BASE (aucun code, aucun secret ; `supabase/envoi_noel_20261221.sql` @ 3a88b8846, envoi `confirmation_rdv` parti et remis)
 
 « les clientes qui ont pris RDV pour le 25 les informer que nous pourrons les recevoir le 24 ou le 26 » (Yéman, 21 décembre 2026).
