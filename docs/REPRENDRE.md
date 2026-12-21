@@ -2,6 +2,24 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## QUATRE REVENTES SANS FICHE DE VENTE PASSENT À 5 000 F — 21 décembre 2026, EN BASE (aucun code, aucun site, aucun secret ; `supabase/reglage_revente_5000_20261221.sql` @ 7ea5aa6cf, 3 fiches de vente créées, 4 fiches de stock rattachées, repli `repli_revente_5000_20261221` 5 lignes RLS vraie)
+
+« Met un prix de 5000F pour chacun je modifierais plus tard » (Yéman, 21 décembre 2026). Les quatre articles de revente qui n'étaient pas encore proposés à la Caisse reçoivent un prix provisoire de 5 000 F.
+
+- **Trois fiches de vente créées** dans HOME RITUALS™, avec leur fiche de stock rattachée :
+
+  | Nouveau produit | Identifiant | Prix | Stock | Ordre |
+  | --- | --- | ---: | ---: | ---: |
+  | Shampooing colorant noir Dexe, boîte | `pr-shampooing-colorant-noir-dexe` | 5 000 F | 2 | 1011 |
+  | Huile de Baobab | `pr-huile-de-baobab` | 5 000 F | 4 | 1012 |
+  | Huile parfumée L’uôdais Luxurious 250 ml | `pr-huile-parfumee-luodais-luxurious-250-ml` | 5 000 F | 1 | 1013 |
+
+- **La recharge sans fiche** (`stk-pj7yn78cq8`, PRD-REV-18, 12 en stock) est rattachée à l'ancien produit **Recharge Spray** (`ypz4xlx087`) au lieu de créer une troisième recharge : son prix est baissé de 6 000 à 5 000 F et sa fiche catalogue passe à 21 en stock (9 + 12). La nouvelle **La Recharge de la Brume · Hydra Mist** (`pr-zvu01kc65r`) garde son prix de 2 000 F et son stock de 0 ; ce point reste à trancher.
+- **Les noms n'ont pas changé** : les fiches prennent le nom du stock d'aujourd'hui. Le shampoing Dexe reste « Shampooing colorant noir Dexe, boîte » ; les noms commerciaux proposés (Shampooing Noir Ébène · Dexe, etc.) attendent la validation de Yéman. Aucun autre article (Shampoing, bonnets, henné, fournitures) n'a été renommé.
+- **Stocks** : le champ `stock` des fiches de la Gamme est recalculé depuis les mouvements des fiches de stock rattachées, pas inventé. **Repli** : `repli_revente_5000_20261221` garde l'ancienne fiche Recharge Spray et les quatre fiches de stock avant leurs liens (5 lignes, RLS vraie). Le fichier ne recrée pas un produit déjà créé, ne change pas un lien déjà posé et ne baisse le prix de l'ancienne recharge que s'il est encore à 6 000 F.
+- **Vérification** : les trois fiches sont au catalogue à 5 000 F avec les stocks 2, 4 et 1 ; l'ancienne recharge est à 5 000 F avec 21 en stock ; plus aucune revente active n'est sans fiche catalogue. Les nouveaux identifiants de produit sont listés ci-dessus : pour un retour en arrière, supprimer ces trois produits et restaurer les cinq lignes du repli. Aucun site n'est publié : données seulement.
+
+
 ## LE STOCK CLASSE ET RENOMME SES PRODUITS — 20 décembre 2026, EN LIGNE (aucun SQL, aucun secret ; Trône build 20261220183256 @ ff5640bbe, 657/657 octets identiques au servi)
 
 « met les arrows pour monter et descendre l'ordre des noms, ensuite le botton modifier, pour modifier le nom » (Yéman, 20 décembre 2026, capture de Stock & Achats).
