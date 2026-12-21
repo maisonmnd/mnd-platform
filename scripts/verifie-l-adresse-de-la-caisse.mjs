@@ -50,7 +50,8 @@ const BRANCHEMENTS = [
       /* Le foyer visé par Comptes (V5, contre-relecture du 15 décembre 2026, constat 9). */
       /* La capture lue et les espèces d'un TPE de poche (V6, 15 décembre 2026). */
       /* La collecte MTN à rapprocher (V7, 15 décembre 2026). */
-      && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee, foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees, collecte: collecteDemandee \}, \{/.test(c)
+      /* Le repas d'un rendez-vous, payé seul (21 décembre 2026). */
+      && /const d = lisLAdresse\(\{ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee, foyer: foyerDemande, repas: repasDemande, capture: captureDemandee, especes: especesDemandees, collecte: collecteDemandee \}, \{/.test(c)
       && /if \(d\.geste === 'vente-du-rdv'\) ouvreLeRendezVous\(d\.rdvId, d\.clientId\);/.test(c)
       && /else if \(d\.geste === 'vente-pour'\) \{ quitteLaVente\(\); changeDeCliente\(d\.clientId\); setVue\('vente'\); \}/.test(c)
       /* Le reste d'une facture sans rendez-vous (V4, 10 décembre 2026) : la vente verrouillée sur sa pièce. */

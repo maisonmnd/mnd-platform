@@ -26,6 +26,7 @@ import { useClientSessions, isOnline } from '../../../shared/activity';
 import { fmtMoney } from '../../../shared/currency';
 import { useCartesCadeaux, etatDeLaCarte } from '../../../shared/cartes-cadeaux';
 import { useAuth } from '../../../shared/auth';
+import { usePlatsDuTraiteur } from '../../../shared/repas';
 import { enablePush, ensurePush, registerSW, pushSupported, clearAppNotifications } from '../../../shared/push';
 
 /* La Cloche — notifications réelles dérivées des magasins de la branche courante,
@@ -110,6 +111,7 @@ function useNotifications(): Notif[] {
   const [appointments] = useRdvsDeLaMaison();
   const [invoices] = usePiecesDeLaMaison();
   const [products] = useProducts();
+  const platsDuTraiteur = usePlatsDuTraiteur();
   const [clients] = useClients();
   const [queue] = useStore(consultationsQueueStore);
   const [sessions] = useClientSessions();
@@ -291,7 +293,7 @@ function useNotifications(): Notif[] {
          après, seulement un article en vente, avec un prix, dans sa saison. */
       const boutiqueOuv = boutiqueOuverte(vitrineCfg.boutique?.ouverture, new Date());
       for (const p of products) {
-        if (p.stock > SEUIL_REASSORT) continue;
+        if (p.stock > SEUIL_REASSORT || platsDuTraiteur.has(p.id)) continue;
         if (p.boutique && (!boutiqueOuv || p.boutique.shortDe || p.boutique.enVente === false
           || !(p.priceXof > 0) || etatDeLArticle({ ...p, stock: 1 }, new Date()) === 'cache')) continue;
         out.push({
@@ -393,7 +395,7 @@ function useNotifications(): Notif[] {
     }
 
     return out;
-  }, [appointments, invoices, products, clients, queue, sessions, branch.id, currency, okRdv, okStock, okPaie, tick,
+  }, [appointments, invoices, products, platsDuTraiteur, clients, queue, sessions, branch.id, currency, okRdv, okStock, okPaie, tick,
     engagements, devisRecus, versementsEng, subscribers, plans, cartes, vitrineCfg]);
 }
 

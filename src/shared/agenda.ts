@@ -1,6 +1,7 @@
 import { createStore, useStore } from './store';
 import type { LongueurId } from './catalog';
 import type { LigneGamme } from './gamme';
+import type { SuiviDuRepas } from './repas-pur';
 import type { LienDeReglement, LienDuFoyer } from './regler-la-seance-pur';
 import type { PieceEnvoyee } from './avant-le-fauteuil-pur';
 import type { MarqueDeLaFin, MarqueDeLHonneur } from './terminer-et-regler-pur';
@@ -307,6 +308,10 @@ export type Appointment = {
       Le prix unitaire y est FIGÉ à la pose, comme celui d'un geste. Voir
       `shared/gamme.ts` pour tout le calcul. */
   gamme?: LigneGamme[];
+  /** SON REPAS (21 décembre 2026) : les lignes sont dans `gamme` ; ici, ce qui
+      les suit jusqu'à la table (l'heure, l'accord du traiteur, l'envoi, la
+      réception, le service). Voir `shared/repas-pur.ts`. */
+  repas?: SuiviDuRepas;
   /** LA GAMME AU BON MOMENT (1er décembre 2026, audit B7) : ce qui lui a été
       proposé, au fauteuil (à l'encaissement) et sur la page « Régler » (à sa
       première lecture). Sert la mesure de Stock & Achats, rien d'autre. */

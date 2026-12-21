@@ -73,6 +73,9 @@ export type DecisionDeLAdresse =
       `collecte` : une collecte MTN « à rapprocher », que la direction pose
       sur la pièce (V7). */
   | { geste: 'vente-du-rdv'; rdvId: string; clientId: string; pieceId?: string; regle?: true; capture?: CaptureDeLaVente; especes?: EspecesDeLaVente; collecte?: CollecteDeLaVente }
+  /** LE REPAS D'UN RENDEZ-VOUS, PAYÉ SEUL (21 décembre 2026) : une vente à
+      part, au nom de sa cliente ; le rituel, lui, ne bouge pas. */
+  | { geste: 'vente-du-repas'; rdvId: string; clientId: string }
   /** Une vente à son nom. */
   | { geste: 'vente-pour'; clientId: string }
   /** LE RESTE D'UNE PIÈCE SANS RENDEZ-VOUS (Portes, V4, 10 décembre 2026,
@@ -159,6 +162,8 @@ export type LecteursDeLAdresse = {
       V7, A6). */
   collecte?: (ref: string) => (CollecteLue & { pieceDejaPosee?: string }) | undefined | null;
   estDirection?: boolean | null;
+  /** Ce qui reste à payer sur les repas d'un rendez-vous ; `null` tant que le menu n'est pas là. */
+  duDuRepas?: (a: RdvLu) => number | null;
 };
 
 /** CE QUE LA CAPTURE ET LES ESPÈCES AJOUTENT À LA VENTE D'UN RENDEZ-VOUS (V6) :
@@ -243,7 +248,7 @@ function lEcheance(l: LecteursDeLAdresse, subId: string, o: { pieceId?: string }
     formule, la carte, l'avoir, puis la cliente : une adresse qui en porte
     plusieurs suit la plus précise. */
 export function lisLAdresse(
-  a: { rdv?: string | null; client?: string | null; facture?: string | null; moyen?: string | null; formule?: string | null; carte?: string | null; avoir?: string | null; cagnotte?: string | null; foyer?: string | null; capture?: string | null; especes?: string | null; collecte?: string | null },
+  a: { rdv?: string | null; client?: string | null; facture?: string | null; moyen?: string | null; formule?: string | null; carte?: string | null; avoir?: string | null; cagnotte?: string | null; foyer?: string | null; repas?: string | null; capture?: string | null; especes?: string | null; collecte?: string | null },
   l: LecteursDeLAdresse,
 ): DecisionDeLAdresse {
   /* V6 : la capture lue et les espèces d'un TPE voyagent avec un rendez-vous, jamais seules ; V7 : la collecte MTN aussi. */
@@ -299,6 +304,21 @@ export function lisLAdresse(
     const v = voyage ? ceQuiVoyage(l, r.id, captureId, especesId, collecteRef) : {};
     if (estUnRefus(v)) return v;
     return { geste: 'vente-du-rdv', rdvId: r.id, clientId: r.clientId, ...v };
+  }
+
+  const repasId = (a.repas ?? '').trim();
+  if (repasId) {
+    const r = l.rdv(repasId);
+    if (!r) return { geste: 'refus', dit: 'Ce rendez-vous n’est pas encore sur ce poste. Il arrive peut-être : la vente s’ouvrira seule dès qu’il sera là.', attendre: true };
+    if (r.branchId && r.branchId !== l.brancheId) return { geste: 'refus', dit: autreMaison(l, r.branchId, 'Ce rendez-vous') };
+    if (r.status === 'annulé') return { geste: 'refus', dit: 'Ce rendez-vous est annulé : il n’y a rien à encaisser.' };
+    if (!r.clientId) return { geste: 'refus', dit: 'Ce rendez-vous n’a pas de fiche cliente : ouvrez-le au Calendrier pour la lui donner, puis encaissez.' };
+    const du = l.duDuRepas ? l.duDuRepas(r) : 0;
+    if (du === null) return { geste: 'refus', dit: 'Le menu se lit encore : la vente s’ouvrira seule dès qu’il sera là.', attendre: true };
+    if (du <= 0) return { geste: 'refus', dit: 'Aucun repas à régler sur ce rendez-vous.' };
+    const c = laCliente(l, r.clientId);
+    if (estUnRefus(c)) return c;
+    return { geste: 'vente-du-repas', rdvId: r.id, clientId: c.id };
   }
 
   if (pieceId) {
@@ -448,7 +468,7 @@ export function retourDit(chemin: string): string {
     '/': 'Aujourd’hui', '/aujourdhui': 'Aujourd’hui', '/calendrier': 'au Calendrier', '/carnet': 'au Carnet',
     '/customers': 'à sa fiche', '/factures': 'à la facture', '/tpe-de-poche': 'au TPE de poche',
     '/demandes': 'à la demande', '/conversations': 'à la conversation', '/tableau-de-bord': 'au Tableau de bord',
-    '/la-journee': 'à La journée', '/point': 'au point',
+    '/repas': 'aux repas', '/la-journee': 'à La journée', '/point': 'au point',
     /* « Solder par l'avoir » et « Verser un avoir » partent de Comptes (V4, V5). */
     '/comptes': 'aux comptes',
     /* Une échéance part d'Abonnements, une carte de Cartes cadeaux (V5). */

@@ -132,7 +132,7 @@ const BRANCHEMENTS = [
   ['la vente lit &capture= et &especes=, et les pose une fois ouverte', (l) => {
     const c = code(l, CAISSE);
     return c.includes("const captureDemandee = adresse.get('capture');") && c.includes("const especesDemandees = adresse.get('especes');")
-      && c.includes('foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees, collecte: collecteDemandee }, {')
+      && c.includes('foyer: foyerDemande, repas: repasDemande, capture: captureDemandee, especes: especesDemandees, collecte: collecteDemandee }, {')
       && c.includes('capture: (id) => captures[id],') && c.includes("const lesEspeces = useLesEspeces(especesDemandees ? branch.id : '');")
       && c.includes("if (d.geste === 'vente-du-rdv' && (d.capture || d.especes || d.collecte)) {")
       && c.includes("if (!v || v.pose || vue !== 'vente' || !apptToSettle || apptToSettle !== v.rdvId) return;")
@@ -271,7 +271,7 @@ const PANNES = [
   ['la fiche cliente part sans son retour', FICHE_CLIENTE, '{ state: { retour: retourALaFiche(client.id) } })\n    : undefined;\n  const encaisseLaPiece', "{ state: { retour: '/customers' } })\n    : undefined;\n  const encaisseLaPiece"],
   ['le TPE de poche n envoie plus ses especes', TPE, 'adresseDeLaVente({ rdv: rdv.id, especes: l.id })', 'adresseDeLaVente({ rdv: rdv.id })'],
   ['la capture n accompagne plus la vente', CAPTURE, 'adresseDeLaVente({ rdv: rdvCible.id, capture: capture.id })', 'adresseDeLaVente({ rdv: rdvCible.id })'],
-  ['la vente ne lit plus la capture', CAISSE, 'foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees, collecte: collecteDemandee }, {', 'foyer: foyerDemande }, {'],
+  ['la vente ne lit plus la capture', CAISSE, 'foyer: foyerDemande, repas: repasDemande, capture: captureDemandee, especes: especesDemandees, collecte: collecteDemandee }, {', 'foyer: foyerDemande }, {'],
   ['les especes se marquent recues sans verifier l ecriture', CAISSE, '    if (!ecrite) return;\n', ''],
   ['la capture se marque inscrite a la pose', CAISSE, '    const especes = v.especes ? poseLesEspecesDuTpe(v.especes) : undefined;', '    const especes = v.especes ? poseLesEspecesDuTpe(v.especes) : undefined;\n    if (v.capture) marqueInscrite(v.capture.id, v.rdvId);'],
   /* La contre-relecture du 15 décembre 2026. */

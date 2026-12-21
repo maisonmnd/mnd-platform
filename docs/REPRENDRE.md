@@ -2,6 +2,18 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## REPAS ET BOISSONS, JUSTE APRÈS LE RENDEZ-VOUS — 21 décembre 2026, CONSTRUIT, PAS ENCORE PUBLIÉ (branche `claude/repas-et-boissons-au-rdv` ; aucun SQL, aucune fonction, aucun secret ; seul le site du Trône est à publier)
+
+« Besoin de vendre des repas et des boissons immédiatement suivi du RDV », puis « construis dans le trone, parcours des RDV » (Yéman, 21 décembre 2026).
+
+- **Le modèle** : pas de cuisine à la Maison, un traiteur partenaire. Trois chemins, jugés par `src/shared/repas-pur.ts`. *Sur place* : la réserve de la Maison, à toute heure. *Précommande* : jusqu'à la veille 18 h, elle paie, puis la liste part au traiteur. *Dernière minute* : le jour même jusqu'à 11 h avec 90 minutes devant soi, ou la veille après 18 h ; le traiteur confirme d'abord, elle paie ensuite. Ces heures se règlent à l'écran et restent à confirmer avec le traiteur.
+- **Où** : la fenêtre du rendez-vous a un volet « Repas et boissons » (choix, heure, mot pour la cuisine), et la suite de la commande avec un geste à la fois. Rendez-vous a un troisième onglet, `/repas` : les commandes par jour, la liste groupée pour le traiteur, et « Le menu et les règles » (direction seule).
+- **Où ça vit** : les articles sont des produits de la catégorie `attentions` (jamais en vitrine, jamais avec la Gamme, hors du journal de stock). Les lignes sont dans `appt.gamme`, le suivi dans `appt.repas`, le menu et les règles dans le document `mnd_repas`, par branche. Le message au traiteur ne porte jamais le nom d'une cliente.
+- **La Caisse** : `/caisse?repas=<rdv>` encaisse le repas seul. Seules ses lignes se gravent réglées, avec `pieceId` ; le rituel garde sa pièce, son prix et son état. Un repas non payé arrive sur le ticket du rituel. Supprimer la pièce du repas le rouvre.
+- **Remboursement** : dû si le rendez-vous s'annule avant l'envoi de la liste, ou si le traiteur fait défaut ; plus rien après l'envoi. L'écran le dit, l'argent se rend depuis la pièce.
+- **Un plat du traiteur n'a pas de réserve** : la cloche et l'agent du stock l'ignorent (`usePlatsDuTraiteur`).
+- **Vérification** : typecheck 0 ; `verifie-les-repas` ; parcours complet au navigateur, base factice, en 390 et 1280 px. Trois bancs ont reçu le paramètre `repas` de l'adresse de la Caisse. Aucun essai sur la vraie base.
+- **Reste à faire** : publier le Trône ; poser le menu, les prix, les coûts et le WhatsApp du traiteur. Aucun plat ni prix n'est inventé dans le code. Ma Couronne ne propose pas encore les repas.
 ## AVIS GOOGLE : LA DEMANDE PART LE SOIR MÊME, JUSQU'À 21 H 15 — 21 décembre 2026, EN LIGNE (aucun secret écrit ; `src/shared/etoiles-pur.ts`, `supabase/functions/avis-google/index.ts` et `supabase/functions/envois-partent/index.ts` @ 5bf3fca75 ; `supabase/reglage_avis_google_21h05_20261221.sql` @ 7693557a1 ; `avis-google` v84, `envois-partent` v72 ; Trône publié, build 20261221202729)
 
 « La demande d'avis Google doit partir le même jour, plus le lendemain. Les clients oublient de répondre. Tous les nouveaux clients reçoivent leur avis Google le jour de leur RDV à 21 h 15 au plus tard » (Yéman, 21 décembre 2026).

@@ -9,6 +9,7 @@ import { SEUIL_REASSORT, useProducts } from '../../../../shared/catalog';
 import {
   ajouterLigneCommande, commandesAchatStore, creerCommande, reappro, useCommandesAchat, useFournisseurs, useMouvementsStock, useProduitsStock,
 } from '../../../../shared/stock';
+import { usePlatsDuTraiteur } from '../../../../shared/repas';
 import { useBrouillonsDAvis } from '../../../../shared/ia-avis';
 import { estSansReponse, idDeLAvis } from '../../../../shared/ia-avis-pur';
 import {
@@ -200,7 +201,8 @@ export function AgentDuStock() {
   const [commandes] = useCommandesAchat();
   const [gamme] = useProducts();
   const groupes = useMemo(() => reappro(produits, mouvements, branch.id), [produits, mouvements, branch.id]);
-  const bas = useMemo(() => gammeAReassortir(gamme, SEUIL_REASSORT), [gamme]);
+  const platsDuTraiteur = usePlatsDuTraiteur();
+  const bas = useMemo(() => gammeAReassortir(gamme.filter((p) => !platsDuTraiteur.has(p.id)), SEUIL_REASSORT), [gamme, platsDuTraiteur]);
   const nomDu = (id: string) => fournisseurs.find((f) => f.id === id)?.nom;
   const brouillonChez = (fid: string) => commandes.find((c) => c.branchId === branch.id && c.fournisseurId === fid && c.statut === 'brouillon');
   const fmt = (x: number) => fmtMoney(x, currency);

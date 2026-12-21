@@ -1,3 +1,4 @@
+import { rouvreLaGammeDuRituel, rouvreLeRepasDeLaPiece } from '../../../../shared/repas-pur';
 import { sansLaVisite } from '../../../../shared/reprise-nue';
 import { suiteImposee } from '../../../../shared/retouche-comprise-pur';
 import { toast, alerte, demande } from '../../../../ds/components';
@@ -659,7 +660,8 @@ export function cancelAppointmentPayment(appt: Appointment): { invoicesRemoved: 
            proposait plus jamais, et les flacons devenaient introuvables à
            facturer. L'argent rendu rouvre la promesse — c'est le même geste
            que `paidXof` qui repart à zéro. */
-        gamme: a.gamme?.map(({ regleeAt, ...l }) => { void regleeAt; return l; }),
+        /* Un repas payé à part garde son règlement : sa pièce existe toujours (21 décembre 2026). */
+        gamme: rouvreLaGammeDuRituel(a.gamme),
         /* LE PRIX QUE CET ARGENT AVAIT FIGÉ SE LIBÈRE — 10 octobre 2026,
            décision de la direction. Tout versement fige le prix d'un rendez-vous
            qui n'en avait pas (`prixFigeParLArgent`) ; l'argent rendu, le
@@ -683,6 +685,11 @@ export function cancelAppointmentPayment(appt: Appointment): { invoicesRemoved: 
     réglait aucun rituel. */
 export function rewindPaymentForDeletedInvoice(invoiceId: string, amountXof: number): Appointment | null {
   restituerAvoir(invoiceId);
+  /* LA PIÈCE D'UN REPAS PAYÉ À PART (21 décembre 2026) ne règle aucun rituel :
+     ses lignes redeviennent à régler, et rien d'autre ne bouge. */
+  if (appointmentsStore.get().some((a) => a.gamme?.some((l) => l.pieceId === invoiceId))) {
+    appointmentsStore.set((prev) => prev.map((a) => (a.gamme?.some((l) => l.pieceId === invoiceId) ? { ...a, gamme: rouvreLeRepasDeLaPiece(a.gamme, invoiceId) } : a)));
+  }
   const tous = appointmentsStore.get();
   /* LE RITUEL QUE CETTE PIÈCE RÉGLAIT. Par le lien du rendez-vous — qui ne
      retient que sa DERNIÈRE facture — ou, à défaut, par le versement qui nomme

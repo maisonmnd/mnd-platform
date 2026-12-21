@@ -271,6 +271,8 @@ export const VERS = {
       « neuve » qui naît à l'encaissement), un avoir à verser (sur son compte,
       ou sur la Cagnotte du Foyer) : les Portes du paiement, V5, 14 décembre 2026. */
   encaisserLEcheance: (subId: string) => `/caisse${q({ formule: subId })}`,
+  /** Le repas d'un rendez-vous, payé seul, d'avance (21 décembre 2026). */
+  encaisserLeRepas: (rdvId: string) => `/caisse${q({ repas: rdvId })}`,
   encaisserLaCarte: (carteId: string | 'neuve', clientId?: string) => `/caisse${q({ carte: carteId, client: clientId })}`,
   verserUnAvoir: (clientId: string, cagnotteId?: string, foyerId?: string) => `/caisse${q({ avoir: clientId, cagnotte: cagnotteId, foyer: foyerId })}`,
 } as const;

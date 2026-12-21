@@ -78,6 +78,9 @@ import {
   occupationPourLeRdv, offreAPlacesDuJour, placeTenue, pourquoiSansPlace, remisesDeLaMainDuRdv, remisesHorsDuGesteSansRemise, sansLesPlacesQuiNeTiennentPlus,
 } from './places-au-trone-pur';
 import { SeanceDeLaFormule } from './SeanceDeLaFormule';
+import { ChoixDuRepas, SuiteDuRepas } from './LeRepas';
+import { useReglagesDesRepas } from '../../../../shared/repas';
+import { heureDe, lignesDeRepas, suiviAEcrire } from '../../../../shared/repas-pur';
 import { PiecesDuRendezVous } from './PiecesDuRendezVous';
 import type { PieceEnvoyee } from '../../../../shared/avant-le-fauteuil-pur';
 import { SignalDuClub } from './CarteDuClub';
@@ -2272,6 +2275,14 @@ function RdvModalCorps({
      n'existait nulle part avant que la cliente soit devant vous. */
   const [gamme, setGamme] = useState<LigneGamme[]>(appt?.gamme ?? []);
   const [gammeOuverte, setGammeOuverte] = useState<string[]>([]);
+  /* SON REPAS (21 décembre 2026) : ses lignes sont dans `gamme`, écrites dans
+     leur propre bloc ; ici, l'heure et la note de la cuisine. */
+  const reglagesRepas = useReglagesDesRepas(branch.id);
+  const [heureDuRepas, setHeureDuRepas] = useState(appt?.repas?.heure ?? '');
+  const [noteDuRepas, setNoteDuRepas] = useState(appt?.repas?.note ?? '');
+  const idsDuRepas = new Set(reglagesRepas.menu.map((x) => x.id));
+  const gammeSeule = gamme.filter((l) => !idsDuRepas.has(l.id));
+  const repasChoisis = gamme.filter((l) => idsDuRepas.has(l.id)).reduce((n, l) => n + l.qty, 0);
   const [forfaitOn, setForfaitOn] = useState(!!appt?.forfait);
   const [forfaitNom, setForfaitNom] = useState(appt?.forfait?.nom ?? '');
   const [forfaitStr, setForfaitStr] = useState(appt?.forfait ? String(appt.forfait.totalXof) : '');
@@ -2639,6 +2650,17 @@ function RdvModalCorps({
   const [dureeMain, setDureeMain] = useState<string>('');
   const dureeRetenue = Math.max(15, parseInt(dureeMain.replace(/[^0-9]/g, ''), 10) || dureeCalculee || 60);
   const finDuRdv = timeToMin(time) + dureeRetenue;
+  const heureDeFin = heureDe(finDuRdv);
+  const repasAEcrire = (x?: Appointment) => suiviAEcrire({
+    avant: x?.repas, heure: heureDuRepas || heureDeFin, note: noteDuRepas,
+    lignesAvant: lignesDeRepas(x?.gamme, reglagesRepas.menu).toutes, lignes: lignesDeRepas(gamme, reglagesRepas.menu).toutes,
+  });
+  /* La fenêtre dit autre chose que le rendez-vous enregistré : la suite attend. */
+  const repasPasEnregistre = !!appt && (() => {
+    const dit = (ls: LigneGamme[] | undefined) => JSON.stringify(lignesDeRepas(ls, reglagesRepas.menu).toutes.map((l) => [l.id, l.qty]));
+    return dit(gamme) !== dit(appt.gamme) || date !== appt.date
+      || (!!appt.repas && ((heureDuRepas || heureDeFin) !== (appt.repas.heure ?? heureDeFin) || noteDuRepas.trim() !== (appt.repas.note ?? '')));
+  })();
   /* Le prix de référence suit déjà la longueur : sans cela, une cliente sans
      modèle ni Juste Prix — donc « non personnalisée » — se serait vu facturer
      le prix du Court quelle que soit sa longueur. */
@@ -3841,6 +3863,7 @@ function RdvModalCorps({
                 /* CE QU'ELLE EMPORTE — une Gamme vide ne s'ecrit pas : un champ
                    present et vide ferait croire a une intention posee. */
                 gamme: gamme.length > 0 ? gamme : undefined,
+                repas: repasAEcrire(x),
                 /* Rituel COUVERT par l'abonnement : rien à facturer (prix 0), ni
                    remise ni acompte, décompté du quota du cycle. */
                 coveredBySub: effCovered ? true : undefined,
@@ -4016,6 +4039,7 @@ function RdvModalCorps({
         ...(poseDuMercredi ? { codeOffre: poseDuMercredi.codeOffre, ...(poseDuMercredi.offreId ? { offreId: poseDuMercredi.offreId } : {}) } : {}),
         horsOffreDuJour: mercrediEcarte || undefined,
         gamme: gamme.length > 0 ? gamme : undefined,
+        repas: repasAEcrire(),
         date,
         time,
         master,
@@ -4576,6 +4600,17 @@ function RdvModalCorps({
         {/* LA SÉANCE DE SA FORMULE — 20 octobre 2026 : « Incluse · séance 3 sur
             6 », ce qu'il reste, et les gestes qui font bouger le compteur. */}
         {appt && appt.coveredBySub && appt.coverKind !== 'forfait' && <SeanceDeLaFormule appt={appt} onFait={onClose} />}
+        {/* SON REPAS, UN GESTE À LA FOIS (21 décembre 2026). */}
+        {appt && (
+          <SuiteDuRepas
+            apptId={appt.id} heureDeFin={heureDeFin} aEnregistrer={repasPasEnregistre} avantDePartir={onClose}
+            onRetireLesPlats={() => {
+              const plats = new Set(reglagesRepas.menu.filter((x) => x.source === 'traiteur').map((x) => x.id));
+              setGamme((g) => g.filter((l) => !plats.has(l.id) || !!l.regleeAt));
+              toast('Plats retirés : enregistrez le rendez-vous.');
+            }}
+          />
+        )}
         {/* LE CLUB DES PETITES COURONNES — 21 octobre 2026 : le cauris de cette
             venue, et le cadeau qu'un palier fait tomber. */}
         {appt && <SignalDuClub appt={appt} />}
@@ -4927,6 +4962,9 @@ function RdvModalCorps({
             </button>
             <button type="button" aria-expanded={rang === 'quand'} className={`trc-rdv4__bouton${rang === 'quand' ? ' is-on' : ''}`} onClick={() => basculeRang('quand')}>
               Changer le jour, l’heure ou le maître
+            </button>
+            <button type="button" aria-expanded={rang === 'repas'} className={`trc-rdv4__bouton${rang === 'repas' ? ' is-on' : ''}`} onClick={() => basculeRang('repas')}>
+              Repas et boissons{repasChoisis ? ` · ${repasChoisis}` : ''}
             </button>
             <button type="button" aria-expanded={rang === 'plus'} className={`trc-rdv4__bouton${rang === 'plus' ? ' is-on' : ''}`} onClick={() => basculeRang('plus')}>
               Prix, formule, note{optionsDites.length ? ` · ${optionsDites.length}` : ''}
@@ -6051,6 +6089,17 @@ function RdvModalCorps({
           ))}
         </VoletRdv>
 
+        {/* SON REPAS (21 décembre 2026) : son propre volet, à un geste. Même sur
+            une séance incluse, elle peut commander à manger ou à boire. */}
+        <VoletRdv ouvert={rang === 'repas'} titre="Repas et boissons">
+          <ChoixDuRepas
+            branchId={branch.id} date={date} gamme={gamme} setGamme={setGamme}
+            heure={heureDuRepas} setHeure={setHeureDuRepas} heureDeFin={heureDeFin}
+            note={noteDuRepas} setNote={setNoteDuRepas}
+            argent={(n) => (sansPrix ? '—' : fmtMoney(n, currency))}
+          />
+        </VoletRdv>
+
         <VoletRdv ouvert={rang === 'plus'} titre="Prix, formule, note">
           {/* LE MAÎTRE A QUITTÉ LE BAS DE PAGE (14 août, Yéman) : il se lisait
               déjà trois fois — dans le bandeau, sous chaque prestation, et là.
@@ -6219,9 +6268,9 @@ function RdvModalCorps({
                 reste, il ne le retient pas. */}
             {!estSuite && (
               <Field label="La Gamme · ce qu’elle emporte">
-                {gamme.length > 0 && (
+                {gammeSeule.length > 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginBottom: 10 }}>
-                    {gamme.map((l) => {
+                    {gammeSeule.map((l) => {
                       const prod = produitsGamme.find((x) => x.id === l.id);
                       const reste = prod?.stock ?? 0;
                       const manque = manqueALEtagere(l, reste);
@@ -6322,16 +6371,16 @@ function RdvModalCorps({
                 >
                   <option value="">+ Ajouter de la Gamme…</option>
                   {produitsGamme
-                    .filter((prod) => !gamme.some((l) => l.id === prod.id))
+                    .filter((prod) => !idsDuRepas.has(prod.id) && !gamme.some((l) => l.id === prod.id))
                     .map((prod) => (
                       <option key={prod.id} value={prod.id}>
                         {prod.name} · {argent(prod.priceXof)} · stock {prod.stock}
                       </option>
                     ))}
                 </Select>
-                {gamme.length > 0 && (
+                {gammeSeule.length > 0 && (
                   <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 7, lineHeight: 1.55 }}>
-                    <b>{argent(gammeNetteXof(gamme, forfaitPose ? 0 : discountPct))}</b> de Gamme,
+                    <b>{argent(gammeNetteXof(gammeSeule, forfaitPose ? 0 : discountPct))}</b> de Gamme,
                     {' '}en plus des gestes. Elle se règle au comptoir, avec le rituel : rien n’est
                     {' '}retenu sur l’étagère avant qu’elle ne l’emporte.
                     {forfaitPose

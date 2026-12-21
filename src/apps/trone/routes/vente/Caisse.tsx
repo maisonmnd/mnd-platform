@@ -38,6 +38,8 @@ import { useVoitLesPourboiresDeLEquipe } from '../equipe/MesPourboires';
 import { maisonNom, maisonRaisonDuPdfAu, signeLeMessage } from '../../../../shared/identite';
 import { uid } from '../../../../shared/store';
 import { graveLesLignesReglees, ligneNetteXof } from '../../../../shared/gamme';
+import { graveLeRepas, lignesDeRepas } from '../../../../shared/repas-pur';
+import { useReglagesDesRepas } from '../../../../shared/repas';
 import { plafondDeRemiseXof, tauxPermis } from '../../../../shared/pricing';
 import '../equipe/equipe.css'; // styles du Toggle partagé (tre-toggle)
 import './vente.css';
@@ -236,6 +238,7 @@ export default function Caisse() {
   const [clients] = useClients();
   /* Tout le carnet — les prestations à seuil se comptent en venues honorées. */
   const [allAppts] = useAppointments();
+  const reglagesRepas = useReglagesDesRepas(branch.id);
   const [bands] = useModelBands();
   const [sets] = useBandSets();
   const [families] = useFamilies();
@@ -425,6 +428,9 @@ export default function Caisse() {
   /* Les clés que le rituel a posées au ticket — pour les retirer toutes si
      l'on change d'avis, sans emporter ce que la main a ajouté à côté. */
   const posesParRituel = useRef<string[]>([]);
+  /* LE REPAS PAYÉ SEUL (21 décembre 2026) : le rendez-vous dont cette vente à
+     part règle les repas. Le rituel n'est ni repris, ni soldé, ni honoré. */
+  const [repasDuRdv, setRepasDuRdv] = useState('');
 
   const choisirRituel = (id: string) => {
     /* On retire d'abord ce que le rituel précédent avait posé. */
@@ -435,6 +441,7 @@ export default function Caisse() {
     }
     setApptToSettle(id);
     if (!id) return;
+    setRepasDuRdv('');
     /* L'avis d'une pièce née pendant la vente valait pour le rituel d'avant. */
     setAvisDeLaPieceNee(null);
     const lu = carnet.find((x) => x.id === id);
@@ -1595,6 +1602,7 @@ export default function Caisse() {
     setTraceCaisse({});
     setDateVente(todayIso());
     setApptToSettle('');
+    setRepasDuRdv('');
     setGlobalDisc(0);
     setGlobalDiscXof(0);
     setRemiseGamme(0);
@@ -1623,6 +1631,20 @@ export default function Caisse() {
   const ouvreLeRendezVous = (rdvId: string, cliente: string) => {
     quitteLaVente();
     prendsLeRendezVous(rdvId, cliente);
+    setVue('vente');
+  };
+  /** LE REPAS D'UN RENDEZ-VOUS, SEUL (21 décembre 2026) : ses lignes encore à
+      régler, au prix annoncé. Choisir ensuite un rituel les retire, comme les
+      lignes d'un autre rituel : elles reviennent avec le sien. */
+  const ouvreLeRepas = (rdvId: string, cliente: string) => {
+    quitteLaVente();
+    changeDeCliente(cliente);
+    setChangeCliente(false);
+    const a = allAppts.find((x) => x.id === rdvId);
+    const lignes = lignesDeRepas(a?.gamme, reglagesRepas.menu).toutes.filter((l) => !l.regleeAt);
+    setCart(Object.fromEntries(lignes.map((l) => [`p:${l.id}`, { qty: l.qty, disc: 0, unitXof: ligneNetteXof(l) / l.qty }])));
+    posesParRituel.current = lignes.map((l) => `p:${l.id}`);
+    setRepasDuRdv(rdvId);
     setVue('vente');
   };
   /** LE RESTE D'UNE FACTURE (V4) : la vente au nom de la cliente soignée
@@ -1698,6 +1720,7 @@ export default function Caisse() {
       setAvoirStr('0');
     }
     setClientId(id);
+    if (id !== clientId) setRepasDuRdv('');
   };
 
   /* ══ LA CAISSE S'OUVRE SUR UNE VENTE — les Portes du paiement, P2 ══════
@@ -1737,6 +1760,8 @@ export default function Caisse() {
   const cagnotteDemandee = adresse.get('cagnotte');
   /* Le foyer visé par Comptes (contre-relecture du 15 décembre 2026, constat 9). */
   const foyerDemande = adresse.get('foyer');
+  /* Le repas d'un rendez-vous, payé seul (21 décembre 2026). */
+  const repasDemande = adresse.get('repas');
   /* LA CAPTURE LUE ET LES ESPÈCES D'UN TPE DE POCHE (V6) : elles voyagent avec
      le rendez-vous (`adresseDeLaVente`). La capture se relit dans son document
      synchronisé ; la déclaration d'espèces au serveur, et seulement quand
@@ -1761,8 +1786,8 @@ export default function Caisse() {
   useEffect(() => {
     /* Sans adresse : rien à faire (un refus déjà dit reste à l'écran jusqu'à
        ce qu'on le ferme). */
-    if (!rdvDemande && !clienteDemandee && !pieceDemandee && !formuleDemandee && !carteDemandee && !avoirDemande) return;
-    const d = lisLAdresse({ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee, foyer: foyerDemande, capture: captureDemandee, especes: especesDemandees, collecte: collecteDemandee }, {
+    if (!rdvDemande && !clienteDemandee && !pieceDemandee && !formuleDemandee && !carteDemandee && !avoirDemande && !repasDemande) return;
+    const d = lisLAdresse({ rdv: rdvDemande, client: clienteDemandee, facture: pieceDemandee, moyen: moyenDemande, formule: formuleDemandee, carte: carteDemandee, avoir: avoirDemande, cagnotte: cagnotteDemandee, foyer: foyerDemande, repas: repasDemande, capture: captureDemandee, especes: especesDemandees, collecte: collecteDemandee }, {
       brancheId: branch.id,
       nomDeLaMaison: (b) => branches.find((x) => x.id === b)?.name,
       rdv: (id) => allAppts.find((a) => a.id === id),
@@ -1773,6 +1798,7 @@ export default function Caisse() {
       rdvDeLaPiece: (p) => allAppts.find((a) => estLieALaPiece(a, p as Invoice)),
       resteDeLaPiece: (p) => invoiceResteXof(p as Invoice),
       duDuRdv: (a) => apptDueXof(a as Appointment, svcById),
+      duDuRepas: (a) => (reglagesRepas.menu.length === 0 ? null : lignesDeRepas((a as Appointment).gamme, reglagesRepas.menu).toutes.reduce((n, l) => n + (l.regleeAt ? 0 : ligneNetteXof(l)), 0)),
       /* V5 : le contrat d'une formule, une carte cadeau, une Cagnotte du Foyer. */
       formule: (id) => subs.find((s) => s.id === id),
       carte: (id) => cartes.find((c) => c.id === id),
@@ -1814,6 +1840,7 @@ export default function Caisse() {
        quitte la vente pour la fenêtre (retirée, V7). */
     if (d.geste === 'vente-du-rdv') ouvreLeRendezVous(d.rdvId, d.clientId);
     else if (d.geste === 'vente-pour') { quitteLaVente(); changeDeCliente(d.clientId); setVue('vente'); }
+    else if (d.geste === 'vente-du-repas') ouvreLeRepas(d.rdvId, d.clientId);
     /* Le reste d'une facture sans rendez-vous (V4) : la vente verrouillée sur sa pièce. */
     else if (d.geste === 'reste-de-la-piece') ouvreLeReste(d.pieceId, d.clientId, d.tuile === 'avoir');
     /* Une échéance, une carte, un avoir à verser (V5) : la vente verrouillée sur une ligne, l'écrivain d'aujourd'hui. */
@@ -1826,7 +1853,7 @@ export default function Caisse() {
       setVoyage({ rdvId: d.rdvId, ...(d.capture ? { capture: d.capture } : {}), ...(d.especes ? { especes: d.especes } : {}), ...(d.collecte ? { collecte: d.collecte } : {}), pose: false });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rdvDemande, clienteDemandee, pieceDemandee, moyenDemande, formuleDemandee, carteDemandee, avoirDemande, cagnotteDemandee, foyerDemande, captureDemandee, especesDemandees, collecteDemandee, captures, lesEspeces.lu, lesEspeces.lignes, lesTpe.lu, lesTpe.lignes, laCollecte.lu, laCollecte.ligne, directionPourLaCollecte, allAppts, clients, invoices, subs, cartes, cagnottes, branch.id]);
+  }, [rdvDemande, clienteDemandee, pieceDemandee, moyenDemande, formuleDemandee, carteDemandee, avoirDemande, cagnotteDemandee, foyerDemande, repasDemande, reglagesRepas.menu.length, captureDemandee, especesDemandees, collecteDemandee, captures, lesEspeces.lu, lesEspeces.lignes, lesTpe.lu, lesTpe.lignes, laCollecte.lu, laCollecte.ligne, directionPourLaCollecte, allAppts, clients, invoices, subs, cartes, cagnottes, branch.id]);
   /** UNE LIGNE DE LA JOURNÉE OU DES RESTES passe par la même règle que
       l'adresse : la vente du rituel, ou la fenêtre de sa pièce. */
   const encaisseLeRdv = (rdvId: string) => setAdresse(new URLSearchParams({ rdv: rdvId }), { replace: true });
@@ -2036,7 +2063,7 @@ export default function Caisse() {
      lui, ne manque pas : la pièce naît « envoyée », sans aucun versement, et
      son lien « Régler » part sur son WhatsApp. */
   const nonPayeVisible = genre === 'panier' && !apptToSettle && !rituelChoisi && !resteDePiece && !genreV5
-    && !verrou && !ticketVide && !reussite;
+    && !repasDuRdv && !verrou && !ticketVide && !reussite;
   const nonPayePossible = nonPayeVisible && !!posClient && !occupe && !fxOnEff && posAvoir === 0
     && parts.length === 0 && pourboire === 0 && devisMissing.length === 0 && ticket.acompteXof === 0 && !pieceEmise;
   const pourquoiNonPayeImpossible = (): string | undefined => {
@@ -2403,6 +2430,7 @@ export default function Caisse() {
        précisément la faute qu'on vient de corriger. */
     setDateVente(todayIso());
     setApptToSettle('');
+    setRepasDuRdv('');
     posesParRituel.current = [];
     setGlobalDisc(0);
     setGlobalDiscXof(0);
@@ -3462,6 +3490,15 @@ export default function Caisse() {
     setInvoices((prev) => verseSurLaPiece<Invoice>(prev, inv));
     /* Les références MTN réservées sont écrites : plus rien à libérer. */
     reservees.current.clear();
+    /* LE REPAS PAYÉ SEUL (21 décembre 2026) : ses lignes se gravent réglées sur
+       le rendez-vous, avec CETTE pièce. Rien d'autre n'y bouge : ni la pièce du
+       rituel, ni son prix, ni son état. */
+    if (repasDuRdv && !apptToSettle && !venteNonPayee) {
+      const panierDuRepas: Record<string, number> = {};
+      for (const l of lines) if (l.kind === 'product') panierDuRepas[l.key.slice(2)] = (panierDuRepas[l.key.slice(2)] ?? 0) + l.qty;
+      const duMenu = new Set(reglagesRepas.menu.map((x) => x.id));
+      appointmentsStore.set((prev) => prev.map((a) => (a.id === repasDuRdv ? { ...a, gamme: graveLeRepas(a.gamme, duMenu, panierDuRepas, dateVente, inv.id) } : a)));
+    }
     /* LE POURBOIRE SE PARTAGE ENTRE TOUTE L'ÉQUIPE, comme à l'encaissement
        d'un rituel : une ligne par bénéficiaire, la cliente en note. */
     if (avecPourboire) addTipPartage(beneficiaires, pourboireRecu, dateVente, client?.name ?? undefined, inv.id);
@@ -3882,7 +3919,7 @@ export default function Caisse() {
                   ni une demande MTN ou KkiaPay en vol (V2). */}
               <button type="button" className="trv-ach-lien" disabled={occupe || demandeEnVol} onClick={() => { quitteLaVente(); setRetour(null); }}>Revenir à la caisse</button>
             </span>
-            {!reussite && <span className="trv-stk-sous" data-caisse="genre" data-genre={apptToSettle ? 'rendez-vous' : genre}>{apptToSettle ? 'Un rendez-vous' : sousTitreDuGenre(genre)}</span>}
+            {!reussite && <span className="trv-stk-sous" data-caisse="genre" data-genre={apptToSettle ? 'rendez-vous' : repasDuRdv ? 'repas' : genre}>{apptToSettle ? 'Un rendez-vous' : repasDuRdv ? 'Son repas, payé à part : le rituel se règle à sa venue' : sousTitreDuGenre(genre)}</span>}
           </div>
           {reussite ? (
               <div className="trv-reussite" aria-live="polite">

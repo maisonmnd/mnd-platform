@@ -89,7 +89,7 @@ export function remiseAuFauteuil(id: string, quand: string, par?: string): boole
 
 export const CATEGORIE_DES_ATTENTIONS = 'attentions';
 
-function garantitLaCategorie(): void {
+export function garantitLaCategorie(): void {
   if (categoriesStore.get().some((c) => c.id === CATEGORIE_DES_ATTENTIONS)) return;
   categoriesStore.set((prev) => [...prev, {
     id: CATEGORIE_DES_ATTENTIONS, fon: 'Les attentions', label: 'À la carte, en fin de rendez-vous', enabled: false, produits: true,

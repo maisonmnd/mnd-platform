@@ -39,6 +39,10 @@ export type LigneGamme = {
       pressé. La date du règlement se grave donc sur la ligne, et une ligne
       gravée ne se re-propose plus. */
   regleeAt?: string;
+  /** LA PIÈCE D'UNE LIGNE PAYÉE À PART (21 décembre 2026) : un repas réglé
+      d'avance, sans le rituel. Annuler l'encaissement du rituel ne la rouvre
+      pas ; supprimer cette pièce, si. */
+  pieceId?: string;
 };
 
 const entier = (n: number): number => Math.max(0, Math.round(Number.isFinite(n) ? n : 0));

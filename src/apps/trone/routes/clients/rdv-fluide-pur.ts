@@ -189,7 +189,7 @@ export function bloqueLaPose(e: {
     || (e.maitre !== undefined && e.relu.maitre !== undefined && e.relu.maitre !== e.maitre);
 }
 
-export type Rangee = 'qui' | 'quoi' | 'quand' | 'plus' | '';
+export type Rangee = 'qui' | 'quoi' | 'quand' | 'repas' | 'plus' | '';
 
 /** LA RANGÉE À OUVRIR : la première question sans réponse. Tout est répondu,
     tout se replie et la barre dit le rendez-vous. */

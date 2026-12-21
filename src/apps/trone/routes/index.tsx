@@ -1,5 +1,5 @@
 import { lazy, type LazyExoticComponent, type ComponentType } from 'react';
-import { Gem, Sun, Sparkles, Smartphone, Coins, Compass, Bot, TrendingUp, UserRoundCheck, FolderKanban, ListTodo, Clapperboard, Activity, BadgeCheck, HeartHandshake, BarChart3, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, Crown, Drama, FileSignature, FileText, FlaskConical, Gift, GraduationCap, Hammer, HandCoins, Handshake, MessageCircle, Handshake as PoigneeDeMain, HeartPulse, Inbox, KeyRound, Landmark, LayoutDashboard, Lightbulb, LineChart, ListChecks, MapPin, Megaphone, MessageSquare, MessagesSquare, Mic, MonitorPlay, NotebookPen, Palette, PieChart, CalendarClock, PiggyBank, QrCode, Radio, ReceiptText, Repeat, Scale, ScrollText, Settings, ShieldCheck, ShoppingBag, SquareKanban, Star, Store, Users, UsersRound, Wallet, type LucideIcon } from 'lucide-react';
+import { Gem, Sun, Sparkles, Smartphone, Coins, Compass, Bot, TrendingUp, UserRoundCheck, FolderKanban, ListTodo, Clapperboard, Activity, BadgeCheck, HeartHandshake, BarChart3, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, Crown, Drama, FileSignature, FileText, FlaskConical, Gift, GraduationCap, Hammer, HandCoins, Handshake, MessageCircle, Handshake as PoigneeDeMain, HeartPulse, Inbox, KeyRound, Landmark, LayoutDashboard, Lightbulb, LineChart, ListChecks, MapPin, Megaphone, MessageSquare, MessagesSquare, Mic, MonitorPlay, NotebookPen, Palette, PieChart, CalendarClock, PiggyBank, QrCode, Radio, ReceiptText, Repeat, Scale, ScrollText, Settings, ShieldCheck, ShoppingBag, SquareKanban, Star, Store, Users, UsersRound, Wallet, type LucideIcon, UtensilsCrossed } from 'lucide-react';
 
 /* Registre des routes du Trône, groupées par DÉPARTEMENT.
    Le module d'un écran (routes/<dossier>/) dit d'où il vient, pas où il se range :
@@ -139,6 +139,8 @@ const NAV_DES_ECRANS: TroneGroup[] = [
          l'adresse je vois gerard ? Il faut me changer cela de façon définitive », Yéman) : `/gerard`
          n'y mène plus que par la redirection de main.tsx (`VersPerle`), pour les alertes déjà parties. */
       { path: '/perle', label: 'Conversations', icon: UserRoundCheck, Component: lazy(() => import('./clients/Gerard')) },
+      /* LES REPAS ET BOISSONS (21 décembre 2026) : ce que les rendez-vous commandent, jusqu'au service ; onglet de Rendez-vous. */
+      { path: '/repas', label: 'Repas et boissons', icon: UtensilsCrossed, Component: lazy(() => import('./clients/Repas')) },
       { path: '/carnet', label: 'Le Carnet', icon: NotebookPen, Component: lazy(() => import('./clients/Carnet')) },
       /* LES ENVOIS PROGRAMMÉS (13 novembre 2026) : « Les appels » devient la file des WhatsApp programmés ; l'adresse `/appels` reste. */
       { path: '/appels', label: 'Les envois programmés', icon: CalendarClock, Component: lazy(() => import('./clients/Appels')) },
@@ -421,7 +423,7 @@ export const REUNIONS: readonly Reunion[] = [
   /* RENDEZ-VOUS — 1er décembre 2026 (choix C02) : le Calendrier et le Carnet
      sous une seule entrée, deux onglets, les mêmes écrans sans rien leur
      retirer. Chacun garde son adresse et sa clef. */
-  { hote: '/calendrier', titre: 'Rendez-vous', onglets: [{ path: '/calendrier', label: 'Le calendrier' }, { path: '/carnet', label: 'Carnet' }] },
+  { hote: '/calendrier', titre: 'Rendez-vous', onglets: [{ path: '/calendrier', label: 'Le calendrier' }, { path: '/carnet', label: 'Carnet' }, { path: '/repas', label: 'Repas et boissons' }] },
   { hote: '/home-rituals', titre: 'Stock & Achats', onglets: [{ path: '/home-rituals', label: 'Stock & achats' }, { path: '/fournisseurs', label: 'Les fournisseurs' }] },
   { hote: '/comptes', titre: 'Avoirs & cartes cadeaux', onglets: [{ path: '/comptes', label: 'Comptes & avoirs' }, { path: '/cartes-cadeaux', label: 'Les cartes cadeaux' }] },
   { hote: '/caisses', titre: 'Caisses & coffre', onglets: [{ path: '/caisses', label: 'Les caisses' }, { path: '/coffre', label: 'Le coffre' }, { path: '/tresorerie', label: 'La trésorerie' }] },
@@ -614,7 +616,7 @@ export const ANCIENS_DOMAINES: Record<string, string[]> = {
    un : la table ci-dessus ne se met pas à jour. Il s'ouvre par son
    département seul. On les NOMME ici, pour que la barre et la photographie
    restent vérifiables : un écran absent des deux listes est un oubli. */
-export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/la-consultation', '/regles-du-devis', '/d-ou-elles-viennent', '/tpe-de-poche', '/compte-courant', '/equilibre', '/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/perle', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/', '/tresorerie', '/devis-en-direct'];
+export const ECRANS_NES_APRES_LES_DEPARTEMENTS: readonly string[] = ['/la-consultation', '/regles-du-devis', '/d-ou-elles-viennent', '/tpe-de-poche', '/compte-courant', '/equilibre', '/point', '/parrainages', '/cartes-cadeaux', '/secretariat', '/centre-de-commande', '/atelier-des-contenus', '/chiffre-des-prestations', '/prets-personnel', '/entre-deux', '/discussions', '/projets', '/mes-taches', '/agents', '/avis-google', '/previsions', '/perle', '/audience', '/dictee', '/assistants', '/la-journee', '/paiements', '/pourboires', '/mtn', '/besoins', '/classement', '/demander', '/occupation', '/', '/tresorerie', '/devis-en-direct', '/repas'];
 
 /** L'ancien domaine d'un écran, celui d'avant les départements. */
 export const ancienDomaineDe = (path: string): string | undefined =>
