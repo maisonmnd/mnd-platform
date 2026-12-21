@@ -268,15 +268,16 @@ const numeroIntl = (brut: string | undefined): string | null => {
 
 /* 2026-11-22-a · VOS ÉTOILES (« easy, rapide et sans prise de tête. Laissez-nous
    vos étoiles, beauté. Stratégique, ça vient au bon moment ! », Yéman). La
-   demande part à l'heure des étoiles (le soir même à 19 h par défaut,
-   `mnd_auto_config.etoiles`), avec le modèle `vos_etoiles` et son bouton dès
+   demande part le soir même à 18 h par défaut (`mnd_auto_config.etoiles`),
+   et peut encore partir jusqu'à 21 h 15 pour un règlement tardif ; avec le
+   modèle `vos_etoiles` et son bouton dès
    que Meta l'a approuvé (WA_TEMPLATE_ETOILES ; sinon l'ancien, à la nouvelle
    heure). Le bouton porte un jeton : `{ action: 'etoiles', jeton }`, sans clé,
    note le toucher et rend le lien de Google. Un seul rappel le lendemain
    (WA_TEMPLATE_ETOILES_RAPPEL) pour celle qui n'a pas touché ; jamais touché,
    la Maison redemande à sa prochaine venue, un mois plus tard au plus tôt.
    La règle est dans src/shared/etoiles-pur.ts (bloc ⟨etoiles⟩). */
-const VERSION = '2026-12-18-b · la copie de l’arrêt d’avance : une confirmation déplacée a sa propre clé ; rien ne change ici ; 2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-16-a · les demandes d’étoiles partent à 18 h au plus tard (le défaut passe de 19 h à 18 h, et un réglage au-delà de 18 h revient à 18 h) ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : les étoiles le lendemain à 19 h par défaut (le soir même et aussitôt restent au choix) ; une demande dont l’heure n’est pas venue se dépose même le facteur muet ; aussitôt et le facteur muet, elle relit ce qui est parti à ce numéro ces sept jours : au-delà d’un message par jour ou de trois par semaine, déposée pour le premier jour libre tant qu’elle garde son sens, sinon écartée ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la demande d’étoiles et son rappel ne partent plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrites telles qu’elles partiraient, mais « écarté », la raison dite (peutOnLuiEcrire), au dépôt comme quand le facteur se tait ; 2026-11-22-a · vos étoiles : à leur heure, un bouton, un seul rappel si elle ne l’a pas touché';
+const VERSION = '2026-12-21-a · la demande d’avis part le soir même par défaut (18 h), avec un dernier départ jusqu’à 21 h 15 le jour même ; le rappel reste le lendemain ; 2026-12-18-b · la copie de l’arrêt d’avance : une confirmation déplacée a sa propre clé ; rien ne change ici ; 2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-16-a · les demandes d’étoiles partent à 18 h au plus tard (le défaut passe de 19 h à 18 h, et un réglage au-delà de 18 h revient à 18 h) ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : les étoiles le lendemain à 19 h par défaut (le soir même et aussitôt restent au choix) ; une demande dont l’heure n’est pas venue se dépose même le facteur muet ; aussitôt et le facteur muet, elle relit ce qui est parti à ce numéro ces sept jours : au-delà d’un message par jour ou de trois par semaine, déposée pour le premier jour libre tant qu’elle garde son sens, sinon écartée ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la demande d’étoiles et son rappel ne partent plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée : écrites telles qu’elles partiraient, mais « écarté », la raison dite (peutOnLuiEcrire), au dépôt comme quand le facteur se tait ; 2026-11-22-a · vos étoiles : à leur heure, un bouton, un seul rappel si elle ne l’a pas touché';
 /* ══ ARRÊTÉ D'AVANCE, MODÈLE EN PAUSE — 5 novembre 2026 (ce qui va partir) ══
    « Ne pas envoyer » (la direction, depuis l'onglet « À venir ») et
    l'interrupteur « En service / En pause » d'un modèle. Recopié À
@@ -956,9 +957,13 @@ async function reserveLeRappelDeLaVeille(sb: BaseDuSilence, o: {
 /** Quand part la demande : le lendemain à `heure` (à Cotonou), le soir même à `heure`, ou aussitôt réglé. */
 type ReglagesDesEtoiles = { moment: 'lendemain' | 'soir' | 'aussitot'; heure: number; rappel: boolean };
 /** 16 décembre 2026 : « les demandes d'avis partent beaucoup trop tard, à 18 h au plus tard ».
-    18 h est le défaut ET le plafond (`HEURE_LA_PLUS_TARDIVE_DES_ETOILES`). */
+    18 h reste le départ proposé le plus tardif (`HEURE_LA_PLUS_TARDIVE_DES_ETOILES`). */
 const HEURE_LA_PLUS_TARDIVE_DES_ETOILES = 18;
-const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'lendemain', heure: HEURE_LA_PLUS_TARDIVE_DES_ETOILES, rappel: true };
+const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'soir', heure: HEURE_LA_PLUS_TARDIVE_DES_ETOILES, rappel: true };
+/** 21 décembre 2026 : la demande du jour peut encore partir jusqu'à 21 h 15,
+    même pendant les heures calmes, quand le règlement arrive tard. Au-delà,
+    elle reprend le repli du lendemain à 12 h 30. */
+const HEURE_LA_PLUS_TARDIVE_DU_SOIR_DES_ETOILES = 21.25;
 /** Ce qui ne peut plus partir avant les heures calmes part le lendemain à 12 h 30. */
 const HEURE_DU_LENDEMAIN_DES_ETOILES = 12.5;
 /** Le rappel ne part que vingt heures (et dix minutes) après la demande : la
@@ -978,14 +983,17 @@ const MODELE_DES_ETOILES = 'vos_etoiles';
 const MODELE_DU_RAPPEL_DES_ETOILES = 'vos_etoiles_rappel';
 
 /** Les réglages de la Maison (`mnd_auto_config.etoiles`), sinon ceux par défaut :
-    le lendemain (3 décembre 2026, audit B11). Le soir même et aussitôt se
-    choisissent ; un moment inconnu ou absent vaut le lendemain. */
+    le soir même (21 décembre 2026). Le lendemain et aussitôt se choisissent
+    encore ; un moment inconnu ou absent vaut le défaut. */
 function reglagesDesEtoiles(cfg: unknown): ReglagesDesEtoiles {
   const e = (cfg && typeof cfg === 'object' ? (cfg as { etoiles?: unknown }).etoiles : null) as
     { moment?: unknown; heure?: unknown; rappel?: unknown } | null | undefined;
   const h = Number(e?.heure);
   return {
-    moment: e?.moment === 'aussitot' ? 'aussitot' : e?.moment === 'soir' ? 'soir' : ETOILES_PAR_DEFAUT.moment,
+    moment: e?.moment === 'aussitot' ? 'aussitot'
+      : e?.moment === 'soir' ? 'soir'
+        : e?.moment === 'lendemain' ? 'lendemain'
+          : ETOILES_PAR_DEFAUT.moment,
     heure: e?.heure !== undefined && e?.heure !== null && Number.isFinite(h) && h >= 9 && h <= HEURE_LA_PLUS_TARDIVE_DES_ETOILES ? Math.round(h * 2) / 2 : ETOILES_PAR_DEFAUT.heure,
     rappel: e?.rappel !== false,
   };
@@ -1007,19 +1015,32 @@ function calmeDesEtoiles(ms: number, salle: { calmeDe: number; calmeA: number })
   const h = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
   return salle.calmeDe < salle.calmeA ? (h >= salle.calmeDe && h < salle.calmeA) : (h >= salle.calmeDe || h < salle.calmeA);
 }
+/** Le soir de la demande peut encore se prolonger jusqu'à 21 h 15, même
+    pendant les heures calmes : c'est le seul délai qui compte, pas la
+    fenêtre générale de la salle. */
+function dansLeSoirDesEtoiles(ms: number, salle: { calmeDe: number }): boolean {
+  const d = new Date(ms + DECALAGE_DE_COTONOU_MS);
+  const h = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
+  return h >= Math.max(18, salle.calmeDe) && h <= HEURE_LA_PLUS_TARDIVE_DU_SOIR_DES_ETOILES;
+}
 /** QUAND PART LA DEMANDE. Le lendemain : le jour suivant du salon, à son
     heure. Le soir : à son heure si elle n'est pas passée, sinon après la
     salle d'attente. Aussitôt : après la salle. Ce qui tomberait dans les
-    heures calmes part le lendemain à 12 h 30. */
+    heures calmes part le lendemain à 12 h 30, sauf la demande du jour qui
+    peut encore partir jusqu'à 21 h 15. */
 function departDesEtoiles(maintenantMs: number, r: ReglagesDesEtoiles, salle: { salleMin: number; calmeDe: number; calmeA: number }): number {
   const apresLaSalle = maintenantMs + salle.salleMin * 60_000;
+  const attendreOuPartir = (depart: number): number =>
+    calmeDesEtoiles(depart, salle) && !dansLeSoirDesEtoiles(depart, salle)
+      ? prochaineHeureDeCotonou(HEURE_DU_LENDEMAIN_DES_ETOILES, depart)
+      : depart;
   if (r.moment === 'lendemain') {
     const demain = Math.max(ceJourALHeureDeCotonou(r.heure, maintenantMs + 86_400_000), apresLaSalle);
-    return calmeDesEtoiles(demain, salle) ? prochaineHeureDeCotonou(HEURE_DU_LENDEMAIN_DES_ETOILES, demain) : demain;
+    return attendreOuPartir(demain);
   }
   const ceSoir = ceJourALHeureDeCotonou(r.heure, maintenantMs);
   const depart = r.moment === 'soir' && apresLaSalle <= ceSoir ? ceSoir : apresLaSalle;
-  return calmeDesEtoiles(depart, salle) ? prochaineHeureDeCotonou(HEURE_DU_LENDEMAIN_DES_ETOILES, depart) : depart;
+  return attendreOuPartir(depart);
 }
 /** QUAND PART LE RAPPEL : le lendemain de la demande, à l'heure des étoiles,
     et jamais moins de vingt heures après elle. */
@@ -1479,7 +1500,9 @@ Deno.serve(async (req) => {
       ? { genre: 'whatsapp', numero: tel, modele: WA_TEMPLATE_ETOILES, parQui: 'la Maison, automatiquement', texteAuFil: texteDesEtoiles(prenom), composants: composantsDesEtoiles(prenom, jeton), repli: ancienModele }
       : { genre: 'whatsapp', numero: tel, parQui: 'la Maison, automatiquement', ...ancienModele };
     const plusDesEtoiles: Record<string, unknown> = WA_TEMPLATE_ETOILES ? { jeton } : {};
-    /* AU BON MOMENT : le soir même à l'heure des étoiles, ou aussitôt ; jamais dans les heures calmes. */
+    /* AU BON MOMENT : le soir même à l'heure des étoiles, ou aussitôt ; la
+       demande du jour peut encore partir jusqu'à 21 h 15 pendant les heures
+       calmes, le facteur le sait. */
     const partDesEtoiles = departDesEtoiles(Date.now(), etoiles, regles);
     /* ELLE A DIT STOP (1er décembre 2026, audit A9) : une demande d'étoiles
        n'est pas un service. Consignée telle qu'elle partirait, mais
@@ -1498,9 +1521,8 @@ Deno.serve(async (req) => {
       continue;
     }
     /* EN SALLE : le facteur portera, à son heure, sauf si une main le retient.
-       LE LENDEMAIN (3 décembre 2026, audit B11) : une demande dont l'heure
-       n'est pas venue attend le facteur, même muet ; partir tout de suite
-       trahirait son heure. */
+       UNE DEMANDE DONT L'HEURE N'EST PAS VENUE attend le facteur, même muet ;
+       partir tout de suite trahirait son heure. */
     const sonHeureNEstPasVenue = partDesEtoiles > Date.now() + (regles.salleMin + 1) * 60_000;
     if (salleOuverte || sonHeureNEstPasVenue) {
       consigne(p, 'en-attente', undefined, { ...depot(Date.now(), regles, colisDeLAvis, prenom, partDesEtoiles), ...plusDesEtoiles });

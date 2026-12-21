@@ -163,16 +163,17 @@ const recu = (o: Partial<EnvoiDejaParti> & { quand: string }): EnvoiDejaParti =>
   dit('I23 un genre inconnu reste un service (A9) : jamais borne', [true, 'service'],
     [peutOnLuiEcrire({ type: 'un-genre-neuf', fiche: {}, numero: N, recues: r, maintenantMs: MIDI }).oui, natureDuMessage('un-genre-neuf')]);
 
-  /* LES ÉTOILES, LE LENDEMAIN PAR DÉFAUT. */
+  /* LES ÉTOILES, LE SOIR MÊME PAR DÉFAUT. */
   const salle = { salleMin: 10, calmeDe: 20, calmeA: 8 };
-  dit('I24 les etoiles : le lendemain a 18 h par defaut (19 h jusqu au 16 decembre 2026) ; le soir meme et aussitot restent au choix', ['lendemain', 'lendemain', 'soir', 'aussitot', 'lendemain', 18],
-    [ETOILES_PAR_DEFAUT.moment, reglagesDesEtoiles({}).moment, reglagesDesEtoiles({ etoiles: { moment: 'soir' } }).moment,
+  const lendemain = { ...ETOILES_PAR_DEFAUT, moment: 'lendemain' as const };
+  dit('I24 les etoiles : le soir meme a 18 h par defaut (le 21 decembre 2026) ; le lendemain et aussitot restent au choix ; un moment inconnu revient au defaut', ['soir', 'soir', 'lendemain', 'aussitot', 'soir', 18],
+    [ETOILES_PAR_DEFAUT.moment, reglagesDesEtoiles({}).moment, reglagesDesEtoiles({ etoiles: { moment: 'lendemain' } }).moment,
       reglagesDesEtoiles({ etoiles: { moment: 'aussitot' } }).moment, reglagesDesEtoiles({ etoiles: { moment: 'n-importe' } }).moment, reglagesDesEtoiles(null).heure]);
-  dit('I25 regle a 14 h, a 22 h, a 0 h 30 : demande le lendemain (du salon) a 18 h ; « soir » garde le soir meme',
+  dit('I25 le lendemain choisi : regle a 14 h, a 22 h, a 0 h 30, la demande part le lendemain (du salon) a 18 h ; le soir garde le soir meme',
     ['2026-12-04T17:00:00.000Z', '2026-12-04T17:00:00.000Z', '2026-12-04T17:00:00.000Z', '2026-12-03T17:00:00.000Z'],
-    [Date.parse('2026-12-03T13:00:00Z'), Date.parse('2026-12-03T21:00:00Z'), Date.parse('2026-12-02T23:30:00Z')].map((t) => new Date(departDesEtoiles(t, reglagesDesEtoiles({}), salle)).toISOString())
+    [Date.parse('2026-12-03T13:00:00Z'), Date.parse('2026-12-03T21:00:00Z'), Date.parse('2026-12-02T23:30:00Z')].map((t) => new Date(departDesEtoiles(t, lendemain, salle)).toISOString())
       .concat([new Date(departDesEtoiles(Date.parse('2026-12-03T13:00:00Z'), reglagesDesEtoiles({ etoiles: { moment: 'soir' } }), salle)).toISOString()]));
-  dit('I26 la phrase des Parametres et des avis le dit', 'La demande part le lendemain de sa venue à 18 h. Un seul rappel le jour suivant, si elle n’a pas touché son bouton.',
+  dit('I26 la phrase des Parametres et des avis le dit', 'La demande part le soir même à 18 h. Un seul rappel le lendemain, si elle n’a pas touché son bouton.',
     ditLeMomentDesEtoiles(reglagesDesEtoiles({})));
 }
 
@@ -526,7 +527,7 @@ const rdv = (id: string, clientId: string, date: string, time = '10:00', status 
   dit('IIIF12 parti a 0 h 30 a Cotonou (23 h 30 UTC la veille) : c est aujourd hui, la deuxieme attend', [0, 'en-attente'], [auNumero(T.eva), ligne('env-inv-e3-wa-avis')?.statut]);
 }
 
-/* ── G : avis-google, les étoiles le lendemain ── */
+/* ── G : avis-google, les étoiles le soir même ── */
 const facturePayee = (id: string, clientId: string, jour: string) => ({ id, branch_id: 'br-1', data: {
   id, branchId: 'br-1', kind: 'facture', status: 'payée', date: jour, clientId, lines: [{ qty: 1, unitXof: 10000 }],
 } });
@@ -536,8 +537,8 @@ const facturePayee = (id: string, clientId: string, jour: string) => ({ id, bran
   table('invoices').push(facturePayee('inv-g1', 'cl-bea', '2026-12-03'));
   await avis();
   const l = ligne('env-inv-g1-wa-avis');
-  dit('IIIG1 par defaut, le facteur muet : la demande d etoiles se depose pour demain a 18 h, rien ne part tout de suite',
-    [0, 'en-attente', '2026-12-04T17:00:00.000Z'], [auNumero(T.bea), l?.statut, l?.partA]);
+  dit('IIIG1 par defaut, le facteur muet : la demande d etoiles se depose pour le soir meme a 18 h, rien ne part tout de suite',
+    [0, 'en-attente', '2026-12-03T17:00:00.000Z'], [auNumero(T.bea), l?.statut, l?.partA]);
 }
 {
   a('2026-12-03T09:05:00Z');

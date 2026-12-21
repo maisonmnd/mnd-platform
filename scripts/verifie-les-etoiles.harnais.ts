@@ -13,7 +13,7 @@
    Jours et heures : des exemples, à l'heure de Cotonou (UTC + 1). */
 import { readFileSync } from 'node:fs';
 import {
-  ETOILES_PAR_DEFAUT, FORME_DU_JETON_DES_ETOILES, HEURE_LA_PLUS_TARDIVE_DES_ETOILES, HEURES_DES_ETOILES, MODELE_DES_ETOILES, MODELE_DU_RAPPEL_DES_ETOILES,
+  ETOILES_PAR_DEFAUT, FORME_DU_JETON_DES_ETOILES, HEURE_LA_PLUS_TARDIVE_DES_ETOILES, HEURE_LA_PLUS_TARDIVE_DU_SOIR_DES_ETOILES, HEURES_DES_ETOILES, MODELE_DES_ETOILES, MODELE_DU_RAPPEL_DES_ETOILES,
   bilanDesEtoiles, composantsDesEtoiles, departDesEtoiles, departDuRappelDesEtoiles, ditLeMomentDesEtoiles, jetonDesEtoiles,
   rappelDesEtoilesADeposer, reglagesDesEtoiles, texteDesEtoiles, texteDuRappelDesEtoiles,
 } from '../src/shared/etoiles-pur';
@@ -40,16 +40,17 @@ const quand = (ms: number): string => {
   return `J+${Math.round((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(2026, 10, 24)) / 86_400_000)} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 };
 const SALLE = { salleMin: 10, calmeDe: 20, calmeA: 8 };
-/* Le soir même n'est plus le défaut depuis le 3 décembre 2026 (audit B11 : les étoiles le lendemain) ; il reste au choix. */
+/* Le soir même est de nouveau le défaut depuis le 21 décembre 2026 ; le lendemain reste au choix. */
 const SOIR = { ...ETOILES_PAR_DEFAUT, moment: 'soir' as const };
-const LENDEMAIN = ETOILES_PAR_DEFAUT;
+const LENDEMAIN = { ...ETOILES_PAR_DEFAUT, moment: 'lendemain' as const };
 const AUSSITOT = { ...ETOILES_PAR_DEFAUT, moment: 'aussitot' as const };
 
 /* ── Les réglages ── */
-dit('par defaut (audit B11, 3 decembre 2026 ; 18 h le 16 decembre) : le lendemain a 18 h, un rappel', { moment: 'lendemain', heure: 18, rappel: true }, reglagesDesEtoiles({}));
-dit('les reglages de la Maison se lisent ; une heure hors de 9 h a 18 h (19 h compris) revient a 18 h', [
-  { moment: 'aussitot', heure: 18, rappel: true }, { moment: 'soir', heure: 17, rappel: false }, { moment: 'lendemain', heure: 18, rappel: true }, { moment: 'lendemain', heure: 18, rappel: true }, { moment: 'lendemain', heure: 18, rappel: true }, { moment: 'lendemain', heure: 18, rappel: true },
-], [reglagesDesEtoiles({ etoiles: { moment: 'aussitot' } }), reglagesDesEtoiles({ etoiles: { moment: 'soir', heure: 17, rappel: false } }),
+dit('par defaut (21 decembre 2026) : le soir meme a 18 h, un rappel', { moment: 'soir', heure: 18, rappel: true }, reglagesDesEtoiles({}));
+dit('les reglages de la Maison se lisent ; le lendemain se choisit encore ; une heure hors de 9 h a 18 h (19 h compris) revient a 18 h', [
+  { moment: 'aussitot', heure: 18, rappel: true }, { moment: 'soir', heure: 17, rappel: false }, { moment: 'lendemain', heure: 18, rappel: true },
+  { moment: 'soir', heure: 18, rappel: true }, { moment: 'soir', heure: 18, rappel: true }, { moment: 'soir', heure: 18, rappel: true }, { moment: 'soir', heure: 18, rappel: true },
+], [reglagesDesEtoiles({ etoiles: { moment: 'aussitot' } }), reglagesDesEtoiles({ etoiles: { moment: 'soir', heure: 17, rappel: false } }), reglagesDesEtoiles({ etoiles: { moment: 'lendemain' } }),
   reglagesDesEtoiles({ etoiles: { heure: 22 } }), reglagesDesEtoiles(null), reglagesDesEtoiles({ etoiles: { heure: 19 } }), reglagesDesEtoiles({ etoiles: { heure: 19.5 } })]);
 dit('18 h au plus tard (16 decembre 2026) : la plus tardive vaut 18, aucune heure proposee dans Parametres ne la depasse, et 18 h se tient', [18, true, 18], [HEURE_LA_PLUS_TARDIVE_DES_ETOILES, HEURES_DES_ETOILES.every((h) => h <= 18), reglagesDesEtoiles({ etoiles: { heure: 18 } }).heure]);
 dit('les heures proposees dans Parametres sont toutes hors des heures calmes', true, HEURES_DES_ETOILES.every((h) => h >= 9 && h <= HEURE_LA_PLUS_TARDIVE_DES_ETOILES && reglagesDesEtoiles({ etoiles: { heure: h } }).heure === h));
@@ -57,17 +58,19 @@ dit('les heures proposees dans Parametres sont toutes hors des heures calmes', t
 /* ── Le bon moment ── */
 dit('reglee a 11 h 10 : la demande part le soir meme a 18 h, pas dans l heure', 'J+0 18:00', quand(departDesEtoiles(T(11, 10), SOIR, SALLE)));
 dit('reglee a 18 h 55 : 18 h est passe, apres la salle d attente, elle part a 19 h 05', 'J+0 19:05', quand(departDesEtoiles(T(18, 55), SOIR, SALLE)));
-dit('reglee a 19 h 55 : trop tard pour le soir, elle part le lendemain a 12 h 30, jamais a 8 h', 'J+1 12:30', quand(departDesEtoiles(T(19, 55), SOIR, SALLE)));
+dit('reglee a 19 h 55 : la demande part encore le soir meme, apres la salle d attente, a 20 h 05', 'J+0 20:05', quand(departDesEtoiles(T(19, 55), SOIR, SALLE)));
+dit('jusqu a 21 h 15 (21 decembre 2026) : reglee a 21 h 05, la demande part a 21 h 15 ; a 21 h 06, le lendemain a 12 h 30', ['J+0 21:15', 'J+1 12:30', 21.25],
+  [quand(departDesEtoiles(T(21, 5), SOIR, SALLE)), quand(departDesEtoiles(T(21, 6), SOIR, SALLE)), HEURE_LA_PLUS_TARDIVE_DU_SOIR_DES_ETOILES]);
 dit('« aussitot » : dix minutes de salle, a toute heure du jour', 'J+0 11:20', quand(departDesEtoiles(T(11, 10), AUSSITOT, SALLE)));
 dit('« aussitot », reglee a 23 h : le lendemain a 12 h 30', 'J+1 12:30', quand(departDesEtoiles(T(23), AUSSITOT, SALLE)));
 dit('une heure choisie a 17 h se tient', 'J+0 17:00', quand(departDesEtoiles(T(9), { ...SOIR, heure: 17 }, SALLE)));
-dit('le lendemain (par defaut) : reglee a 11 h 10 ou a 19 h 55, la demande part le lendemain a 18 h ; a 17 h si on la choisit', ['J+1 18:00', 'J+1 18:00', 'J+1 17:00'],
+dit('le lendemain (choisi) : reglee a 11 h 10 ou a 19 h 55, la demande part le lendemain a 18 h ; a 17 h si on la choisit', ['J+1 18:00', 'J+1 18:00', 'J+1 17:00'],
   [quand(departDesEtoiles(T(11, 10), LENDEMAIN, SALLE)), quand(departDesEtoiles(T(19, 55), LENDEMAIN, SALLE)), quand(departDesEtoiles(T(9), { ...LENDEMAIN, heure: 17 }, SALLE))]);
 
 /* ── Le rappel ── */
 dit('le rappel part le lendemain a l heure des etoiles (18 h par defaut)', ['J+1 18:00', 'J+1 18:00', 'J+2 18:00'],
   [quand(departDuRappelDesEtoiles(T(19), SOIR)), quand(departDuRappelDesEtoiles(T(19, 5), SOIR)), quand(departDuRappelDesEtoiles(T(12, 30, 1), SOIR))]);
-dit('18 h au plus tard : par defaut, a toute heure de reglement, la demande part le lendemain a 18 h pile, jamais plus tard', true,
+dit('le lendemain choisi : a toute heure de reglement, la demande part le lendemain a 18 h pile, jamais plus tard', true,
   Array.from({ length: 24 }, (_, h) => quand(departDesEtoiles(T(h, 5), LENDEMAIN, SALLE)) === 'J+1 18:00').every(Boolean));
 dit('... jamais moins de vingt heures apres la demande : la porte des modeles le retiendrait', true,
   [T(19), T(19, 59), T(12, 30), T(17), T(9)].every((e) => departDuRappelDesEtoiles(e, SOIR) - e > JAMAIS_DEUX_FOIS_MS && departDuRappelDesEtoiles(e, { ...SOIR, heure: 17 }) - e > JAMAIS_DEUX_FOIS_MS));

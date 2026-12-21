@@ -30,7 +30,7 @@ const PORTE = 'src/shared/porte-des-modeles-pur.ts';
 const PANNES = [
   /* La regle */
   ['la demande part dans l heure, comme avant', PUR, "  const depart = r.moment === 'soir' && apresLaSalle <= ceSoir ? ceSoir : apresLaSalle;", '  const depart = apresLaSalle;'],
-  ['la nuit, elle part a 8 h', PUR, '  return calmeDesEtoiles(depart, salle) ? prochaineHeureDeCotonou(HEURE_DU_LENDEMAIN_DES_ETOILES, depart) : depart;', '  return calmeDesEtoiles(depart, salle) ? prochaineHeureDeCotonou(8, depart) : depart;'],
+  ['la nuit, elle part a 8 h', PUR, 'prochaineHeureDeCotonou(HEURE_DU_LENDEMAIN_DES_ETOILES, depart)', 'prochaineHeureDeCotonou(8, depart)'],
   ['le rappel douze heures apres', PUR, 'const RAPPEL_DES_ETOILES_AU_PLUS_TOT_MS = 20 * 3_600_000 + 10 * 60_000;', 'const RAPPEL_DES_ETOILES_AU_PLUS_TOT_MS = 12 * 3_600_000;'],
   ['le rappel le soir meme', PUR, '  return Math.max(ceJourALHeureDeCotonou(r.heure, envoyeMs + 86_400_000), envoyeMs + RAPPEL_DES_ETOILES_AU_PLUS_TOT_MS);', '  return Math.max(ceJourALHeureDeCotonou(r.heure, envoyeMs), envoyeMs + 3_600_000);'],
   ['un rappel meme si elle a touche', PUR, "  if (!o.reglages.rappel || o.rappelDepose || o.statut !== 'envoyé' || o.toucheLe) return null;", "  if (!o.reglages.rappel || o.rappelDepose || o.statut !== 'envoyé') return null;"],

@@ -43,7 +43,7 @@ const PANNES = [
   { nom: 'l exception d ouverture est oubliee', fichier: PUR, r: [['  return minuteDeLHoraire(ex?.open) ?? minuteDeLHoraire(h.open) ?? HEURE_HABITUELLE * 60;', '  return minuteDeLHoraire(h.open) ?? HEURE_HABITUELLE * 60;']] },
   { nom: 'le passage reveille a 5 h 30', fichier: PUR, r: [['export const PASSAGE_DES_MIN = 5 * 60 + 45;', 'export const PASSAGE_DES_MIN = 5 * 60;']] },
   { nom: 'la salle retient l equipe pendant les heures calmes', fichier: SALLE, r: [['  e.parLaMain === true || e.type === TYPE_PROGRAMME_ICI || e.type === TYPE_DE_L_EQUIPE_ICI;', '  e.parLaMain === true || e.type === TYPE_PROGRAMME_ICI;']] },
-  { nom: 'le facteur retient l equipe pendant les heures calmes', fichier: FACTEUR, r: [[' || l.data.type === TYPE_DE_L_EQUIPE_DU_MATIN))', '))']] },
+  { nom: 'le facteur retient l equipe pendant les heures calmes', fichier: FACTEUR, r: [[' || l.data.type === TYPE_DE_L_EQUIPE_DU_MATIN', '']] },
   { nom: 'l automate lit le bouton', fichier: WEB, r: [['        if (lisLeBoutonDeLEquipe(e.bouton?.id)) continue;\n', '']] },
   { nom: 'le bouton part sans son numero', fichier: WEB, r: [["body: JSON.stringify({ geste: 'repondre', jour: b.jour, heure: b.heure, numero: e.numero }),", "body: JSON.stringify({ geste: 'repondre', jour: b.jour, heure: b.heure }),"]] },
   { nom: 'la devise recopiee a la main', fichier: FN, r: [["const DEVISE = 'mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là';", "const DEVISE = 'mi nyo dekpe, votre beaute est deja la';"]] },

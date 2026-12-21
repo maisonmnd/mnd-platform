@@ -14,17 +14,21 @@
      « Laissez-nous vos étoiles, beauté. Un toucher suffit, rien à écrire. »
      et porte UN bouton, « Donner mes étoiles ». Google accepte une note sans
      texte.
-   · AU BON MOMENT. Par défaut, le soir même à 19 h, au calme ; au choix dans
-     Paramètres, aussitôt réglé. Réglé trop tard pour partir avant les heures
-     calmes : le lendemain à 12 h 30, jamais à 8 h.
+   · LE SOIR MÊME, PAR DÉFAUT (21 décembre 2026, « la demande d'avis doit
+     partir le même jour, plus le lendemain ; les clients oublient de
+     répondre ») : la demande part le soir de la venue, à l'heure des étoiles
+     (18 h par défaut), et son rappel le lendemain. Le lendemain pour la
+     demande et « aussitôt réglé » restent au choix dans Paramètres.
+   · JUSQU'À 21 H 15 (21 décembre 2026, « tous les nouveaux clients reçoivent
+     leur avis le jour de leur RDV à 21 h 15 au plus tard ») : un règlement
+     tardif peut encore faire partir la demande jusqu'à 21 h 15 le jour même,
+     même pendant les heures calmes ; l'avis Google est la seule exception.
+     Passé ce cap, le repli reste le lendemain à 12 h 30.
    · 18 H AU PLUS TARD (16 décembre 2026, « les demandes d'avis partent
-     beaucoup trop tard »). Le défaut passe de 19 h à 18 h, et aucun réglage
-     ne dépasse 18 h : une heure plus tardive revient à 18 h. Les heures
-     proposées dans Paramètres s'arrêtent à 18 h.
-   · LE LENDEMAIN, PAR DÉFAUT (3 décembre 2026, audit B11, « les étoiles
-     arrivent le lendemain ») : la fin de séance porte déjà « Régler » et le
-     prochain rituel ; les étoiles partent le lendemain à l'heure des étoiles
-     (19 h). Le soir même et aussitôt restent au choix dans Paramètres.
+     beaucoup trop tard »). Le départ choisi dans Paramètres ne dépasse pas
+     18 h : une heure plus tardive revient à 18 h. Les heures proposées dans
+     Paramètres s'arrêtent à 18 h ; le départ de 21 h 15 n'est qu'un rattrapage
+     automatique d'un règlement tardif, pas un réglage.
    · LE TOUCHER SE SAIT. Le bouton porte un jeton : la page de la Maison le
      dit à la fonction `avis-google`, qui note « touché » et rend le lien de
      Google. Aucune adresse n'est écrite ici : la base du bouton vit dans le
@@ -48,9 +52,13 @@
 /** Quand part la demande : le lendemain à `heure` (à Cotonou), le soir même à `heure`, ou aussitôt réglé. */
 type ReglagesDesEtoiles = { moment: 'lendemain' | 'soir' | 'aussitot'; heure: number; rappel: boolean };
 /** 16 décembre 2026 : « les demandes d'avis partent beaucoup trop tard, à 18 h au plus tard ».
-    18 h est le défaut ET le plafond (`HEURE_LA_PLUS_TARDIVE_DES_ETOILES`). */
+    18 h reste le départ proposé le plus tardif (`HEURE_LA_PLUS_TARDIVE_DES_ETOILES`). */
 const HEURE_LA_PLUS_TARDIVE_DES_ETOILES = 18;
-const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'lendemain', heure: HEURE_LA_PLUS_TARDIVE_DES_ETOILES, rappel: true };
+const ETOILES_PAR_DEFAUT: ReglagesDesEtoiles = { moment: 'soir', heure: HEURE_LA_PLUS_TARDIVE_DES_ETOILES, rappel: true };
+/** 21 décembre 2026 : la demande du jour peut encore partir jusqu'à 21 h 15,
+    même pendant les heures calmes, quand le règlement arrive tard. Au-delà,
+    elle reprend le repli du lendemain à 12 h 30. */
+const HEURE_LA_PLUS_TARDIVE_DU_SOIR_DES_ETOILES = 21.25;
 /** Ce qui ne peut plus partir avant les heures calmes part le lendemain à 12 h 30. */
 const HEURE_DU_LENDEMAIN_DES_ETOILES = 12.5;
 /** Le rappel ne part que vingt heures (et dix minutes) après la demande : la
@@ -70,14 +78,17 @@ const MODELE_DES_ETOILES = 'vos_etoiles';
 const MODELE_DU_RAPPEL_DES_ETOILES = 'vos_etoiles_rappel';
 
 /** Les réglages de la Maison (`mnd_auto_config.etoiles`), sinon ceux par défaut :
-    le lendemain (3 décembre 2026, audit B11). Le soir même et aussitôt se
-    choisissent ; un moment inconnu ou absent vaut le lendemain. */
+    le soir même (21 décembre 2026). Le lendemain et aussitôt se choisissent
+    encore ; un moment inconnu ou absent vaut le défaut. */
 function reglagesDesEtoiles(cfg: unknown): ReglagesDesEtoiles {
   const e = (cfg && typeof cfg === 'object' ? (cfg as { etoiles?: unknown }).etoiles : null) as
     { moment?: unknown; heure?: unknown; rappel?: unknown } | null | undefined;
   const h = Number(e?.heure);
   return {
-    moment: e?.moment === 'aussitot' ? 'aussitot' : e?.moment === 'soir' ? 'soir' : ETOILES_PAR_DEFAUT.moment,
+    moment: e?.moment === 'aussitot' ? 'aussitot'
+      : e?.moment === 'soir' ? 'soir'
+        : e?.moment === 'lendemain' ? 'lendemain'
+          : ETOILES_PAR_DEFAUT.moment,
     heure: e?.heure !== undefined && e?.heure !== null && Number.isFinite(h) && h >= 9 && h <= HEURE_LA_PLUS_TARDIVE_DES_ETOILES ? Math.round(h * 2) / 2 : ETOILES_PAR_DEFAUT.heure,
     rappel: e?.rappel !== false,
   };
@@ -99,19 +110,32 @@ function calmeDesEtoiles(ms: number, salle: { calmeDe: number; calmeA: number })
   const h = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
   return salle.calmeDe < salle.calmeA ? (h >= salle.calmeDe && h < salle.calmeA) : (h >= salle.calmeDe || h < salle.calmeA);
 }
+/** Le soir de la demande peut encore se prolonger jusqu'à 21 h 15, même
+    pendant les heures calmes : c'est le seul délai qui compte, pas la
+    fenêtre générale de la salle. */
+function dansLeSoirDesEtoiles(ms: number, salle: { calmeDe: number }): boolean {
+  const d = new Date(ms + DECALAGE_DE_COTONOU_MS);
+  const h = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
+  return h >= Math.max(18, salle.calmeDe) && h <= HEURE_LA_PLUS_TARDIVE_DU_SOIR_DES_ETOILES;
+}
 /** QUAND PART LA DEMANDE. Le lendemain : le jour suivant du salon, à son
     heure. Le soir : à son heure si elle n'est pas passée, sinon après la
     salle d'attente. Aussitôt : après la salle. Ce qui tomberait dans les
-    heures calmes part le lendemain à 12 h 30. */
+    heures calmes part le lendemain à 12 h 30, sauf la demande du jour qui
+    peut encore partir jusqu'à 21 h 15. */
 function departDesEtoiles(maintenantMs: number, r: ReglagesDesEtoiles, salle: { salleMin: number; calmeDe: number; calmeA: number }): number {
   const apresLaSalle = maintenantMs + salle.salleMin * 60_000;
+  const attendreOuPartir = (depart: number): number =>
+    calmeDesEtoiles(depart, salle) && !dansLeSoirDesEtoiles(depart, salle)
+      ? prochaineHeureDeCotonou(HEURE_DU_LENDEMAIN_DES_ETOILES, depart)
+      : depart;
   if (r.moment === 'lendemain') {
     const demain = Math.max(ceJourALHeureDeCotonou(r.heure, maintenantMs + 86_400_000), apresLaSalle);
-    return calmeDesEtoiles(demain, salle) ? prochaineHeureDeCotonou(HEURE_DU_LENDEMAIN_DES_ETOILES, demain) : demain;
+    return attendreOuPartir(demain);
   }
   const ceSoir = ceJourALHeureDeCotonou(r.heure, maintenantMs);
   const depart = r.moment === 'soir' && apresLaSalle <= ceSoir ? ceSoir : apresLaSalle;
-  return calmeDesEtoiles(depart, salle) ? prochaineHeureDeCotonou(HEURE_DU_LENDEMAIN_DES_ETOILES, depart) : depart;
+  return attendreOuPartir(depart);
 }
 /** QUAND PART LE RAPPEL : le lendemain de la demande, à l'heure des étoiles,
     et jamais moins de vingt heures après elle. */
@@ -154,7 +178,7 @@ const texteDuRappelDesEtoiles = (appel: string): string => `Bonjour ${appel}, il
 
 export type { ReglagesDesEtoiles };
 export {
-  ETOILES_PAR_DEFAUT, HEURE_LA_PLUS_TARDIVE_DES_ETOILES, HEURE_DU_LENDEMAIN_DES_ETOILES, RAPPEL_DES_ETOILES_AU_PLUS_TOT_MS, RAPPEL_DES_ETOILES_AVANCE_MS, RAPPEL_DES_ETOILES_TROP_TARD_MS,
+  ETOILES_PAR_DEFAUT, HEURE_LA_PLUS_TARDIVE_DES_ETOILES, HEURE_LA_PLUS_TARDIVE_DU_SOIR_DES_ETOILES, HEURE_DU_LENDEMAIN_DES_ETOILES, RAPPEL_DES_ETOILES_AU_PLUS_TOT_MS, RAPPEL_DES_ETOILES_AVANCE_MS, RAPPEL_DES_ETOILES_TROP_TARD_MS,
   FORME_DU_JETON_DES_ETOILES, PREFIXE_DES_ETOILES, MODELE_DES_ETOILES, MODELE_DU_RAPPEL_DES_ETOILES,
   reglagesDesEtoiles, ceJourALHeureDeCotonou, prochaineHeureDeCotonou, calmeDesEtoiles, departDesEtoiles, departDuRappelDesEtoiles,
   rappelDesEtoilesADeposer, jetonDesEtoiles, composantsDesEtoiles, texteDesEtoiles, texteDuRappelDesEtoiles,

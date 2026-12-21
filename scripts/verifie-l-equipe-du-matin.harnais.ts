@@ -215,7 +215,7 @@ dit('F1 la salle laisse l equipe du matin traverser les heures calmes, pas un ra
 const FACTEUR = lis('supabase/functions/envois-partent/index.ts');
 dit('F2 le facteur aussi', [true, true],
   [FACTEUR.includes("export const TYPE_DE_L_EQUIPE_DU_MATIN = 'equipe-du-matin';"),
-    FACTEUR.includes('(!calme || l.data.parLaMain === true || l.data.type === TYPE_PROGRAMME || l.data.type === TYPE_DE_L_EQUIPE_DU_MATIN))')]);
+    FACTEUR.includes('(!calme || l.data.parLaMain === true || l.data.type === TYPE_PROGRAMME || l.data.type === TYPE_DE_L_EQUIPE_DU_MATIN || avisQuiPartEncoreCeSoir(l, maintenantMs)))')]);
 const WEB = lis('supabase/functions/whatsapp-webhook/index.ts');
 dit('F3 le webhook : l automate ne lit pas le bouton, la sonnerie non plus', [true, true],
   [WEB.includes('        if (lisLeBoutonDeLEquipe(e.bouton?.id)) continue;\n'), WEB.includes('&& !lisLeBoutonDeLEquipe(e.bouton?.id))\n')]);
