@@ -131,7 +131,7 @@ export const JOURS_AVANT = 7;
     n'existe que si la séance suivante est assez loin (14 jours au moins
     entre les deux) : sinon les deux questions tomberaient ensemble. */
 export type PointDEtape = { cle: string; type: 'apres' | 'avant'; date: string; apptId: string; seance: string };
-type SeanceLue = { id: string; date: string; status: string; clientId?: string; master?: string };
+type SeanceLue = { id: string; date: string; status: string; clientId?: string; master?: string; serviceIds?: string[] };
 const jourPlus = (iso: string, j: number): string => {
   const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + j); return d.toISOString().slice(0, 10);
 };
@@ -140,6 +140,21 @@ export function derniereEtProchaine(seances: readonly SeanceLue[], aujourdhui: s
   const derniere = seances.filter((s) => s.status === 'honoré' && s.date <= aujourdhui).sort((a, b) => b.date.localeCompare(a.date))[0];
   const prochaine = seances.filter((s) => (s.status === 'confirmé' || s.status === 'en attente') && s.date > aujourdhui).sort((a, b) => a.date.localeCompare(b.date))[0];
   return { derniere, prochaine };
+}
+/** Une consultation n'est pas une séance de locks (21 décembre 2026, Yéman :
+    « Il ne faut jamais demander comment vont vos locks quand la personne n'a
+    choisi de faire qu'une consultation »). Ma Couronne et le serveur écartent
+    donc ces rendez-vous avant de calculer les points d'étape : un rendez-vous
+    dont toutes les prestations sont des consultations ne compte ni comme la
+    dernière ni comme la prochaine séance. Une consultation suivie d'un vrai
+    soin, elle, reste une séance : il suffit qu'une prestation ne soit pas une
+    consultation. */
+export function nEstQueConsultation(
+  serviceIds: readonly string[] | undefined,
+  estConsultation: (serviceId: string) => boolean,
+): boolean {
+  const ids = serviceIds ?? [];
+  return ids.length > 0 && ids.every((id) => estConsultation(id));
 }
 export function pointsDEtape(seances: readonly SeanceLue[], aujourdhui: string): PointDEtape[] {
   const { derniere, prochaine } = derniereEtProchaine(seances, aujourdhui);

@@ -143,6 +143,8 @@ dit('rappels-j1 : chaque modèle a son secret, et rien ne part sans', true,
   /WA_TEMPLATE_POINT_APRES/.test(blocDesPoints) && /WA_TEMPLATE_POINT_AVANT/.test(blocDesPoints) && /if \(\(!APRES && !AVANT\) \|\| !WA_TOKEN \|\| !WA_PHONE_ID\) return \{ points: 'sans-modele' \};/.test(blocDesPoints));
 dit('rappels-j1 : la date qui juge est celle de la séance, à plus ou moins sept jours', true,
   /\.eq\('data->>date', jourPlus\(aujourdhui, -JOURS_APRES\)\)\.eq\('data->>status', 'honoré'\)/.test(blocDesPoints) && /\.eq\('data->>date', jourPlus\(aujourdhui, JOURS_AVANT\)\)/.test(blocDesPoints) && !/updated_at/.test(blocDesPoints));
+dit('rappels-j1 : une consultation seule ne porte pas le point d étape', true,
+  /catalog_services/.test(blocDesPoints) && /nEstQueConsultation/.test(blocDesPoints) && /seancesDeLocks/.test(blocDesPoints));
 
 /* Les règles de lecture, dans le texte du webhook. */
 const wh = sansCR(lis(W));

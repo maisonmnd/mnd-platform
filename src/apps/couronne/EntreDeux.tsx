@@ -3,9 +3,11 @@ import type { Appointment } from '../../shared/agenda';
 import type { Client } from '../../shared/clients';
 import { t, locale } from './i18n';
 import {
-  SOUCIS, derniereEtProchaine, pointDuJour, proposeDAvancer, souciDe,
+  SOUCIS, derniereEtProchaine, nEstQueConsultation, pointDuJour, proposeDAvancer, souciDe,
   type CleDeSouci, type PointDEtape, type Signalement,
 } from '../../shared/entre-deux-pur';
+import { useCategories, useServices } from '../../shared/catalog';
+import { estUneConsultation } from '../../shared/catalogue-pur';
 import { BONNE_NOUVELLE, deposeLaPhoto, deposeUnSignalement, lisLesReponsesValidees, lisMesSignalements } from '../../shared/entre-deux-couronne';
 import { CHEMIN_DE_LA_CONSULTATION, aEuUneSeance, aUnRendezVousPris } from '../../shared/rendez-vous-pris-pur';
 
@@ -23,7 +25,13 @@ import { CHEMIN_DE_LA_CONSULTATION, aEuUneSeance, aUnRendezVousPris } from '../.
    une séance (`aEuUneSeance`, rendez-vous-pris-pur). Les autres lisent une
    ligne et le chemin de la consultation ; celle qui a déjà pris son premier
    rendez-vous ne lit rien, elle vient. La base tient la même règle
-   (`a_eu_une_seance`, 0226) : un dépôt forcé est refusé. */
+   (`a_eu_une_seance`, 0226) : un dépôt forcé est refusé.
+
+   UNE CONSULTATION N'EST PAS UNE SÉANCE (21 décembre 2026). « Il ne faut
+   jamais demander comment vont vos locks quand la personne n'a choisi de
+   faire qu'une consultation » (Yéman). Les rendez-vous dont toutes les
+   prestations sont des consultations ne sont pas des séances pour ces points
+   d'étape : ils ne déclenchent ni la question d'après ni celle d'avant. */
 
 const aujourdhui = (): string => {
   const d = new Date();
@@ -50,9 +58,23 @@ export function EntreDeux({ client, appts, onAvancer }: { client: Client; appts:
   const relire = () => { void lisMesSignalements().then((l) => setMiens(l.filter((s) => s.clientId === client.id))); };
   useEffect(() => { void lisLesReponsesValidees().then(setValidees); relire(); }, [client.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const seances = useMemo(() => appts.map((a) => ({ id: a.id, date: a.date, status: a.status, master: a.master })), [appts]);
+  const [services] = useServices();
+  const [cats] = useCategories();
+  const estConsultation = useMemo(() => {
+    const ids = new Set(services.filter((s) => estUneConsultation(s, cats)).map((s) => s.id));
+    return (id: string) => ids.has(id);
+  }, [services, cats]);
+  /* Une consultation n'est pas une séance de locks : elle ne déclenche ni la
+     question d'après séance ni celle d'avant la suivante. Tant que le
+     catalogue n'est pas lu, on ne peut pas la reconnaître : on ne demande
+     rien plutôt que de demander à tort. */
+  const seances = useMemo(
+    () => appts.filter((a) => !nEstQueConsultation(a.serviceIds, estConsultation))
+      .map((a) => ({ id: a.id, date: a.date, status: a.status, master: a.master })),
+    [appts, estConsultation],
+  );
   const repondus = useMemo(() => new Set(miens.map((s) => s.point).filter(Boolean) as string[]), [miens]);
-  const point: PointDEtape | undefined = pointDuJour(seances, aujourdhui(), repondus);
+  const point: PointDEtape | undefined = services.length > 0 ? pointDuJour(seances, aujourdhui(), repondus) : undefined;
   const { derniere } = derniereEtProchaine(seances, aujourdhui());
   /* La porte : une séance faite. Sans elle, ni question ni souci. */
   const dejaVenue = aEuUneSeance(appts, aujourdhui());

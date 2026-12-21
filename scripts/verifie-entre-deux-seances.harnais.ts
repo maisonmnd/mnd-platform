@@ -13,7 +13,7 @@
 import { readFileSync } from 'node:fs';
 import {
   ACCUSE, ACCUSE_SANTE, DELAI_HEURES, SOUCIS, depuisLaDerniereSeance, echeanceDe, enRetard, fileRangee, niveauDe,
-  pointDuJour, pointsDEtape, proposeDAvancer, reponseAuSignalement, soucisDuTexte, surWhatsApp, type Signalement,
+  nEstQueConsultation, pointDuJour, pointsDEtape, proposeDAvancer, reponseAuSignalement, soucisDuTexte, surWhatsApp, type Signalement,
 } from '../src/shared/entre-deux-pur';
 import { EN } from '../src/apps/couronne/i18n/en';
 
@@ -62,6 +62,18 @@ dit('... une fois repondu, il ne revient pas ; une semaine plus tard, il s effac
   [pointDuJour(seances, '2026-10-14', new Set(['pe-a1-apres']))?.cle, pointDuJour(seances, '2026-10-20', new Set())?.cle]);
 dit('... et le point d avant vient a son tour', 'pe-a2-avant', pointDuJour(seances, '2026-11-11', new Set(['pe-a1-apres']))?.cle);
 dit('une seance annulee ne compte pas', [], pointsDEtape([{ id: 'x', date: '2026-10-06', status: 'annulé' }], '2026-10-13'));
+/* UNE CONSULTATION N'EST PAS UNE SÉANCE DE LOCKS — 21 décembre 2026. */
+const estConsultation = (id: string) => id.includes('koko');
+const sansConsultation = <T extends { serviceIds?: string[] }>(liste: T[]): T[] => liste.filter((x) => !nEstQueConsultation(x.serviceIds, estConsultation));
+dit('une consultation seule ne porte ni le point d après ni celui d avant',
+  [[], []],
+  [pointsDEtape(sansConsultation([{ id: 'k1', date: '2026-10-10', status: 'honoré', serviceIds: ['koko-sui'] }]), '2026-10-17'),
+    pointsDEtape(sansConsultation([{ id: 'k2', date: '2026-11-20', status: 'confirmé', serviceIds: ['koko-bilan'] }]), '2026-11-13')]);
+dit('une consultation suivie d un soin reste une séance', [['apres'], ['avant']],
+  [pointsDEtape(sansConsultation([{ id: 'm1', date: '2026-10-10', status: 'honoré', serviceIds: ['koko-sui', 'sv-soin'] }]), '2026-10-17').map((p) => p.type),
+    pointsDEtape(sansConsultation([{ id: 'm2', date: '2026-11-20', status: 'confirmé', serviceIds: ['koko-sui', 'sv-soin'] }]), '2026-11-13').map((p) => p.type)]);
+dit('le point du jour d une consultation ne se pose pas', undefined,
+  pointDuJour(sansConsultation([{ id: 'k3', date: '2026-10-10', status: 'honoré', serviceIds: ['koko-sui'] }]), '2026-10-17', new Set())?.cle);
 
 /* ── 4. LA FILE DU TRÔNE ── */
 const s = (id: string, soucis: string[], quand: string, x: Partial<Signalement> = {}): Signalement =>
@@ -103,7 +115,7 @@ const couronne = sansCommentaires(lis('src/shared/entre-deux-couronne.ts'));
 dit('Ma Couronne depose et relit, ne reecrit jamais', [true, false, false], [couronne.includes('.from(TABLE_DES_SIGNALEMENTS).insert({'), /\.upsert\(|\.update\(/.test(couronne), couronne.includes('bindCollection')]);
 dit('la reponse recue est celle de la regle (validee, ou accuse, jamais un conseil en sante)', true, couronne.includes('reponseAuSignalement(o.soucis, o.validees)'));
 const carte = sansCommentaires(lis('src/apps/couronne/EntreDeux.tsx'));
-dit('la carte suit les points d etape et propose d avancer', [true, true], [carte.includes('pointDuJour(seances, aujourdhui(), repondus)'), carte.includes('setAvancer(!bien && proposeDAvancer(pris))')]);
+dit('la carte suit les points d etape et propose d avancer', [true, true, true], [carte.includes('pointDuJour(seances, aujourdhui(), repondus)'), carte.includes('setAvancer(!bien && proposeDAvancer(pris))'), carte.includes('nEstQueConsultation(a.serviceIds, estConsultation)')]);
 dit('elle est dans l onglet Suivi', true, lis('src/apps/couronne/Tabs.tsx').includes('{client && <EntreDeux client={client} appts={clientAppts} onAvancer={() => onOpenBooking({ pourId: regard?.id })} />}'));
 dit('chaque souci se dit aussi en anglais', [], SOUCIS.map((x) => x.dit).filter((d) => !EN[d]));
 dit('... et les deux accuses', [true, true], [!!EN[ACCUSE], !!EN[ACCUSE_SANTE]]);

@@ -65,7 +65,7 @@ const TZ = 'Africa/Porto-Novo'; // le fuseau du salon — pas celui du serveur
     vraiment évite de chercher une panne dans un fichier qui n'est pas celui
     qu'on croit déployé. 10 octobre 2026 : le passage du soir ne dépose plus
     un rappel que les heures calmes retiendraient jusqu'au jour même. */
-const VERSION = '2026-12-18-b · la copie de l’arrêt d’avance : une confirmation déplacée a sa propre clé ; rien ne change ici ; 2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-08-a · Maison MND at your home : relu pour un rendez-vous chez elle, rien ne change dans ses mots : le rappel de la veille (rappel_rdv, modèle Meta au texte fixe) ne nomme pas le lieu et cette fonction ne porte aucun plan pour venir ; la relance et le point d’après séance ne nomment que le dernier rituel ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : le facteur muet, la relance trois jours avant et le point d’après séance relisent ce qui est parti à ce numéro ces sept jours : au-delà d’un message par jour ou de trois par semaine, déposés pour le premier jour libre tant qu’ils gardent leur sens, sinon écartés, la raison dite ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la relance trois jours avant et le point d’après séance ne partent plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée, déposés comme envoyés seuls : écartés, la raison dite (peutOnLuiEcrire) ; le facteur muet, le rappel de la veille passe la même porte et prend sa clé au fil avant de parler (rappel-j1:<rdv>:<jour>), la même que le facteur : un rappel par rendez-vous, une seule fois, le double du 2 novembre ne peut plus revenir ; 2026-11-25-a · les prestations en clair dans reprise_proposee ; 2026-11-18-a · une place prise en ligne qui attend son « Je confirme » n’est pas une suggestion : ni la relance trois jours avant, ni le comptoir prévenu la veille · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : la relance trois jours avant ne vise que les suggestions sans réponse (posées à partir du 15 novembre 2026), sur le modèle reprise_proposee (« Notre proposition du … vous convient-elle ? ») ; une suggestion sans oui n’a pas de rappel de la veille ; la veille à 10 h, le comptoir est prévenu des suggestions de demain sans réponse · 2026-11-11-b · la veille d’une séance de formule dit « Une attention vous y attend » quand son panier est validé et que le modèle rappel_rdv_attention est posé (WA_TEMPLATE_RAPPEL_ATTENTION), sinon le rappel d’hier mot pour mot ; ce qui va partir : un rappel, une reprise ou un point arrêtés d’avance, ou d’un modèle en pause, ne se déposent pas ; un rappel par foyer, qui nomme chaque tête ; la porte d’Opale : un rappel retenu par Opale ne se redépose pas ; même modèle au fil de ce numéro depuis 20 h, il ne repart pas';
+const VERSION = '2026-12-21-a · les points d’étape ne partent plus après une consultation seule (KÒKÒ™, ÐÓTÓ™) : une consultation n’est pas une séance de locks ; 2026-12-18-b · la copie de l’arrêt d’avance : une confirmation déplacée a sa propre clé ; rien ne change ici ; 2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-08-a · Maison MND at your home : relu pour un rendez-vous chez elle, rien ne change dans ses mots : le rappel de la veille (rappel_rdv, modèle Meta au texte fixe) ne nomme pas le lieu et cette fonction ne porte aucun plan pour venir ; la relance et le point d’après séance ne nomment que le dernier rituel ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : le facteur muet, la relance trois jours avant et le point d’après séance relisent ce qui est parti à ce numéro ces sept jours : au-delà d’un message par jour ou de trois par semaine, déposés pour le premier jour libre tant qu’ils gardent leur sens, sinon écartés, la raison dite ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la relance trois jours avant et le point d’après séance ne partent plus à qui a dit STOP (sa fiche ou son numéro), ni à une fiche archivée, déposés comme envoyés seuls : écartés, la raison dite (peutOnLuiEcrire) ; le facteur muet, le rappel de la veille passe la même porte et prend sa clé au fil avant de parler (rappel-j1:<rdv>:<jour>), la même que le facteur : un rappel par rendez-vous, une seule fois, le double du 2 novembre ne peut plus revenir ; 2026-11-25-a · les prestations en clair dans reprise_proposee ; 2026-11-18-a · une place prise en ligne qui attend son « Je confirme » n’est pas une suggestion : ni la relance trois jours avant, ni le comptoir prévenu la veille · 2026-11-15-b · la proposition finit par « Cette date vous convient-elle ? », comme le modèle approuvé chez Meta · 2026-11-15-a · le rendez-vous suggéré : la relance trois jours avant ne vise que les suggestions sans réponse (posées à partir du 15 novembre 2026), sur le modèle reprise_proposee (« Notre proposition du … vous convient-elle ? ») ; une suggestion sans oui n’a pas de rappel de la veille ; la veille à 10 h, le comptoir est prévenu des suggestions de demain sans réponse · 2026-11-11-b · la veille d’une séance de formule dit « Une attention vous y attend » quand son panier est validé et que le modèle rappel_rdv_attention est posé (WA_TEMPLATE_RAPPEL_ATTENTION), sinon le rappel d’hier mot pour mot ; ce qui va partir : un rappel, une reprise ou un point arrêtés d’avance, ou d’un modèle en pause, ne se déposent pas ; un rappel par foyer, qui nomme chaque tête ; la porte d’Opale : un rappel retenu par Opale ne se redépose pas ; même modèle au fil de ce numéro depuis 20 h, il ne repart pas';
 
 type Rdv = {
   id: string;
@@ -1564,7 +1564,7 @@ async function previensLeComptoirDesSuggestions(sb: ReturnType<typeof createClie
    LA DATE QUI JUGE EST CELLE DE LA SÉANCE, jamais une écriture : aujourd'hui
    moins sept jours, aujourd'hui plus sept jours, au fuseau du salon. Et une
    borne par passage : quarante messages au plus. */
-type SeancePoint = { id: string; date: string; status: string; clientId?: string; time?: string; branchId?: string; clientName?: string; master?: string };
+type SeancePoint = { id: string; date: string; status: string; clientId?: string; time?: string; branchId?: string; clientName?: string; master?: string; serviceIds?: string[] };
 type FichePoint = Fiche & { authUserId?: string | null; archived?: boolean; familyId?: string };
 
 const BORNE_DES_POINTS = 40;
@@ -1592,6 +1592,15 @@ function recoitLePointSurWhatsApp(c: { id: string; authUserId?: string | null; a
   return !fam?.payerClientId || fam.payerClientId === c.id;
 }
 // ── FIN pointsDEtape
+
+/** Un rendez-vous dont toutes les prestations sont des consultations n'est
+    pas une séance de locks (21 décembre 2026) : il ne reçoit ni le point
+    « Comment vont vos locks ? » une semaine après, ni celui d'avant la
+    séance suivante. Une consultation suivie d'un vrai soin reste une séance. */
+const nEstQueConsultation = (serviceIds: readonly string[] | undefined, estConsultation: (id: string) => boolean): boolean => {
+  const ids = serviceIds ?? [];
+  return ids.length > 0 && ids.every((id) => estConsultation(id));
+};
 
 async function poseLesPointsDEtape(sb: ReturnType<typeof createClient>, salleOuverte: boolean, regles: ReglesDeLaSalle): Promise<Record<string, unknown>> {
   const APRES = (Deno.env.get('WA_TEMPLATE_POINT_APRES') ?? '').trim();
@@ -1635,6 +1644,26 @@ async function poseLesPointsDEtape(sb: ReturnType<typeof createClient>, salleOuv
     seances.push(...(data ?? []).map((r) => r.data as SeancePoint));
     if ((data ?? []).length < 1000) break;
   }
+
+  /* LES CONSULTATIONS NE SONT PAS DES SÉANCES DE LOCKS — 21 décembre 2026 :
+     « Il ne faut jamais demander comment vont vos locks quand la personne n'a
+     choisi de faire qu'une consultation. » Un rendez-vous dont toutes les
+     prestations relèvent des consultations (KÒKÒ™, ÐÓTÓ™, ou un nom qui dit
+     consultation ou diagnostic) est donc retiré des séances qui portent le
+     point d'étape. Une consultation suivie d'un soin reste une séance. */
+  const idsDeService = [...new Set(seances.flatMap((s) => s.serviceIds ?? []))];
+  let servicesDeConsultation = new Set<string>();
+  if (idsDeService.length > 0) {
+    const { data: serviceRows, error: serviceError } = await sb.from('catalog_services').select('id, data').in('id', idsDeService);
+    if (serviceError) return { points: 'services-illisibles', motif: serviceError.message.slice(0, 120) };
+    servicesDeConsultation = new Set((serviceRows ?? []).filter((r) => {
+      const s = r.data as { categoryId?: unknown; name?: unknown };
+      const categorie = String(s.categoryId ?? '').toLowerCase();
+      return categorie === 'koko' || categorie === 'doto' || /consultation|diagnostic/i.test(String(s.name ?? ''));
+    }).map((r) => String(r.id)));
+  }
+  const estConsultation = (id: string): boolean => servicesDeConsultation.has(id);
+  const seancesDeLocks = seances.filter((s) => !nEstQueConsultation(s.serviceIds, estConsultation));
   const { data: cliRows } = await sb.from('clients').select('id, data').in('id', ids);
   const fiches = new Map<string, FichePoint>((cliRows ?? []).map((r) => [r.id as string, { id: r.id, ...(r.data as object) } as FichePoint]));
   const famIds = [...new Set([...fiches.values()].map((f) => f.familyId).filter((x): x is string => !!x))];
@@ -1646,10 +1675,10 @@ async function poseLesPointsDEtape(sb: ReturnType<typeof createClient>, salleOuv
   for (const id of ids) {
     const fiche = fiches.get(id);
     if (!fiche || !recoitLePointSurWhatsApp(fiche, familles)) continue;
-    for (const p of pointsDEtape(seances.filter((s) => s.clientId === id), aujourdhui)) {
+    for (const p of pointsDEtape(seancesDeLocks.filter((s) => s.clientId === id), aujourdhui)) {
       if (p.date !== aujourdhui) continue;
       if ((p.type === 'apres' && !APRES) || (p.type === 'avant' && !AVANT)) continue;
-      const seance = seances.find((s) => s.id === p.apptId);
+      const seance = seancesDeLocks.find((s) => s.id === p.apptId);
       if (seance) aPoser.push({ type: p.type, seance, fiche });
     }
   }
