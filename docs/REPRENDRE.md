@@ -2,9 +2,11 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LES PRIX, TOUT DE SUITE — 22 décembre 2026, CONSTRUIT, PAS ENCORE EN LIGNE (branche `claude/prix-rapide` ; aucun SQL, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta ; le Trône seul à publier)
+## LES PRIX, TOUT DE SUITE — 22 décembre 2026, EN LIGNE (Trône build 20261222082502 @ c613fc1d3, sommet de la branche `claude/prix-rapide`, publié le 22 décembre 08:28:06Z ; gh-pages trone c2da2c0daac8c98635121412198aac69e7b7b62d ; servi avant : build 20261222010505, gh-pages dce965e50c7547193d9b3853505c17e4b84c9c2b ; aucun SQL, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
 
 « J'aimerais avoir quelque part de rapide où je peux vérifier les prix de prestations pour les clients, quelle que soit la prestation, avant d'effectuer un devis » (Yéman, 22 décembre 2026).
+
+**Mise en ligne (22 décembre, 08:28:06Z, copie propre détachée à c613fc1d3 ; `git log origin/claude/prix-rapide..origin/main` vide, origin/main = ce6890049, parent du commit).** Bancs dans la copie : `verifie-les-prix-rapides` « tout tient », `verifie-les-entrees-de-la-vente` tout vert, `verifie-la-facture-du-foyer` tient, tsc 0. Le Trône seul, par `MND_SANS_CODE=1 node scripts/publie.mjs trone` (le code n'a PAS été poussé sur main : la branche n'est pas fusionnée ; une publication depuis l'éditeur du site refabriquerait le Trône sans le bouton Prix tant que main ne la porte pas), contournement esbuild du poste (préchargement Node hors dépôt). Build 20261222082502 @ c613fc1d3, gh-pages trone c2da2c0daac8c98635121412198aac69e7b7b62d, `verifie-le-servi` 660/660 identiques (31 au seul CRLF près). Rien essayé à l'écran sur la vraie base. **Retour arrière** : republier le Trône depuis une copie détachée à ce6890049 (le servi d'avant, build 20261222010505) ; aucune base ni fonction à remettre.
 
 - **Où** : un bouton « Prix » dans la barre du haut, à côté de Trouver, au téléphone comme au bureau. La fenêtre s'ouvre par-dessus l'écran en cours et repart de zéro à chaque ouverture. C'est un élément de plus dans l'en-tête réduit le 1er décembre (C03).
 - **Le geste** : taper le nom (sans accent ni ™), le prix est écrit sur la ligne. Toucher la ligne la prend ; plusieurs prestations font un total, gestes de la Maison déduits. Champ vide : les huit plus demandées des six derniers mois, puis tout le Catalogue.
