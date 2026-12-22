@@ -6,6 +6,7 @@ import { staffAccessStore } from '../routes/equipe/data';
 import { createStore, useStore } from '../../../shared/store';
 import NotificationsBell from './Notifications';
 import Trouver from './Trouver';
+import PrixRapide from './PrixRapide';
 import MenuCreer from './MenuCreer';
 import { FenetreEnUnePhrase, usePeutPoserEnUnePhrase } from './AgentDesRendezVous';
 import LiensAEnvoyer from './LiensAEnvoyer';
@@ -1074,6 +1075,8 @@ export default function Shell() {
               la date se lisent dans la barre et dans Aujourd'hui. */}
           {/* Trouver — la recherche globale (Ctrl K), chantier ② de la refonte. */}
           <Trouver />
+          {/* LES PRIX, TOUT DE SUITE (22 décembre 2026) : un toucher depuis n'importe quel écran, sans le quitter. */}
+          <PrixRapide />
           {/* L'espace qui pousse la cloche, Créer et les initiales à droite (il tenait à la date). */}
           <span className="tr-top__espace" aria-hidden="true" />
           {/* Le point de synchronisation, puis la salle d'attente des envois : son

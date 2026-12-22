@@ -1,0 +1,90 @@
+/* LES PRIX (22 décembre 2026) : la fenêtre de la barre du haut. Préfixe prx-. */
+.prx-voile { padding-top: 7vh; }
+.prx {
+  width: min(720px, 100%);
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-card);
+  border: 1px solid var(--hairline);
+  border-top: 2px solid var(--color-copper);
+  border-radius: 4px;
+  box-shadow: 0 24px 70px rgba(12, 13, 32, 0.35);
+  overflow: hidden;
+  font-family: var(--font-sans);
+  color: var(--ink);
+}
+.prx__fermer, .prx__retire, .prx__puce, .prx__ligne, .prx__tout { font-family: inherit; color: inherit; }
+.prx__cherche { flex: none; }
+.prx__cherche input { font-size: 17px; }
+.prx__fermer, .prx__retire { border: 0; background: transparent; cursor: pointer; padding: 8px; line-height: 0; }
+.prx__corps { overflow-y: auto; min-height: 0; padding-bottom: 12px; }
+.prx__faits { padding: 12px 16px; display: grid; gap: 10px; border-bottom: 1px solid var(--hairline); }
+.prx__fait { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.prx__titre { width: 84px; flex: none; font-size: 12px; color: var(--ink-soft); }
+.prx__puce {
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  background: var(--paper);
+  padding: 7px 9px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.prx__puce b { font-weight: 500; }
+.prx__puce.is-actif { background: var(--color-indigo); border-color: var(--color-indigo); color: var(--color-ivoire); }
+.prx__nombre, .prx__elle {
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  padding: 6px 9px;
+}
+.prx__nombre { width: 88px; }
+.prx__elle { flex: 1; min-width: 200px; }
+.prx button:focus-visible, .prx__nombre:focus-visible, .prx__elle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+.prx__reponse { margin: 14px 16px 6px; padding: 12px 14px 14px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--paper); }
+.prx__prise { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; }
+.prx__prise .prx__retire { margin: -4px -6px 0 0; }
+.prx__nom { flex: 1; min-width: 0; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.prx__nom small { display: block; font-size: 12px; color: var(--ink-soft); }
+.prx__valeur { flex: none; max-width: 48%; text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; line-height: 1.35; }
+.prx__total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--hairline); margin-top: 6px; padding-top: 8px; font-size: 14px; }
+.prx__total strong { font-family: var(--font-serif); font-weight: 300; font-size: 36px; line-height: 1.1; color: var(--color-indigo); }
+.prx__cadre { overflow-x: auto; border-top: 1px solid var(--hairline); margin-top: 6px; }
+.prx__tableau { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.prx__tableau th, .prx__tableau td { padding: 7px 0 7px 12px; text-align: right; font-weight: 400; border-bottom: 1px solid var(--hairline); vertical-align: top; }
+.prx__tableau th:first-child { text-align: left; padding-left: 0; color: var(--ink-soft); }
+.prx__dit { margin: 8px 0 0; font-size: 13px; color: var(--ink-soft); }
+.prx__dit:empty { display: none; }
+.prx__gestes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+.prx__ligne {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: transparent;
+  padding: 10px 16px;
+  cursor: pointer;
+}
+.prx__ligne:hover, .prx__ligne.is-prise { background: var(--hover-veil); }
+.prx__ligne svg { flex: none; color: var(--ink-soft); }
+.prx__tout { display: block; width: 100%; border: 0; background: transparent; padding: 14px 16px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+@media (max-width: 640px) {
+  .prx-voile { padding: 0; }
+  .prx { width: 100%; height: 100dvh; max-height: none; border: 0; border-top: 2px solid var(--color-copper); border-radius: 0; }
+  /* On tape : le clavier prend la moitié de l'écran, les résultats montent juste sous le champ. */
+  .prx.is-cherche .prx__faits, .prx.is-cherche .prx__reponse { display: none; }
+  /* Sous 16 px, l'iPhone agrandit la page dès qu'on touche un champ. */
+  .prx__nombre, .prx__elle { font-size: 16px; }
+  .prx__titre { width: 100%; }
+  .prx__puce { padding: 9px 10px; }
+}

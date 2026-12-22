@@ -2,6 +2,20 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LES PRIX, TOUT DE SUITE — 22 décembre 2026, CONSTRUIT, PAS ENCORE EN LIGNE (branche `claude/prix-rapide` ; aucun SQL, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta ; le Trône seul à publier)
+
+« J'aimerais avoir quelque part de rapide où je peux vérifier les prix de prestations pour les clients, quelle que soit la prestation, avant d'effectuer un devis » (Yéman, 22 décembre 2026).
+
+- **Où** : un bouton « Prix » dans la barre du haut, à côté de Trouver, au téléphone comme au bureau. La fenêtre s'ouvre par-dessus l'écran en cours et repart de zéro à chaque ouverture. C'est un élément de plus dans l'en-tête réduit le 1er décembre (C03).
+- **Le geste** : taper le nom (sans accent ni ™), le prix est écrit sur la ligne. Toucher la ligne la prend ; plusieurs prestations font un total, gestes de la Maison déduits. Champ vide : les huit plus demandées des six derniers mois, puis tout le Catalogue.
+- **Les locks, la longueur et la cliente sont facultatifs.** Sans eux, le tableau complet : une ligne par tranche (celles de même prix réunies), une colonne par longueur. Au tarif au lock, une tranche a deux bornes et les deux se disent. La fiche d'une cliente apporte ses locks, sa longueur, son Juste Prix, sa marge de calibre et ses prix convenus.
+- **Jamais un faux prix** : « sur devis », « n'existe pas pour ce nombre de locks » et « aucun prix au Catalogue » se disent, hors du total.
+- **Les suites** : « Copier la réponse » ou WhatsApp (le modèle de la tête, jamais son compte précis : décision du 16 octobre), et « Faire le devis », qui ouvre le brouillon aux mêmes prix. Ce bouton ne paraît que si chaque prix est unique ; une prestation sur devis y arrive à 0 F, montant à poser.
+- **Qui** : `voitLesPrix`, le juge de la Caisse. La cliente demande l'accès aux Clientes, le devis celui des Factures.
+- **Où ça vit** : `src/shared/prix-rapide.ts` (aucune règle de prix : tout vient de `personalPriceXof` et des gestes), `shell/PrixRapide.tsx`, `shell/LaFenetreDesPrix.tsx`. Rien ne s'enregistre.
+- **Vérification** : typecheck 0 ; `verifie-les-prix-rapides`, dont la comparaison avec le moteur de la Caisse sur plus de 300 cas ; parcours au navigateur, base factice, en 390 et 1280 px. Des 66 bancs qui lisent les fichiers touchés, onze sont rouges, à l'identique sur `origin/main`. Aucun essai sur la vraie base.
+- **Pas couvert** : les abonnements et les produits de la Gamme.
+
 ## LA FACTURE SÉPARE LE RENDEZ-VOUS, LE REPAS ET LES PRODUITS — 22 décembre 2026, EN LIGNE (aucun SQL, aucun secret, aucun réglage, aucun modèle Meta ; `src/shared/groupes-de-facture-pur.ts`, `src/shared/pdf.ts`, `src/shared/pdf-de-la-piece-pur.ts`, `src/shared/billet-regle-pur.ts` et `src/apps/trone/routes/vente/pdf-de-la-piece.ts` @ 77bcd0416 ; `terminer-et-regler` v36, version `2026-12-22-a` ; Trône et site public (`revelateur`) publiés, build 20261222010505, servis)
 
 « Faire la différence sur la facture. Bien faire part des choses entre le RDV et le repas, et les produits. Avec des sous-totaux et un grand total » (Yéman, 22 décembre 2026, devant la facture MND-2026-0213).

@@ -261,7 +261,8 @@ export default function Factures() {
      adresse) et l'adresse elle-même (une adresse tapée dans la barre ou un
      lien `#/…` ordinaire n'ont pas de clé à eux : Retour ne ramenait pas
      l'onglet). */
-  const cleDeLAdresse = useLocation().key;
+  const lieuDeLAdresse = useLocation();
+  const cleDeLAdresse = lieuDeLAdresse.key;
   const adresseRendue = params.toString();
   const accord = useRef<Onglet>(ongletDeLAdresse);
   useEffect(() => {
@@ -1182,6 +1183,9 @@ export default function Factures() {
         setWaHint(ferme
           ? 'Devis ferme préparé depuis la consultation privée : ajustez les lignes devant les témoins ; la consultation réglée est déduite.'
           : 'Brouillon préparé depuis la consultation gratuite : chaque ligne au bas de sa fourchette, à ajuster avant de créer.');
+      } else if (k === 'devis' && (lieuDeLAdresse.state as { prix?: BrouillonDuDevis } | null)?.prix) {
+        /* « FAIRE LE DEVIS » DEPUIS LES PRIX (22 décembre 2026) : le brouillon arrive aux prix que la fenêtre vient de dire. */
+        ouvrirLeBrouillonDuDevis((lieuDeLAdresse.state as { prix: BrouillonDuDevis }).prix);
       } else if (k === 'devis' && (pour || dossierId)) {
         openNew(k, {
           ...(pour ? { clientId: pour } : {}),
