@@ -29,7 +29,7 @@ import type { InvoicePdfData } from './pdf';
 
 /* ⟨billet-regle⟩ */
 /** Une ligne de la facture, telle que le PDF la lit. */
-export type LigneDeLaFactureDuBillet = { label: string; qty: number; unitXof: number; discountPct: number; discountXof?: number; detail?: string[] };
+export type LigneDeLaFactureDuBillet = { label: string; qty: number; unitXof: number; discountPct: number; discountXof?: number; detail?: string[]; groupe?: 'rdv' | 'repas' | 'produit' | 'frais' };
 /** Un versement : son jour, son moyen, sa part, la devise reçue. Ni caisse, ni main, ni trace. */
 export type VersementDeLaFactureDuBillet = { date: string; method: string; amountXof: number; fx?: { code: string; rate: number; amount: number } };
 export type PieceDeLaFactureDuBillet = {
@@ -141,9 +141,10 @@ export function factureDuBillet(o: {
     const l = (brute ?? {}) as Record<string, unknown>;
     const remise = nombreDuBillet(l.discountXof);
     const detail = detailDuBillet(l.detail);
+    const groupe = l.groupe === 'rdv' || l.groupe === 'repas' || l.groupe === 'produit' || l.groupe === 'frais' ? l.groupe : undefined;
     return {
       label: String(l.label ?? ''), qty: nombreDuBillet(l.qty), unitXof: nombreDuBillet(l.unitXof), discountPct: nombreDuBillet(l.discountPct),
-      ...(remise !== 0 ? { discountXof: remise } : {}), ...(detail.length > 0 ? { detail } : {}),
+      ...(remise !== 0 ? { discountXof: remise } : {}), ...(detail.length > 0 ? { detail } : {}), ...(groupe ? { groupe } : {}),
     };
   });
   const payments: VersementDeLaFactureDuBillet[] = (Array.isArray(p.payments) ? p.payments as unknown[] : []).map((brut) => {
@@ -224,8 +225,9 @@ export function factureLue(brut: unknown): FactureDuBillet | null {
     const label = texteSur(brute.label, 300); const qty = nombreSur(brute.qty); const unitXof = nombreSur(brute.unitXof);
     const discountPct = nombreSur(brute.discountPct, 0, 100); const discountXof = optionnel(brute.discountXof, (y) => nombreSur(y));
     const detail = optionnel(brute.detail, (y) => (Array.isArray(y) && y.length <= 40 && y.every((s) => typeof s === 'string' && s.length <= 300) ? y as string[] : null));
+    const groupe = brute.groupe === 'rdv' || brute.groupe === 'repas' || brute.groupe === 'produit' || brute.groupe === 'frais' ? brute.groupe : undefined;
     if (label === null || qty === null || unitXof === null || discountPct === null || discountXof === null || detail === null) return null;
-    lines.push({ label, qty, unitXof, discountPct, ...(discountXof !== undefined ? { discountXof } : {}), ...(detail !== undefined ? { detail } : {}) });
+    lines.push({ label, qty, unitXof, discountPct, ...(discountXof !== undefined ? { discountXof } : {}), ...(detail !== undefined ? { detail } : {}), ...(groupe ? { groupe } : {}) });
   }
   const payments: VersementDeLaFactureDuBillet[] = [];
   for (const brut of p.payments as unknown[]) {

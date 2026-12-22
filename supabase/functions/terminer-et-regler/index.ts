@@ -94,7 +94,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
  * --commit <sha> --jwt non`. Vérifier : un GET rend sa version.
  */
 
-const VERSION = '2026-12-17-a · le lien « Régler » de toute pièce (action lien, la seule qui tire un jeton : la seule facture ouverte d’un rendez-vous garde le lien du rendez-vous, toute autre a le sien dans liens_de_reglement, Tap & Go noté à côté) ; une seule adresse publique, le secret MND_ADRESSE_PUBLIQUE, sinon la page qui appelle, jamais un domaine écrit (L06) ; 2026-12-16-a · la pièce préparée : celle qu’un Trône a préparée s’écrit à la déclaration si rien de lu n’a bougé (piece-preparee), la page Régler n’attend plus un poste ouvert ; le personnel est prévenu en tâche de fond, le lien ne l’attend plus ; 2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après';
+const VERSION = '2026-12-22-a · la facture du billet porte la nature de ses lignes (rendez-vous, repas, produits, frais) pour que le site la découpe comme le Trône ; 2026-12-17-a · le lien « Régler » de toute pièce (action lien, la seule qui tire un jeton : la seule facture ouverte d’un rendez-vous garde le lien du rendez-vous, toute autre a le sien dans liens_de_reglement, Tap & Go noté à côté) ; une seule adresse publique, le secret MND_ADRESSE_PUBLIQUE, sinon la page qui appelle, jamais un domaine écrit (L06) ; 2026-12-16-a · la pièce préparée : celle qu’un Trône a préparée s’écrit à la déclaration si rien de lu n’a bougé (piece-preparee), la page Régler n’attend plus un poste ouvert ; le personnel est prévenu en tâche de fond, le lien ne l’attend plus ; 2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('CLE_SERVICE') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -715,7 +715,7 @@ export function notificationDeLAcompteAVerifier(o: { prenom: string; heure?: str
    qui précèdent. ══ */
 /* ⟨billet-regle⟩ */
 /** Une ligne de la facture, telle que le PDF la lit. */
-export type LigneDeLaFactureDuBillet = { label: string; qty: number; unitXof: number; discountPct: number; discountXof?: number; detail?: string[] };
+export type LigneDeLaFactureDuBillet = { label: string; qty: number; unitXof: number; discountPct: number; discountXof?: number; detail?: string[]; groupe?: 'rdv' | 'repas' | 'produit' | 'frais' };
 /** Un versement : son jour, son moyen, sa part, la devise reçue. Ni caisse, ni main, ni trace. */
 export type VersementDeLaFactureDuBillet = { date: string; method: string; amountXof: number; fx?: { code: string; rate: number; amount: number } };
 export type PieceDeLaFactureDuBillet = {
@@ -827,9 +827,10 @@ export function factureDuBillet(o: {
     const l = (brute ?? {}) as Record<string, unknown>;
     const remise = nombreDuBillet(l.discountXof);
     const detail = detailDuBillet(l.detail);
+    const groupe = l.groupe === 'rdv' || l.groupe === 'repas' || l.groupe === 'produit' || l.groupe === 'frais' ? l.groupe : undefined;
     return {
       label: String(l.label ?? ''), qty: nombreDuBillet(l.qty), unitXof: nombreDuBillet(l.unitXof), discountPct: nombreDuBillet(l.discountPct),
-      ...(remise !== 0 ? { discountXof: remise } : {}), ...(detail.length > 0 ? { detail } : {}),
+      ...(remise !== 0 ? { discountXof: remise } : {}), ...(detail.length > 0 ? { detail } : {}), ...(groupe ? { groupe } : {}),
     };
   });
   const payments: VersementDeLaFactureDuBillet[] = (Array.isArray(p.payments) ? p.payments as unknown[] : []).map((brut) => {
@@ -1537,6 +1538,46 @@ async function laMaisonDuBillet(branchId: string): Promise<{ branche: Record<str
   return { branche: (b?.data as Record<string, unknown> | undefined) ?? null, raison: (identite?.data as { raison?: unknown } | undefined)?.raison };
 }
 
+/** LA NATURE DES LIGNES DE LA FACTURE DU BILLET — 22 décembre 2026. Le site
+    reçoit une facture déjà découpée (`rdv`, `repas`, `produit`, `frais`), comme
+    le Trône la découpe par les noms de son catalogue (`groupes-de-facture-pur`).
+    Les pièces anciennes n'ont pas toutes le `produitId` de leurs lignes : le
+    nom les retrouve. Les requêtes échouées ne bloquent jamais le billet : la
+    facture part sans sections plutôt que de cacher le règlement. */
+async function groupesDesLignesDuBillet(brute: Record<string, unknown>): Promise<('rdv' | 'repas' | 'produit' | 'frais')[] | null> {
+  const lignes = Array.isArray(brute.lines) ? brute.lines : [];
+  if (lignes.length === 0) return [];
+  const [{ data: services, error: erreurServices }, { data: produits, error: erreurProduits }] = await Promise.all([
+    admin.from('catalog_services').select('data'),
+    admin.from('catalog_products').select('data'),
+  ]);
+  if (erreurServices || erreurProduits) return null;
+  const noms = (lignesCatalogue: unknown[] | null, filtre?: (d: Record<string, unknown>) => boolean): Set<string> => {
+    const sortie = new Set<string>();
+    for (const ligne of lignesCatalogue ?? []) {
+      const d = (ligne as { data?: unknown } | null)?.data;
+      if (!d || typeof d !== 'object' || Array.isArray(d)) continue;
+      const donnees = d as Record<string, unknown>;
+      if (filtre && !filtre(donnees)) continue;
+      if (typeof donnees.name === 'string' && donnees.name.trim()) sortie.add(donnees.name.trim());
+    }
+    return sortie;
+  };
+  const nomsServices = noms(services as unknown[] | null);
+  const nomsRepas = noms(produits as unknown[] | null, (d) => d.categoryId === 'attentions');
+  const nomsProduits = noms(produits as unknown[] | null, (d) => d.categoryId !== 'attentions');
+  return lignes.map((ligneBrute) => {
+    const l = (ligneBrute ?? {}) as Record<string, unknown>;
+    if (l.frais === 'carte') return 'frais';
+    const label = typeof l.label === 'string' ? l.label.trim() : '';
+    if (nomsServices.has(label)) return 'rdv';
+    if (nomsRepas.has(label)) return 'repas';
+    if (nomsProduits.has(label)) return 'produit';
+    if (typeof l.produitId === 'string' && l.produitId) return 'produit';
+    return 'rdv';
+  });
+}
+
 async function leBillet(l: Ligne, maintenantMs: number): Promise<BilletDeLaFin & { facture?: FactureDuBillet; avance?: { ouverte: boolean; raison: string } }> {
   const rdv = rdvLu(l);
   const [fiche, piece] = await Promise.all([laFiche(rdv.clientId), laPieceDuBillet(l.id)]);
@@ -1572,7 +1613,21 @@ async function leBillet(l: Ligne, maintenantMs: number): Promise<BilletDeLaFin &
     piece: brute, tete: tete as Record<string, unknown> | null, payeuse: payeuse as Record<string, unknown> | null,
     branche: maison.branche, raison: maison.raison,
   });
-  return facture ? { ...billet, facture } : billet;
+  if (!facture) return billet;
+  const groupes = await groupesDesLignesDuBillet(brute);
+  if (!groupes) return { ...billet, facture };
+  return {
+    ...billet,
+    facture: {
+      ...facture,
+      piece: {
+        ...facture.piece,
+        lines: facture.piece.lines.map((ligne, i) => ({
+          ...ligne, ...(groupes[i] ? { groupe: groupes[i] } : {}),
+        })),
+      },
+    },
+  };
 }
 
 /* ══ retrouver : le code ET les quatre chiffres ══════════════════════════ */

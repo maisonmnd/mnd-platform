@@ -9,6 +9,7 @@ import { identiteDuPapier } from './identite-du-papier';
 import { ligneLegaleSousLeNom } from './registre';
 import { DEVISE_FON_B64 } from './devise-fon-b64';
 import { estIdentifiantMomo } from './momo';
+import { LIBELLES_DES_GROUPES, SOUS_TOTAL_DU_GROUPE, type GroupeDeFacture } from './groupes-de-facture-pur';
 
 /* LE NOM, LA DEVISE ET LA RÈGLE « EST-CE LA MAISON ? » — 7 novembre 2026 :
    lus dans identite-du-papier.ts, que identite.ts nourrit, et non plus dans
@@ -569,6 +570,15 @@ export type PdfLine = {
       petit : le PDF est la pièce que la cliente garde, et c'est celui-là
       qu'elle ressortira pour réclamer son cinquième resserrage. */
   detail?: string[];
+  /** LA SECTION DE LA LIGNE SUR LA FACTURE — 22 décembre 2026.
+      Rendez-vous, repas, produits, frais : le PDF les sépare et dit le
+      sous-total de chacune avant le grand total. Absente sur les papiers qui
+      ne se découpent pas (devis, relevé, donnée sans nature), qui gardent la
+      seule bande « PRESTATION ». */
+  groupe?: GroupeDeFacture;
+  /** LE SOUS-TOTAL DE LA SECTION, porté par sa dernière ligne : le PDF le
+      pose sous elle sans avoir à refaire le calcul des montants. */
+  sousTotalGroupe?: string;
 };
 
 export type InvoicePdfData = {
@@ -720,12 +730,13 @@ async function construitLaFacture(d: InvoicePdfData): Promise<{ doc: any; filena
   y += 20;
 
   // — Tableau des lignes —
+  const aDesGroupes = d.lines.some((l) => l.groupe);
   doc.setFillColor(INDIGO);
   doc.rect(M, y, W - 2 * M, 8, 'F');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor('#FFFFFF');
-  doc.text('PRESTATION', M + 3, y + 5.4);
+  doc.text(aDesGroupes ? 'DÉSIGNATION' : 'PRESTATION', M + 3, y + 5.4);
   doc.text('QTÉ', W - M - 58, y + 5.4, { align: 'right' });
   doc.text('P.U.', W - M - 32, y + 5.4, { align: 'right' });
   doc.text('TOTAL', W - M - 3, y + 5.4, { align: 'right' });
@@ -748,7 +759,26 @@ async function construitLaFacture(d: InvoicePdfData): Promise<{ doc: any; filena
      garde les lettres couvertes au repli (`pdfSafeGardeFon`), et `texteFon`
      bascule caractère par caractère au tracé. */
   await assureFon(doc);
+  let groupeCourant: GroupeDeFacture | undefined;
   for (const l of d.lines) {
+    /* UNE BANDE PAR NATURE, PUIS SON SOUS-TOTAL — 22 décembre 2026. La
+       facture ne mélange plus la coiffure et le repas sous « PRESTATION ».
+       La bande reste claire (l'indigo est la surface de l'en-tête) et le
+       sous-total se pose sur la dernière ligne de sa section. */
+    if (l.groupe && l.groupe !== groupeCourant) {
+      groupeCourant = l.groupe;
+      y += 2.2;
+      doc.setFillColor('#EFE7DA');
+      doc.rect(M, y, W - 2 * M, 6, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.6);
+      doc.setTextColor(INDIGO);
+      doc.text(LIBELLES_DES_GROUPES[l.groupe], M + 3, y + 4.1);
+      y += 6;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      doc.setTextColor(INK);
+    }
     /* La découpe voit la chaîne AVEC ses lettres fon (elles ont à peu près la
        largeur de leur translittération) ; le tracé les rend dans leur police. */
     const replie = doc.splitTextToSize(pdfSafeGardeFon(l.label), COL) as string[];
@@ -788,6 +818,20 @@ async function construitLaFacture(d: InvoicePdfData): Promise<{ doc: any; filena
     doc.setDrawColor('#e3dacb');
     doc.setLineWidth(0.2);
     doc.line(M, y, W - M, y);
+    if (l.sousTotalGroupe) {
+      const libelle = l.groupe ? SOUS_TOTAL_DU_GROUPE[l.groupe] : 'Sous-total';
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(SOFT);
+      doc.text(libelle, M + 3, y + 4.2);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(INK);
+      doc.text(l.sousTotalGroupe, W - M - 3, y + 4.2, { align: 'right' });
+      y += 6.4;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      doc.setTextColor(INK);
+    }
   }
 
   // — Totaux —
@@ -817,10 +861,10 @@ async function construitLaFacture(d: InvoicePdfData): Promise<{ doc: any; filena
     doc.text(value, rx, y, { align: 'right' });
     y += bold ? 8 : 6;
   };
-  row('Sous-total', d.subtotal);
+  row(aDesGroupes ? 'Sous-total général' : 'Sous-total', d.subtotal);
   if (d.remises?.length) for (const r of d.remises) row(r.label, r.value, false, COPPER);
   else if (d.discount) row('Remise', d.discount, false, COPPER);
-  row('Total', d.total, true);
+  row(aDesGroupes ? 'Grand total' : 'Total', d.total, true);
   if (d.deposit) row(d.depositLabel ?? 'Acompte', d.deposit, false, COPPER);
   /* LE RESTE SE VOIT — 2 novembre 2026 : « reste à solder n'est pas bien
      visible sur les factures » (Yéman). Il prend le corps du total, en cuivre. */

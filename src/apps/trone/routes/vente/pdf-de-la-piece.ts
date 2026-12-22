@@ -1,7 +1,7 @@
 import { useBranch } from '../../../../shared/branches';
 import { fmtMoney } from '../../../../shared/currency';
 import { maisonNom, maisonRaisonDuPdfAu } from '../../../../shared/identite';
-import { useServices, type Service } from '../../../../shared/catalog';
+import { useProducts, useServices, type Service } from '../../../../shared/catalog';
 import { useClients } from '../../../../shared/clients';
 import { useSubscribers, usePlans, libellesInclus, type Plan, type Subscriber } from '../../../../shared/abonnements';
 import { detailDuForfait } from '../../../../shared/kids';
@@ -15,6 +15,7 @@ import { dossierDuTrone } from '../../../../shared/adresse-publique';
 import { montantMomopayFraisCompris, TAUX_MOMOPAY_PCT } from '../../../../shared/momopay-de-la-maison-pur';
 import type { InvoicePdfData } from '../../../../shared/pdf';
 import { enClairDuLibelle, nomEtEnClair } from '../../../../shared/en-clair-pur';
+import { groupeDuneLigne } from '../../../../shared/groupes-de-facture-pur';
 import { paiementMomoDeLaMaison } from '../equipe/data';
 
 /* LES REMISES DU PAPIER, LA DATE DU PAPIER, CE QUE LA LIGNE PORTE : depuis
@@ -214,6 +215,7 @@ export function useLaPieceEnPdf() {
   /* Le taux que MTN retient sur MoMoPay (22 novembre 2026), pour le code du foyer. */
   const momopayPct = tauxDe(settings.frais, 'mtnRetenuPct');
   const [services] = useServices();
+  const [products] = useProducts();
   /* ══ CE QUE PORTE UNE LIGNE D'ABONNEMENT — 1er septembre 2026 ══════
      Les pièces écrites À PARTIR D'AUJOURD'HUI portent leur contenu (`detail`).
      Celles d'AVANT ne portent rien : la facture de septembre existait déjà
@@ -235,6 +237,16 @@ export function useLaPieceEnPdf() {
      catalogue garde ses mots du jour (`enClair`) ; les autres les retrouvent
      par leur nom, comme avant. */
   const enClairDeLaLigne = (l: InvoiceLine): string => (l.enClair ?? '').trim() || enClairDuLibelle(l.label, services);
+  /* LA FACTURE SÉPARE LE RENDEZ-VOUS, LE REPAS ET LES PRODUITS — 22 décembre
+     2026. Les noms viennent du catalogue vivant : les anciennes pièces n'ont
+     pas toutes le `produitId` de leurs lignes, mais elles portent leur nom.
+     Le repas est la catégorie « À la carte, en fin de rendez-vous ». */
+  const nomsDesGroupes = {
+    services: services.map((s) => s.name),
+    repas: products.filter((p) => p.categoryId === 'attentions').map((p) => p.name),
+    produits: products.filter((p) => p.categoryId !== 'attentions').map((p) => p.name),
+  };
+  const groupeDeLaLigne = (l: InvoiceLine) => groupeDuneLigne(l, nomsDesGroupes);
   /* ── LA TÊTE SOIGNÉE ET CELLE QUI RÈGLE — 28 août 2026 ─────────────
      « Comment garder le nom des enfants sur la facture mais dire que c'est
      Merine le parent qui paye ? Sinon cela sème la confusion : le parent
@@ -292,6 +304,7 @@ export function useLaPieceEnPdf() {
     appel: appelOf(d),
     maitreDeRepli: branch.masters[0],
     momoPour: () => paiementDeLaPiece(invoiceResteXof(d), reglagesMnd),
+    groupeDeLaLigne,
     contenuDeLaLigne,
     enClairDeLaLigne,
   });

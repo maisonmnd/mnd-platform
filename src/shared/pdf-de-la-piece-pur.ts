@@ -18,6 +18,7 @@ import { invoiceTotal, ligneNetXof, invoiceReglements, invoiceResteXof } from '.
 import type { Invoice, InvoiceLine } from './finance';
 import type { InvoicePdfData } from './pdf';
 import { nomEtEnClair } from './en-clair-pur';
+import { ORDRE_DES_GROUPES, type GroupeDeFacture } from './groupes-de-facture-pur';
 
 /** LES REMISES DU PAPIER, CHACUNE À SA LIGNE — 23 octobre 2026. Le PDF
     additionnait en une seule « Remise » celles des lignes (la remise gamme
@@ -116,6 +117,10 @@ export type ContexteDuPdfDeLaPiece = {
       sinon. La ligne garde son nom tel qu'il est écrit ; le papier les dit à
       côté. Absent (le site), rien ne change. */
   enClairDeLaLigne?: (l: InvoiceLine) => string;
+  /** LA NATURE DE LA LIGNE SUR LA FACTURE — 22 décembre 2026. Le Trône la
+      retrouve par les noms de son catalogue ; le site la reçoit déjà posée
+      par la fonction (`l.groupe`). Absente, aucune section n'est dessinée. */
+  groupeDeLaLigne?: (l: InvoiceLine) => GroupeDeFacture | undefined;
 };
 
 /** LES DONNÉES DU VRAI PDF DE MARQUE, à partir d'une pièce. Le corps de
@@ -125,6 +130,32 @@ export function donneesDuPdfDeLaPiece(d: Invoice, ctx: ContexteDuPdfDeLaPiece): 
   const gross = d.lines.reduce((s, l) => s + l.qty * l.unitXof, 0);
   const net = invoiceTotal(d);
   const disc = gross - net;
+  /* LES SECTIONS DE LA FACTURE — 22 décembre 2026. Seule une facture se
+     découpe ; un devis ou un relevé garde sa lecture d'un seul tenant. Le
+     classement vient du Trône (`groupeDeLaLigne`) ou, pour le site, de la
+     fonction qui a déjà posé `l.groupe`. Les lignes gardent leur ordre dans
+     chaque section ; les sections suivent l'ordre du rendez-vous au repas,
+     aux produits, aux frais. */
+  const groupeDe = (l: InvoiceLine): GroupeDeFacture | undefined =>
+    d.kind === 'facture' ? ctx.groupeDeLaLigne?.(l) ?? l.groupe : undefined;
+  const groupesLus = d.lines.map((l) => groupeDe(l));
+  const aDesGroupes = groupesLus.some((g) => !!g);
+  const lignesSource = d.lines.map((l, i) => ({
+    l, groupe: aDesGroupes ? (groupesLus[i] ?? 'rdv') : undefined, rang: i,
+  }));
+  if (aDesGroupes) {
+    lignesSource.sort((a, b) => {
+      const da = a.groupe ? ORDRE_DES_GROUPES.indexOf(a.groupe) : ORDRE_DES_GROUPES.length;
+      const db = b.groupe ? ORDRE_DES_GROUPES.indexOf(b.groupe) : ORDRE_DES_GROUPES.length;
+      return da - db || a.rang - b.rang;
+    });
+  }
+  const sousTotaux = new Map<GroupeDeFacture, number>();
+  if (aDesGroupes) {
+    for (const { l, groupe } of lignesSource) {
+      if (groupe) sousTotaux.set(groupe, (sousTotaux.get(groupe) ?? 0) + l.qty * l.unitXof);
+    }
+  }
   return {
     kind: d.kind,
     number: d.number,
@@ -162,7 +193,7 @@ export function donneesDuPdfDeLaPiece(d: Invoice, ctx: ContexteDuPdfDeLaPiece): 
           : p.method,
         amount: fmtMoney(p.amountXof, currency),
       })),
-    lines: d.lines.map((l) => {
+    lines: lignesSource.map(({ l, groupe }, i) => {
       /* LE GESTE SE DIT SUR LE PAPIER AUSSI (16 août) : la pièce écran
          montrait « remise −100 % », le PDF affichait un 0 F sans raison.
          Un cadeau qu'on ne voit pas n'est pas reçu. 18 août : même dette
@@ -184,6 +215,10 @@ export function donneesDuPdfDeLaPiece(d: Invoice, ctx: ContexteDuPdfDeLaPiece): 
         /* LE PDF EST LA PIÈCE QU'ELLE GARDE — c'est celui-là, pas l'écran,
            qu'elle ressortira dans six mois. */
         ...(contenu.length > 0 ? { detail: contenu } : {}),
+        ...(groupe ? { groupe } : {}),
+        ...(aDesGroupes && groupe && (i === lignesSource.length - 1 || lignesSource[i + 1]?.groupe !== groupe)
+          ? { sousTotalGroupe: fmtMoney(Math.round(sousTotaux.get(groupe) ?? 0), currency) }
+          : {}),
       };
     }),
     subtotal: fmtMoney(Math.round(gross), currency),

@@ -1,4 +1,4 @@
-﻿/* TERMINER ET RÉGLER, ÉPROUVÉ · 6 novembre 2026.
+/* TERMINER ET RÉGLER, ÉPROUVÉ · 6 novembre 2026.
    `node scripts/verifie-terminer-et-regler.mjs` (et `--prouve`).
 
    La règle tranchée par Yéman le 6 novembre 2026 (maquette « Terminer et
@@ -573,7 +573,7 @@ const remplis = () => {
 const SERVICE = 'cle-de-service';
 /** La version de la fonction, lue dans sa source : la piece preparee (16 decembre 2026) l a ouverte, l historique d avant la suit. */
 const VERSION_TER = /const VERSION = '([^']*)'/.exec(readFileSync('supabase/functions/terminer-et-regler/index.ts', 'utf8'))?.[1] ?? '';
-dit('la version : le lien Regler de toute piece (17 decembre 2026), la piece preparee, puis tout l historique d avant', [true, true], [VERSION_TER.startsWith('2026-12-17-a · le lien « Régler » de toute pièce') && VERSION_TER.includes(' ; 2026-12-16-a · la pièce préparée'), VERSION_TER.endsWith('; 2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après')]);
+dit('la version : la nature des lignes sur la facture (22 decembre 2026), puis le lien Regler de toute piece (17 decembre 2026), la piece preparee, puis tout l historique d avant', [true, true, true], [VERSION_TER.startsWith('2026-12-22-a · la facture du billet porte la nature de ses lignes'), VERSION_TER.includes(' ; 2026-12-17-a · le lien « Régler » de toute pièce') && VERSION_TER.includes(' ; 2026-12-16-a · la pièce préparée'), VERSION_TER.endsWith('; 2026-11-17-a · la clé de service comparée à temps constant, son refus au journal en longueurs seules (cle-du-cron) ; le prénom d’usage entier sur le billet (« Merci, Anne-Marie ») ; régler dès maintenant depuis la page du rendez-vous (le billet dit si la porte d’avance est ouverte) ; le billet réglé porte sa facture (PDF) ; Mes RDV jusqu’à douze mois ; régler avant et après')]);
 
 remplis();
 const sante = await appelle(finir);

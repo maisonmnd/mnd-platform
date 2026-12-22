@@ -131,6 +131,12 @@ export type InvoiceLine = {
       n'est ni une prestation ni un produit : la conformité au rituel la
       garde telle quelle, et la clôture du jour ne la compte pas au rituel. */
   frais?: 'carte';
+  /** LA NATURE DE LA LIGNE SUR LA FACTURE — 22 décembre 2026. Le rendez-vous,
+      le repas, les produits, les frais de carte : quatre sections, leurs
+      sous-totaux et le grand total. Les lignes déjà écrites ne la portent pas :
+      `shared/groupes-de-facture-pur` la retrouve par le nom du catalogue, et
+      la fonction la pose pour le site. */
+  groupe?: 'rdv' | 'repas' | 'produit' | 'frais';
   /** CE QUE LA LIGNE CONTIENT, SANS PRIX — 1er septembre 2026.
 
       « Pour les factures des abonnements, j'aimerais que ça montre les

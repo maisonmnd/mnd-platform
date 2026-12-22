@@ -26,6 +26,7 @@ import { fmtMoney } from '../src/shared/currency';
 import { appelDe } from '../src/shared/civilite';
 import type { Invoice, InvoiceLine } from '../src/shared/finance';
 import type { InvoicePdfData } from '../src/shared/pdf';
+import { groupeDuneLigne } from '../src/shared/groupes-de-facture-pur';
 
 let ko = 0; let n = 0;
 /** Une écriture canonique (clés triées) : l'ordre des clés n'est pas une règle. */
@@ -125,6 +126,16 @@ const FACTURE_ATTENDUE = {
   cliente: { nom: 'Anne Exemple', telephone: '+229 01 00 00 00 01', name: 'Anne Exemple', civilite: 'madame' },
   maison: { nom: 'Maison MND', ville: 'Cotonou', devise: 'XOF', raison: RAISON },
   regleLe: '2026-11-04',
+};
+/* LA FONCTION POSE LA NATURE SUR CHAQUE LIGNE — 22 décembre 2026. La règle
+   pure ne la pose pas : le Trône la recalcule à son catalogue, le site reçoit
+   celle que la fonction a classée. */
+const FACTURE_ATTENDUE_SERVEUR = {
+  ...FACTURE_ATTENDUE,
+  piece: {
+    ...FACTURE_ATTENDUE.piece,
+    lines: FACTURE_ATTENDUE.piece.lines.map((l) => ({ ...l, groupe: 'rdv' })),
+  },
 };
 const projetee = factureDuBillet({ piece: PIECE_BRUTE, tete: FICHE_ANNE, payeuse: null, branche: BRANCHE, raison: RAISON });
 dit('la facture : le numero, le jour, les lignes, les remises, les versements (jour, moyen, part), le moyen, le statut, la main ; la tete, la branche, la raison, le jour du reglement',
@@ -383,13 +394,82 @@ dit('... une piece payee sans journal, la devise sur la piece', JSON.stringify(a
 }
 dit('le total regle que la page montre est celui du papier', 19500, totalDeLaFactureDuBillet(FACTURE_ATTENDUE as FactureDuBillet));
 
+/* ══ 6 BIS. LA FACTURE SÉPARE LE RENDEZ-VOUS, LE REPAS, LES PRODUITS ═══════
+   « Faire la différence sur la facture. Bien faire part des choses entre le
+   RDV et le repas, et les produits. Avec des sous-totaux et un grand total »
+   (Yéman, 22 décembre 2026). Labels et montants inventés. */
+const NOMS_GROUPES = {
+  services: ['Rituel fictif', 'Soin fictif'],
+  repas: ['Le Man de Tata', 'Le Rubis'],
+  produits: ['T444Z'],
+};
+const nature = (label: string, plus: Partial<InvoiceLine> = {}) =>
+  groupeDuneLigne(L('nature', label, 1, 1000, plus), NOMS_GROUPES);
+dit('chaque ligne prend sa nature : la prestation, le repas, le produit, les frais', ['rdv', 'rdv', 'repas', 'repas', 'produit', 'frais', 'produit', 'rdv'], [
+  nature('Rituel fictif'), nature('Soin fictif'), nature('Le Man de Tata'), nature('Le Rubis'), nature('T444Z'),
+  nature('Frais de carte', { frais: 'carte' }), nature('Produit inconnu du catalogue', { produitId: 'p-x' }), nature('Ligne libre'),
+]);
+const avecGroupes = (d: Invoice): InvoicePdfData => donneesDuPdfDeLaPiece(d, {
+  maison: 'Maison MND', devise: 'XOF', nomPourLePdf: 'Anne Exemple', appel: 'Anne',
+  contenuDeLaLigne: MAGASINS.contenuDeLaLigne,
+  groupeDeLaLigne: (l) => groupeDuneLigne(l, NOMS_GROUPES),
+});
+const factureMelangee = inv({
+  number: 'F-TEST-0200',
+  lines: [
+    L('p1', 'T444Z', 1, 25000),
+    L('r1', 'Le Man de Tata', 1, 1500),
+    L('s1', 'Rituel fictif', 1, 18000),
+    L('r2', 'Le Rubis', 1, 100),
+    L('s2', 'Soin fictif', 2, 3000),
+  ],
+});
+const papierMelange = avecGroupes(factureMelangee);
+dit('la facture range les lignes par nature, dans l ordre du rendez-vous au produit', ['Rituel fictif', 'Soin fictif', 'Le Man de Tata', 'Le Rubis', 'T444Z'],
+  papierMelange.lines.map((l) => l.label));
+dit('... chaque ligne porte sa nature et la derniere de la section son sous-total', [
+  ['rdv', 'rdv', 'repas', 'repas', 'produit'],
+  [undefined, fmtMoney(24000, 'XOF'), undefined, fmtMoney(1600, 'XOF'), fmtMoney(25000, 'XOF')],
+  fmtMoney(50600, 'XOF'),
+], [
+  papierMelange.lines.map((l) => l.groupe),
+  papierMelange.lines.map((l) => l.sousTotalGroupe),
+  papierMelange.subtotal,
+]);
+dit('... les montants ne bougent pas : grand total = sous-total, sans remise', [fmtMoney(50600, 'XOF'), fmtMoney(50600, 'XOF')],
+  [papierMelange.subtotal, papierMelange.total]);
+const devisMelange = avecGroupes(inv({ kind: 'devis', number: 'D-TEST-0201', lines: [L('s', 'Rituel fictif', 1, 18000), L('r', 'Le Man de Tata', 1, 1500)] }));
+dit('un devis ne se decoupe pas en sections', [false, false], [devisMelange.lines.some((l) => !!l.groupe), devisMelange.lines.some((l) => !!l.sousTotalGroupe)]);
+const piecePublique = inv({
+  number: 'F-TEST-0202', status: 'payée',
+  lines: [L('a', 'Le Man de Tata', 1, 1500, { groupe: 'repas' }), L('b', 'Rituel fictif', 1, 18000, { groupe: 'rdv' })],
+  payments: [{ id: 'v', date: '2026-11-04', amountXof: 19500, method: 'Espèces' }],
+});
+const facturePublique = factureLue(JSON.parse(JSON.stringify(factureDuBillet({
+  piece: piecePublique as unknown as Record<string, unknown>, tete: FICHE_ANNE, payeuse: null, branche: BRANCHE, raison: RAISON,
+}))));
+dit('le site garde la nature des lignes et les range comme le Trone', ['rdv', 'repas', 'Rituel fictif', 'Le Man de Tata'],
+  facturePublique ? [
+    ...papierDuBillet(facturePublique, Papier).lines.map((l) => l.groupe),
+    ...papierDuBillet(facturePublique, Papier).lines.map((l) => l.label),
+  ] : []);
+const pdfSource = lis('src/shared/pdf.ts');
+dit('le PDF porte les quatre bandes, leurs sous-totaux et le grand total', [true, true, true, true, true], [
+  pdfSource.includes("doc.text(aDesGroupes ? 'DÉSIGNATION' : 'PRESTATION'"),
+  pdfSource.includes('doc.text(LIBELLES_DES_GROUPES[l.groupe]'),
+  pdfSource.includes('doc.text(l.sousTotalGroupe, W - M - 3'),
+  pdfSource.includes("row(aDesGroupes ? 'Sous-total général' : 'Sous-total'"),
+  pdfSource.includes("row(aDesGroupes ? 'Grand total' : 'Total'"),
+]);
+
 /* Le crochet du Trône tend à la règle exactement ce que le témoin tend. */
 const crochet = lis('src/apps/trone/routes/vente/pdf-de-la-piece.ts');
 dit('le Trone passe par la regle pure, et ne garde plus de corps a lui', [true, false, false], [
   crochet.includes([
     '  const buildPdfData = (d: Invoice): InvoicePdfData => donneesDuPdfDeLaPiece(d, {', '    maison: branch.name,', '    sousLeVerrou,', '    devise: currency,',
     '    legal: maisonRaisonDuPdfAu(d.date),', '    nomPourLePdf: clientNameForPdf(d),', '    payeuse: payeurAutreQue(d),', '    telephone: clientOf(d)?.phone,',
-    '    appel: appelOf(d),', '    maitreDeRepli: branch.masters[0],', '    momoPour: () => paiementDeLaPiece(invoiceResteXof(d), reglagesMnd),', '    contenuDeLaLigne,',
+    '    appel: appelOf(d),', '    maitreDeRepli: branch.masters[0],', '    momoPour: () => paiementDeLaPiece(invoiceResteXof(d), reglagesMnd),',
+    '    groupeDeLaLigne,', '    contenuDeLaLigne,',
     /* La prestation en clair (25 novembre 2026) : le Trône seul la tend, le site non. */
     '    enClairDeLaLigne,', '  });',
   ].join('\n')),
@@ -398,6 +478,10 @@ dit('... la ligne sous le verrou et le mot par defaut viennent de la regle', [tr
   [crochet.includes('  const sousLeVerrou = ligneSousLeVerrou(branch.city);'), crochet.includes('  const defaultNoteFor = (d: Invoice) => motDuPapierParDefaut(appelOf(d), d.master, branch.masters[0]);')]);
 dit('... et les ecrans qui importaient d ici remisesDuPapier, fmtDateFr, detailPorte les y trouvent encore', true,
   crochet.includes("export { remisesDuPapier, fmtDateFr, detailPorte } from '../../../../shared/pdf-de-la-piece-pur';"));
+dit('le Trone classe la ligne par le catalogue vivant (prestations, repas des attentions, autres produits)', [true, true, true], [
+  crochet.includes("const nomsDesGroupes = {"), crochet.includes("p.categoryId === 'attentions'"),
+  crochet.includes('const groupeDeLaLigne = (l: InvoiceLine) => groupeDuneLigne(l, nomsDesGroupes);'),
+]);
 const regle = lis('src/shared/billet-regle-pur.ts');
 dit('le site passe par la meme regle (papierDuBillet appelle donneesDuPdfDeLaPiece)', true,
   regle.includes('  papier.donneesDuPdfDeLaPiece(pieceDuPapierDuSite(f), contexteDuPapierDuSite(f, papier));'));
@@ -519,12 +603,23 @@ db.clients = [
 ];
 db.branches = [{ id: 'b1', data: BRANCHE }];
 db.documents = [{ key: 'mnd_house_identity', data: { nom: 'Maison MND', raison: RAISON } }];
+/* LE CATALOGUE QUI CLASSE — les noms des prestations, le repas des attentions. */
+db.catalog_services = [
+  { id: 'sv-rituel-fictif', data: { name: 'Rituel fictif · La Reprise' } },
+  { id: 'sv-soin-fictif', data: { name: 'Soin fictif' } },
+];
+db.catalog_products = [
+  { id: 'pr-man-de-tata', data: { name: 'Le Man de Tata', categoryId: 'attentions' } },
+  { id: 'pr-rubis', data: { name: 'Le Rubis', categoryId: 'attentions' } },
+  { id: 'pr-t444z', data: { name: 'T444Z', categoryId: 'home-rituals' } },
+];
 db.appointments = [
   rdv('rdv-passe', '2026-11-04', '10:00', 'honoré'), rdv('rdv-autre', '2026-10-28', '10:00', 'honoré'),
   rdv('rdv-jour', JOUR, '08:00', 'honoré'), rdv('rdv-tot', JOUR, '11:00', 'confirmé'), rdv('rdv-demain', '2026-11-08', '09:00', 'confirmé'),
   rdv('rdv-impaye', '2026-11-03', '09:00', 'honoré'), rdv('rdv-annule', '2026-11-02', '09:00', 'annulé'), rdv('rdv-sans-piece', '2026-11-01', '09:00', 'honoré'),
   rdv('rdv-gratuit', '2026-10-30', '09:00', 'honoré'), rdv('rdv-enfant', '2026-11-05', '15:00', 'honoré', 'c-enfant'),
   rdv('rdv-onze-mois', '2025-12-10', '10:00', 'honoré'), rdv('rdv-trop-vieux', '2025-11-06', '10:00', 'honoré'),
+  rdv('rdv-groupes', '2026-10-27', '10:00', 'honoré'),
 ];
 db.invoices = [
   /* Une pièce annulée du même rendez-vous, lue la première : ce n'est pas la sienne. */
@@ -537,16 +632,29 @@ db.invoices = [
   pieceDe('inv-0007', { number: 'F-TEST-0007', date: '2026-10-30', apptId: 'rdv-gratuit', status: 'envoyée', lines: [ligne(0)], payments: [] }),
   soldee('inv-0008', 'rdv-enfant', '2026-11-05', { clientId: 'c-parent', forClientId: 'c-enfant', master: undefined }),
   soldee('inv-0009', 'rdv-onze-mois', '2025-12-10'), soldee('inv-0010', 'rdv-trop-vieux', '2025-11-06'),
+  pieceDe('inv-0011', {
+    number: 'F-TEST-0011', date: '2026-10-27', apptId: 'rdv-groupes', master: 'Expert', payment: 'Espèces',
+    lines: [
+      { id: 'g1', label: 'Rituel fictif · La Reprise', qty: 1, unitXof: 18000, discountPct: 0 },
+      { id: 'g2', label: 'Le Man de Tata', qty: 1, unitXof: 1500, discountPct: 0 },
+      { id: 'g3', label: 'Le Rubis', qty: 1, unitXof: 100, discountPct: 0 },
+      { id: 'g4', label: 'T444Z', qty: 1, unitXof: 25000, discountPct: 0 },
+    ],
+    payments: [{ id: 'inv-0011-v', date: '2026-10-27', amountXof: 44600, method: 'Espèces' }],
+  }),
 ];
 db.edge_rate_limits = [];
 
 const sante = await appelle();
-dit('la version monte : 2026-11-07-b ou apres', true, /^2026-\d\d-\d\d-[a-z] · /.test(String(sante.corps.version)) && String(sante.corps.version) >= '2026-11-07-b');
+dit('la version monte : 2026-12-22-a ou apres', true, /^2026-\d\d-\d\d-[a-z] · /.test(String(sante.corps.version)) && String(sante.corps.version) >= '2026-12-22-a');
 const passe = await billetDe('rdv-passe');
 dit('billet d un jour passe, regle : le billet d avant, et SA facture', {
   ok: true,
-  billet: { ...BILLET_PASSE, facture: FACTURE_ATTENDUE },
+  billet: { ...BILLET_PASSE, facture: FACTURE_ATTENDUE_SERVEUR },
 }, { ok: passe.ok, billet: passe.billet });
+const factureGroupes = (await billetDe('rdv-groupes')).billet?.facture;
+dit('la fonction du site pose la nature de chaque ligne : rendez-vous, repas, produit', ['rdv', 'repas', 'repas', 'produit'],
+  factureGroupes?.piece?.lines?.map((l: any) => l.groupe));
 dit('... rien de la caisse, de la main, du theme, des identifiants, de la fiche, de l equipe, dans toute la reponse', [[], false, false, false, false],
   [cles(passe).filter((k) => INTERDITS.includes(k)), /caisse-test|Main Caisse|note de l equipe/.test(JSON.stringify(passe)), /inv-test-1|inv-0000/.test(JSON.stringify(passe)), /c-anne/.test(JSON.stringify(passe)), /"Rose"/.test(JSON.stringify(passe))]);
 dit('... seulement SA piece : ni l annulee du meme rendez-vous, ni une autre piece de la fiche', [false, false],
