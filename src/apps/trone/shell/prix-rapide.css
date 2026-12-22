@@ -14,7 +14,7 @@
   font-family: var(--font-sans);
   color: var(--ink);
 }
-.prx__fermer, .prx__retire, .prx__puce, .prx__ligne, .prx__tout { font-family: inherit; color: inherit; }
+.prx__fermer, .prx__retire, .prx__puce, .prx__ligne { font-family: inherit; color: inherit; }
 .prx__cherche { flex: none; }
 .prx__cherche input { font-size: 17px; }
 .prx__fermer, .prx__retire { border: 0; background: transparent; cursor: pointer; padding: 8px; line-height: 0; }
@@ -74,9 +74,33 @@
   padding: 10px 16px;
   cursor: pointer;
 }
-.prx__ligne:hover, .prx__ligne.is-prise { background: var(--hover-veil); }
+.prx__ligne:hover, .prx__ligne.is-prise, .prx__ligne.is-premiere { background: var(--hover-veil); }
 .prx__ligne svg { flex: none; color: var(--ink-soft); }
-.prx__tout { display: block; width: 100%; border: 0; background: transparent; padding: 14px 16px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* LES CATÉGORIES : le titre reste collé en haut tant qu'on est dedans ; on sait toujours où l'on lit. */
+.prx__rayons { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--hairline); }
+.prx__rayons select { flex: 1; min-width: 0; border: 1px solid var(--hairline); border-radius: 3px; background: var(--paper); color: var(--ink); font: inherit; font-size: 13.5px; padding: 7px 9px; }
+.prx__rayons select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.prx__monde { padding: 24px 16px 8px; font-size: 12px; color: var(--ink-soft); }
+.prx__rayon { margin-bottom: 18px; }
+.prx__entete {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  padding: 9px 16px;
+  background: var(--color-indigo);
+  color: var(--color-ivoire);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.prx__entete small { font-size: 12.5px; font-weight: 400; }
 
 @media (max-width: 640px) {
   .prx-voile { padding: 0; }
@@ -84,7 +108,9 @@
   /* On tape : le clavier prend la moitié de l'écran, les résultats montent juste sous le champ. */
   .prx.is-cherche .prx__faits, .prx.is-cherche .prx__reponse { display: none; }
   /* Sous 16 px, l'iPhone agrandit la page dès qu'on touche un champ. */
-  .prx__nombre, .prx__elle { font-size: 16px; }
-  .prx__titre { width: 100%; }
+  .prx__nombre, .prx__elle, .prx__rayons select { font-size: 16px; }
+  .prx__fait .prx__titre { width: 100%; }
+  .prx__rayons .prx__titre { width: auto; }
+  .prx.is-cherche .prx__rayons { display: none; }
   .prx__puce { padding: 9px 10px; }
 }

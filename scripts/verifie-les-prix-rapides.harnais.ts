@@ -4,7 +4,7 @@ import type { Service } from '../src/shared/catalog';
 import type { Client } from '../src/shared/clients';
 import { MODEL_BANDS_SEED, personalPriceXof, pricingOf } from '../src/shared/pricing';
 import {
-  ceQuiManque, devisDepuisLesPrix, exact, messageDesPrix, montantFerme, reponsePour, resumeDuTableau, totalPour, trancheDite, tranchesDe, valeurDite, type Faits, type Maison,
+  ceQuiManque, devisDepuisLesPrix, exact, messageDesPrix, montantFerme, rayonsDe, reponsePour, resumeDuTableau, totalPour, trancheDite, tranchesDe, valeurDite, type Faits, type Maison,
 } from '../src/shared/prix-rapide';
 
 let ko = 0;
@@ -86,6 +86,14 @@ dit('le message dit le modèle, jamais le compte précis', 'Bonjour, voici nos p
 dit('le message, longueur inconnue', 'Bonjour, voici nos prix :\n\nlong : court 5000 F, mi-long 7000 F, long ou haute densité 9000 F\n\nPour un prix exact, dites-nous votre longueur.', messageDesPrix(m, {}, [long], F, nom));
 dit('le message ne montre jamais une prestation sans prix', '', messageDesPrix(m, {}, [zero], F, nom));
 dit('les boutons suivent le barème de la Maison', ['Jumbo jusqu’à 80 locks', 'Galaxy plus de 550 locks'], ((l) => [l[0], l[6]].map((x) => `${x.nom} ${trancheDite(x.tranche)}`))(tranchesDe(MODEL_BANDS_SEED)));
+
+/* L'ORDRE DU CATALOGUE : les mondes, les ateliers, chacun suivi de ses familles ; dedans, l'ordre saisi. */
+const C = (id: string, order: number, x = {}) => ({ id, fon: id, label: id, enabled: true, order, ...x }) as never;
+const arbre = [C('studio', 1, { maison: 'studio' }), C('lavage', 2), C('vie', 3, { maison: 'atelier' }), C('reprise', 1, { parentId: 'vie' }), C('naissance', 1, { maison: 'atelier' }), C('vide', 0, { maison: 'atelier' })];
+const melange = [S('perdue', { categoryId: 'xx' }), S('tresse', { categoryId: 'studio' }), S('lavage-2', { categoryId: 'lavage', order: 2 }), S('reprise-1', { categoryId: 'reprise' }), S('lavage-1', { categoryId: 'lavage', order: 1 }), S('entretien', { categoryId: 'vie' }), S('creation', { categoryId: 'naissance' })];
+const rayons = rayonsDe(arbre, melange);
+dit('la liste suit le Catalogue, catégorie par catégorie, sans rien perdre', ['naissance: creation', 'vie: entretien', 'reprise: reprise-1', 'lavage: lavage-1,lavage-2', 'studio: tresse', '-: perdue'], rayons.map((r) => `${r.cat?.id ?? '-'}: ${r.services.map((s) => s.id).join(',')}`));
+dit('une famille nomme son atelier', 'vie', rayons[2].parent?.id);
 
 const lit = (f: string) => readFileSync(new URL(f, `file://${process.cwd()}/`), 'utf8');
 dit('branché : la barre du haut, la garde des montants, le devis', [true, true, true], [

@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Check, Copy, Plus, Search, X } from 'lucide-react';
 import { Button, toast } from '../../../ds/components';
-import { useAppointments } from '../../../shared/agenda';
 import { useBranch } from '../../../shared/branches';
-import { LONGUEURS, longueurLabel, useCategories, useProducts, useServices, type LongueurId, type Service } from '../../../shared/catalog';
+import { LONGUEURS, longueurLabel, mondeLabel, useCategories, useProducts, useServices, type LongueurId, type Service } from '../../../shared/catalog';
 import { useClients } from '../../../shared/clients';
 import { lienWaMe } from '../../../shared/conversations';
 import { fmtMoney } from '../../../shared/currency';
@@ -13,8 +12,8 @@ import { enClairDe, nomEtEnClair } from '../../../shared/en-clair-pur';
 import { signeLeMessage } from '../../../shared/identite';
 import { useBandSets, useModelBands } from '../../../shared/pricing';
 import {
-  ceQuiManque, devisDepuisLesPrix, dureePour, etatDit, exact, messageDesPrix, montantFerme, reponsePour, resumeDuTableau, totalPour, tranchesDe,
-  trancheDite, valeurDite, type Faits, type Tranche,
+  ceQuiManque, devisDepuisLesPrix, dureePour, etatDit, exact, messageDesPrix, montantFerme, rayonsDe, reponsePour, resumeDuTableau, totalPour, tranchesDe,
+  trancheDite, valeurDite, type Faits, type Rayon, type Tranche,
 } from '../../../shared/prix-rapide';
 import { clefDeRecherche, prestationRepond } from '../../../shared/recherche';
 import './prix-rapide.css';
@@ -26,8 +25,8 @@ import './prix-rapide.css';
    longueur et la cliente sont facultatifs : sans eux, le tableau dit tout.
    Rien ne s'enregistre ici ; les règles vivent dans `shared/prix-rapide.ts`. */
 
-const AU_PLUS = 40;
 const minutes = (n: number): string => (n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ` ${String(n % 60).padStart(2, '0')}` : ''}`);
+const cleDuRayon = (r: Rayon) => r.cat?.id ?? 'autres';
 const memeTranche = (a?: Tranche, b?: Tranche) => !!a && !!b && a.min === b.min && a.max === b.max;
 
 export default function LaFenetreDesPrix({ surFermer, avecLesClientes, avecLeDevis }: {
@@ -39,12 +38,11 @@ export default function LaFenetreDesPrix({ surFermer, avecLesClientes, avecLeDev
   const [cats] = useCategories();
   const [produits] = useProducts();
   const [clients] = useClients();
-  const [rdvs] = useAppointments();
   const [bands] = useModelBands();
   const [sets] = useBandSets();
 
   const [saisie, setSaisie] = useState('');
-  const [toutVoir, setToutVoir] = useState(false);
+  const [rayonVu, setRayonVu] = useState('');
   const [prises, setPrises] = useState<string[]>([]);
   const [nombre, setNombre] = useState('');
   const [tranche, setTranche] = useState<Tranche | undefined>();
@@ -54,6 +52,7 @@ export default function LaFenetreDesPrix({ surFermer, avecLesClientes, avecLeDev
   const [copie, setCopie] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
   const corps = useRef<HTMLDivElement>(null);
+  const liste = useRef<HTMLDivElement>(null);
   useEffect(() => { champ.current?.focus(); }, []);
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') surFermer(); };
@@ -69,33 +68,22 @@ export default function LaFenetreDesPrix({ surFermer, avecLesClientes, avecLeDev
     return { ...(cliente ? { cliente } : {}), ...(n > 0 ? { locks: exact(n) } : tranche ? { locks: tranche } : {}), ...(longueur ? { longueur } : {}) };
   }, [cliente, nombre, tranche, longueur]);
 
-  /* LES PLUS DEMANDÉES : comptées dans le carnet des six derniers mois, comme « à la une » dans la fenêtre du rendez-vous. */
-  const frequence = useMemo(() => {
-    const d = new Date();
-    d.setMonth(d.getMonth() - 6);
-    const depuis = d.toISOString().slice(0, 10);
-    const n = new Map<string, number>();
-    for (const a of rdvs) if (a.branchId === branch.id && a.status !== 'annulé' && a.date >= depuis) for (const id of a.serviceIds ?? []) n.set(id, (n.get(id) ?? 0) + 1);
-    return n;
-  }, [rdvs, branch.id]);
-
   const vivantes = useMemo(() => services.filter((s) => s.archived !== true), [services]);
-  const famille = (s: Service) => {
-    const c = cats.find((x) => x.id === s.categoryId);
-    const pere = c?.parentId ? cats.find((x) => x.id === c.parentId) : undefined;
-    return { dite: c ? [c.fon, c.label].filter(Boolean).join(' · ') : '', mots: [c?.fon, c?.label, pere?.fon, pere?.label].filter(Boolean).join(' ') };
-  };
   const cle = clefDeRecherche(saisie);
-  const trouvees = useMemo(() => {
-    const debut = (s: Service) => Number(clefDeRecherche(s.name).startsWith(cle));
-    const range = (l: Service[]) => l.sort((a, b) => (cle ? debut(b) - debut(a) : 0) || (frequence.get(b.id) ?? 0) - (frequence.get(a.id) ?? 0) || a.name.localeCompare(b.name, 'fr'));
-    if (cle) return range(vivantes.filter((s) => prestationRepond(`${s.name} ${enClairDe(s)} ${famille(s).mots}`, saisie)));
-    const connues = vivantes.filter((s) => frequence.has(s.id));
-    return toutVoir || connues.length === 0 ? range([...vivantes]) : range(connues).slice(0, 8);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vivantes, cle, frequence, toutVoir, cats]);
-  const visibles = toutVoir && !cle ? trouvees : trouvees.slice(0, AU_PLUS);
-  const lignes = useMemo(() => visibles.map((sv) => reponsePour(maison, faits, sv)), [visibles, maison, faits]);
+  /* LES CATÉGORIES DU CATALOGUE, DANS SON ORDRE. La recherche regarde partout, et garde les titres. */
+  const rayons = useMemo(() => rayonsDe(cats, vivantes), [cats, vivantes]);
+  const vus = useMemo(() => {
+    const garde = (juge: (s: Service, r: Rayon) => boolean) => rayons
+      .map((r) => ({ ...r, services: r.services.filter((s) => juge(s, r)) }))
+      .filter((r) => r.services.length > 0);
+    /* LE NOM ET SES MOTS EN CLAIR D'ABORD ; le nom de la catégorie seulement si aucune prestation ne répond d'elle-même. */
+    const parLeNom = cle ? garde((s) => prestationRepond(`${s.name} ${enClairDe(s)}`, saisie)) : [];
+    const retenus = !cle ? rayons.filter((r) => !rayonVu || cleDuRayon(r) === rayonVu)
+      : parLeNom.length ? parLeNom
+        : garde((s, r) => prestationRepond([s.name, r.cat?.fon, r.cat?.label, r.parent?.fon, r.parent?.label].filter(Boolean).join(' '), saisie));
+    return retenus.map((r) => ({ ...r, lignes: r.services.map((sv) => reponsePour(maison, faits, sv)) }));
+  }, [rayons, cle, saisie, rayonVu, maison, faits]);
+  const premiere = cle ? vus[0]?.lignes[0]?.sv.id : undefined;
 
   const choisies = prises.map((id) => services.find((s) => s.id === id)).filter((s): s is Service => !!s);
   const total = totalPour(maison, faits, choisies);
@@ -138,11 +126,21 @@ export default function LaFenetreDesPrix({ surFermer, avecLesClientes, avecLeDev
         <div className="trf-field prx__cherche">
           <Search size={16} aria-hidden="true" />
           <input
-            ref={champ} value={saisie} onChange={(e) => setSaisie(e.target.value)} aria-label="Quelle prestation ?" placeholder="Quelle prestation ?"
-            onKeyDown={(e) => { if (e.key === 'Enter' && cle && lignes[0] && !prises.includes(lignes[0].sv.id)) { e.preventDefault(); bascule(lignes[0].sv.id); } }}
+            ref={champ} value={saisie} onChange={(e) => { setSaisie(e.target.value); setRayonVu(''); }} aria-label="Quelle prestation ?" placeholder="Quelle prestation ?"
+            onKeyDown={(e) => { if (e.key === 'Enter' && premiere && !prises.includes(premiere)) { e.preventDefault(); bascule(premiere); } }}
           />
           <button type="button" className="prx__fermer" onClick={surFermer} aria-label="Fermer"><X size={18} /></button>
         </div>
+
+        <label className="prx__rayons">
+          <span className="prx__titre">Catégorie</span>
+          <select value={rayonVu} onChange={(e) => { setRayonVu(e.target.value); setSaisie(''); requestAnimationFrame(() => liste.current?.scrollIntoView({ block: 'start' })); }}>
+            <option value="">Toutes</option>
+            {rayons.map((r) => (
+              <option key={cleDuRayon(r)} value={cleDuRayon(r)}>{r.parent ? '\u00a0\u00a0\u00a0' : ''}{r.cat ? [r.cat.fon, r.cat.label].filter(Boolean).join(' · ') : 'Autres'} ({r.services.length})</option>
+            ))}
+          </select>
+        </label>
 
         <div className="prx__corps" ref={corps}>
           <div className="prx__faits">
@@ -229,20 +227,32 @@ export default function LaFenetreDesPrix({ surFermer, avecLesClientes, avecLeDev
             </section>
           )}
 
-          <div className="trf-group__name">{cle ? `${trouvees.length} prestation${trouvees.length > 1 ? 's' : ''}` : toutVoir || frequence.size === 0 ? 'Tout le Catalogue' : 'Les plus demandées'}</div>
-          {lignes.length === 0 && <div className="trf-hint">Rien pour « {saisie.trim()} ». Essayez un autre mot.</div>}
-          {lignes.map((r) => {
-            const prise = prises.includes(r.sv.id);
-            return (
-              <button key={r.sv.id} type="button" className={`prx__ligne${prise ? ' is-prise' : ''}`} aria-pressed={prise} onClick={() => bascule(r.sv.id)}>
-                <span className="prx__nom">{r.sv.name}<small>{enClairDe(r.sv) || famille(r.sv).dite}</small></span>
-                <span className="prx__valeur">{r.tableau ? resumeDuTableau(r.tableau, argent) : etatDit(r)}</span>
-                {prise ? <Check size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
-              </button>
-            );
-          })}
-          {cle && trouvees.length > AU_PLUS && <div className="trf-hint">Les {AU_PLUS} premières. Ajoutez un mot pour préciser.</div>}
-          {!cle && !toutVoir && frequence.size > 0 && <button type="button" className="prx__tout" onClick={() => setToutVoir(true)}>Voir tout le Catalogue</button>}
+          <div className="prx__liste" ref={liste}>
+            {vus.length === 0 && <div className="trf-hint">Rien pour « {saisie.trim()} ». Essayez un autre mot.</div>}
+            {vus.map((r, i) => (
+              <Fragment key={cleDuRayon(r)}>
+                {r.monde && r.monde !== vus[i - 1]?.monde && <div className="prx__monde">{mondeLabel(r.monde)}</div>}
+                <section className="prx__rayon" aria-label={r.cat ? r.cat.fon || r.cat.label : 'Autres'}>
+                  <h3 className="prx__entete">
+                    <span>{r.cat ? r.cat.fon || r.cat.label : 'Autres'}</span>
+                    {r.cat?.fon && r.cat.label && <small>{r.cat.label}</small>}
+                    {r.parent && <small>dans {r.parent.fon || r.parent.label}</small>}
+                  </h3>
+                  {r.lignes.map((l) => {
+                    const prise = prises.includes(l.sv.id);
+                    const mots = enClairDe(l.sv);
+                    return (
+                      <button key={l.sv.id} type="button" className={`prx__ligne${prise ? ' is-prise' : ''}${l.sv.id === premiere ? ' is-premiere' : ''}`} aria-pressed={prise} onClick={() => bascule(l.sv.id)}>
+                        <span className="prx__nom">{l.sv.name}{mots && <small>{mots}</small>}</span>
+                        <span className="prx__valeur">{l.tableau ? resumeDuTableau(l.tableau, argent) : etatDit(l)}</span>
+                        {prise ? <Check size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </section>
+              </Fragment>
+            ))}
+          </div>
         </div>
       </div>
     </div>,

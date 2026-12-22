@@ -14,7 +14,7 @@
 
    UNE TRANCHE EST UN INTERVALLE. Au tarif au lock, « de 151 à 250 locks » n'a
    pas un prix mais deux bornes : on dit les deux, jamais la plus basse seule. */
-import { LONGUEURS, longueurLabel, type CatalogCategory, type LongueurId, type Service } from './catalog';
+import { LONGUEURS, catsDansLOrdre, longueurLabel, mondeDeCat, type CatalogCategory, type LongueurId, type Monde, type Service } from './catalog';
 import { priceModeOf } from './catalogue-pur';
 import type { Client } from './clients';
 import { netDeLaLigneDuDevis, type DevisPropose, type LigneDuDevis } from './devis-par-description-pur';
@@ -192,6 +192,20 @@ export const dureePour = (m: Maison, f: Faits, choisies: readonly Service[]): Va
   const vs = t?.lignes.flatMap((l) => l.valeurs).filter((v): v is Valeur => !!v) ?? [];
   return vs.length ? { min: Math.min(...vs.map((v) => v.min)), max: Math.max(...vs.map((v) => v.max)) } : null;
 };
+
+/** UNE CATÉGORIE ET SES PRESTATIONS. `parent` : l'atelier d'une famille. Sans `cat`, les prestations que rien ne range. */
+export type Rayon = { cat?: CatalogCategory; parent?: CatalogCategory; monde?: Monde; services: Service[] };
+/** LA LISTE DANS L'ORDRE DU CATALOGUE (« toute la liste des prix est dans le désordre », Yéman, 22 décembre 2026) : la même
+    suite de catégories et de prestations qu'au Catalogue, au rendez-vous et à la Caisse. Une catégorie vide ne paraît pas ;
+    une prestation sans catégorie ferme la marche, elle ne se perd pas. */
+export function rayonsDe(cats: CatalogCategory[], services: readonly Service[]): Rayon[] {
+  const range = (l: Service[]) => l.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'fr'));
+  const rayons: Rayon[] = catsDansLOrdre(cats).map((cat) => ({
+    cat, parent: cats.find((c) => c.id === cat.parentId), monde: mondeDeCat(cat, cats), services: range(services.filter((s) => s.categoryId === cat.id)),
+  }));
+  const seules = range(services.filter((s) => !cats.some((c) => c.id === s.categoryId)));
+  return [...rayons, { services: seules }].filter((x) => x.services.length > 0);
+}
 
 /* ── LES MOTS ─────────────────────────────────────────────────────── */
 type Argent = (xof: number) => string;
