@@ -141,7 +141,7 @@ export const PRIX_PROPRES_DE_RUBIS: Record<string, { xof: number; clair: string 
   'OPT·VOL': { xof: 15000, clair: 'travail des cheveux volumineux' },
   'OPT·FIN': { xof: 10000, clair: 'travail adapté aux cheveux fins' },
   'NAT·FOR': { xof: 13500, clair: 'Cheveux naturels' },
-  'OPT·UNI': { xof: 0, clair: 'uniformisation de vos tiges' },
+  'OPT·UNI': { xof: 500, clair: 'uniformisation de vos tiges' },
   'OPT·TIG·C': { xof: 0, clair: 'création de vos tiges courtes' },
   'OPT·TIG·M': { xof: 0, clair: 'création de vos tiges mi-longues' },
   'OPT·TIG·L': { xof: 0, clair: 'création de vos tiges longues' },

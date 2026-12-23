@@ -6,14 +6,14 @@
 -- qui est gratuit » ; « aussi le service de création de la tige, pour l'avenir »
 -- ; « il faut prévoir 3 tailles : court, mi-long et long » (Yéman, 23 décembre 2026).
 --
---   sv-opt-uni  OPT·UNI  Uniformisation des tiges   prix PAR TIGE, à poser
+--   sv-opt-uni  OPT·UNI  Uniformisation des tiges   500 F LA TIGE (Yéman, « 500F la tige »)
 --   sv-opt-tig-c  OPT·TIG·C  Création des tiges courtes   prix PAR TIGE, à poser
 --   sv-opt-tig-m  OPT·TIG·M  Création des tiges mi-longues   prix PAR TIGE, à poser
 --   sv-opt-tig-l  OPT·TIG·L  Création des tiges longues   prix PAR TIGE, à poser
 --   sv-opt-fix  OPT·FIX  Fixation des tiges         0 F, avec l'uniformisation
 --
--- LES QUATRE PRIX PAR TIGE SONT À ZÉRO EXPRÈS : la direction ne les a pas encore
--- donnés. Zéro veut dire « à poser » : la consultation refuse d'aller aux
+-- LES TROIS PRIX DE LA CRÉATION SONT À ZÉRO EXPRÈS : la direction ne les a pas
+-- encore donnés. Zéro veut dire « à poser » : la consultation refuse d'aller aux
 -- propositions tant qu'il manque. Ils se posent depuis la consultation
 -- (« Garder pour toutes ») ou au Catalogue.
 --
@@ -33,7 +33,7 @@ select v.id, null, v.data
       'id', 'sv-opt-uni', 'code', 'OPT·UNI', 'name', 'Uniformisation des tiges',
       'enClair', 'uniformisation de vos tiges',
       'categoryId', 'sup', 'order', 107, 'master', '', 'palier', 'Fondation',
-      'priceXof', 0, 'priceMode', 'fixe', 'hidePrice', false, 'tarifMode', 'lock', 'ratePerLock', 0,
+      'priceXof', 500, 'priceMode', 'fixe', 'hidePrice', false, 'tarifMode', 'lock', 'ratePerLock', 500,
       'sessions', 1, 'durationMin', 0, 'consultationAvant', true)),
     ('sv-opt-tig-c', jsonb_build_object(
       'id', 'sv-opt-tig-c', 'code', 'OPT·TIG·C', 'name', 'Création des tiges courtes',

@@ -613,7 +613,7 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
   dit('6a2 le cheveu : la fiche (fixe ou par longueur), le paquet de la Gamme, le prix propre sans fiche', [
     ['Cheveux volumineux', '17 000 F', 'fiche'], ['Cheveux fins', 'de 8 000 F à 12 000 F', 'fiche'],
     ['Cheveux naturels, le paquet de 75 locks', '25 000 F', 'gamme'], ['Cheveux naturels, moins d’un paquet', '13 500 F', 'propre'],
-    ['Uniformisation d’une tige qu’elle apporte, fixation offerte', 'prix à poser', 'absent'],
+    ['Uniformisation d’une tige qu’elle apporte, fixation offerte', '500 F', 'propre'],
     ...['court', 'mi-long', 'long'].map((t) => [`Création d’une tige par la Maison, ${t}`, 'prix à poser', 'absent']),
   ], (par('cheveu')?.prix ?? []).map((p) => [p.quoi, p.prix, p.source]));
   dit('6a3 une fiche archivée se dit retirée', 'retiré du Catalogue',
@@ -806,7 +806,8 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
         return ps.length > 1 && ps.every((x) => x.length === 1 && x[0][1] === 100 && x[0][3] === 0) ? ps[0][0][2] : ps;
       }));
       dit('8f11 … sans taille choisie, la consultation s arrête', 'Il manque la taille ou le nombre de tiges.', (rend({ ...creees(), temps: 1, bloc: 9 }, DV) as any).suiteDit);
-      const bloque = rend(apporte({}, { temps: 1, bloc: 9 }), DV) as any;
+      const bloque = rend({ ...creees('Long'), prixO: {}, temps: 1, bloc: 9 }, DV) as any;
+      dit('8f12 l uniformisation à 500 F la tige, sans rien poser : 50 000 F pour 100', 50000, faitsDe(apporte({}), DV).propositions[3].lignes.find((l) => l.id === 'OPT·UNI')?.xof);
       dit('8f7 sans prix par tige, la consultation s arrête et le dit', ['Il manque le prix par tige.', false], [bloque.suiteDit, rend(apporte({}, { temps: 1, bloc: 9, ...prixTige }), DV).suiteDit === 'Il manque le prix par tige.']);
       dit('8f8 aucun mot interdit pour elle', [], chainesDe({ doc: h.doc, m: h.messageDevis, p: h.propositions, c: c.propositions, d: c.doc }).filter((m) => INTERDITS.test(m)));
       const sqlT = readFileSync('supabase/reglage_rubis_les_tiges_20261223.sql', 'utf8');

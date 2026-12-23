@@ -64,8 +64,8 @@ export function reglesDuDevis(s: SourcesDesRegles): SectionDesRegles[] {
   const laTige = (cle: string, quoi: string): PrixDesRegles => {
     const f = ficheDeLaCle(cle, s.fiches);
     if (f?.archived) return { quoi, prix: 'retiré du Catalogue', source: 'absent' };
-    const xof = f?.ratePerLock ?? f?.priceXof ?? 0;
-    return xof > 0 ? { quoi, prix: argent(xof), source: 'fiche' } : { quoi, prix: 'prix à poser', source: 'absent' };
+    const xof = f ? f.ratePerLock ?? f.priceXof : PRIX_PROPRES_DE_RUBIS[cle].xof;
+    return xof > 0 ? { quoi, prix: argent(xof), source: f ? 'fiche' : 'propre' } : { quoi, prix: 'prix à poser', source: 'absent' };
   };
   const paquet = s.produits.find((p) => p.id === PAQUET_DE_CHEVEUX_NATURELS);
   const rythmes = rythmesProposes();
