@@ -30,7 +30,7 @@ import { readFileSync } from 'node:fs';
 import { CIBLES_DE_RUBIS, ETAT_INITIAL, LOCKS_PAR_PAQUET, REMISE_SANS_LA_DIRECTION_PCT, asseoirLaCliente, vueRubis, type ClienteRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../src/shared/rubis-vue-pur';
 import { BLOCS_COMMUNS_RUBIS, FICHES_RUBIS } from '../src/shared/rubis-fiches-pur';
 import {
-  CLES_INCLUSES_DE_RUBIS, FICHES_DES_PRIX_PROPRES, LIGNES_DE_RUBIS, PRIX_PROPRES_DE_RUBIS, cleDeLaFiche, compteDeLaFiche, ficheDeLaCle, lignesDeRubis, lignesLibresDeRubis,
+  CLES_INCLUSES_DE_RUBIS, FICHES_DES_PRIX_PROPRES, LIGNES_DE_RUBIS, PRIX_PROPRES_DE_RUBIS, cleDeLaFiche, compteDeLaFiche, compteDeLaRepriseVoulue, ficheDeLaCle, lignesDeRubis, lignesLibresDeRubis,
   type FicheLue, type LongueurDeRubis, type ProduitLu,
 } from '../src/shared/rubis-catalogue-pur';
 import {
@@ -836,11 +836,22 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     }
     {
       const quatre = ['ATL·I·MED', 'PLT·45·STD', 'PLT·05·ESS·C', 'PLT·20·C', 'ATL·II·L'];
-      dit('8g5 le compte de chaque fiche : la création sur les locks voulues, le reste sur les siennes, par les deux chemins', [[100, 78, 78, 78, 78], [100, 78, 78, 78, 78], [78, 78, 78, 78, 78], [undefined, undefined, undefined, undefined, undefined]], [
+      dit('8g5 le compte de chaque fiche : la création sur les locks voulues, la reprise sur celles qu elle portera, le reste sur les siennes', [[100, 78, 78, 78, 78], [100, 78, 78, 78, 100], [78, 78, 78, 78, 78], [undefined, undefined, undefined, undefined, undefined]], [
         quatre.map((c) => compteDeLaFiche(c, { locks: 78, voulues: 100, portees: 0 })),
         quatre.map((c) => compteDeLaFiche(c, { locks: 100, voulues: 0, portees: 78 })),
         quatre.map((c) => compteDeLaFiche(c, { locks: 78, voulues: 0, portees: 0 })),
         quatre.map((c) => compteDeLaFiche(c, { locks: null, voulues: 0, portees: 0 }))]);
+      dit('8g7 dans les voies, la reprise du nouveau départ se recompte sur les locks voulues, elle seule', [100, undefined, undefined], [compteDeLaRepriseVoulue('ATL·II·L', 100), compteDeLaRepriseVoulue('PLT·05·ESS·C', 100), compteDeLaRepriseVoulue('ATL·II·L', 0)]);
+      {
+        const L2 = { ...L, 'ATL·II·L': { ...L['ATL·II·L'], pv: [30000, 30000, 30000] } } as Record<string, any>;
+        const DV2 = donnees(L2 as typeof L0);
+        const f2 = faitsDe(scene, DV2);
+        const reprise = (p: any) => p.lignes.find((l: any) => l.id === 'ATL·II·L')?.xof;
+        dit('8g8 la reprise du nouveau départ se compte sur les nouvelles locks, celle des réparations sur les siennes', [[25000, 25000, 25000, 30000], true, 5000], [f2.propositions.map(reprise), f2.propositions.every((p) => p.total === p.lignes.reduce((t, l) => t + l.xof, 0)), f2.propositions[3].total - f.propositions[3].total]);
+        dit('8g8b … un prix convenu pour elle sur la reprise prime', 20000, reprise(faitsDe({ ...scene, prixO: { 'ATL·II·L': 20000 } }, DV2).propositions[3]));
+        const avecVoulu = lignesDeRubis<any, any>({ fiches: fichesInventees, produits: produitsInventes, prix: (x) => x.prixInvente, duree: () => 0, stock: () => 0, prixVoulu: (x) => (ficheDeLaCle('ATL·II·L', fichesInventees) === x ? x.prixInvente + 5000 : undefined) });
+        dit('8g9 le pont porte ce prix sur la reprise seule', [true, undefined], [((avecVoulu['ATL·II·L'].pv ?? []) as number[]).every((x, i) => x === (avecVoulu['ATL·II·L'].p as number[])[i] + 5000) && !!avecVoulu['ATL·II·L'].pv, avecVoulu['PLT·05·ESS·C'].pv]);
+      }
       const auLock = (ratePerLock: number) => regimeTarifaire({ id: 'x', code: 'OPT·UNI', name: 'Uniformisation', categoryId: 'sup', priceXof: 0, tarifMode: 'lock', ratePerLock, priceMode: 'fixe', palier: 'Fondation', durationMin: 0, sessions: 1, master: '' } as any);
       dit('8g6 au Catalogue, une fiche au tarif au lock reste « au lock » même sans taux posé, et le dit', ['lock', true, 'lock', false], [auLock(0).k, /reste à poser/.test(auLock(0).mots), auLock(700).k, /reste à poser/.test(auLock(700).mots)]);
     }

@@ -34,7 +34,7 @@ import { fmtMoney } from '../../../../../shared/currency';
 import { coeurDuNumero, memeNumero } from '../../../../../shared/recherche-des-clientes-pur';
 import { ETAT_INITIAL, asseoirLaCliente, vueRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../../../../../shared/rubis-vue-pur';
 import { BLOCS_COMMUNS_RUBIS, FICHES_RUBIS } from '../../../../../shared/rubis-fiches-pur';
-import { compteDeLaFiche, ficheDeLaCle, lignesDeRubis, lignesLibresDeRubis } from '../../../../../shared/rubis-catalogue-pur';
+import { compteDeLaFiche, compteDeLaRepriseVoulue, ficheDeLaCle, lignesDeRubis, lignesLibresDeRubis } from '../../../../../shared/rubis-catalogue-pur';
 import {
   bilanDeRubis, clienteDeRubis, empreinteDe, etapeDuTelephone, etatDuDevis, ficheApresRubis, heureDite, idDeLaProposition, lienApresLeTrone,
   lignesDuDevis, motDuBilan, noteDeRubis, noteDuDevis, offreDeRubis, offreMarquee, offrePortee, prochainNumeroDeConsultation, rangDeLaProposition, rangDuDevis,
@@ -248,6 +248,11 @@ export default function LaConsultation() {
       fiches: services, produits,
       prix: (f: Service, lg: 'court' | 'mi-long' | 'long') => personalPriceXof(f, tarifDe(f, lg), services, produits),
       duree: (f: Service, lg: 'court' | 'mi-long' | 'long') => personalDurationMin(f, tarifDe(f, lg)),
+      /* La reprise du nouveau départ, sur les locks voulues (Yéman, 23 décembre 2026). */
+      prixVoulu: (f: Service, lg: 'court' | 'mi-long' | 'long') => {
+        const n = compteDeLaRepriseVoulue(f.code, locksVoulues);
+        return n ? personalPriceXof(f, tarif(lg, n), services, produits) : undefined;
+      },
       stock: (p: (typeof produits)[number]) => p.stock,
       duCalibre: (cat: string) => services.find((x) => x.categoryId === cat && !x.archived && servesBand(x, bandForService(x, tarif('court')))),
     };

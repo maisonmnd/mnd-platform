@@ -179,8 +179,18 @@ export const PRIX_PAR_TIGE: readonly string[] = ['OPT·UNI', 'OPT·TIG·C', 'OPT
     création), sinon 0. `undefined` : pas de compte, le prix s'annonce « dès ». */
 export function compteDeLaFiche(code: string | undefined, o: { locks: number | null; voulues: number; portees: number }): number | undefined {
   const creation = !!code && code.startsWith('ATL·I·');
-  const n = creation ? (o.voulues || o.locks) : (o.portees || o.locks);
+  /* LA REPRISE SE COMPTE SUR LES LOCKS QU'ELLE PORTERA (Yéman, 23 décembre 2026 : « la reprise est un choix
+     personnel ») : celles de la fiche ouverte, jamais celles d'avant le passage. Dans les voies à comparer, la ligne
+     commune se chiffre sur les siennes ; le nouveau départ la recompte sur les locks voulues (`compteDeLaRepriseVoulue`). */
+  const reprise = !!code && LIGNES_DE_RUBIS[code]?.[0] === 'Reprise';
+  const n = creation ? (o.voulues || o.locks) : reprise ? o.locks : (o.portees || o.locks);
   return n && n > 0 ? n : undefined;
+}
+
+/** Le compte de la reprise dans le nouveau départ des voies à comparer : les locks voulues. `undefined` : pas une
+    reprise, ou pas de nombre voulu à part (la ligne commune suffit). */
+export function compteDeLaRepriseVoulue(code: string | undefined, voulues: number): number | undefined {
+  return !!code && LIGNES_DE_RUBIS[code]?.[0] === 'Reprise' && voulues > 0 ? voulues : undefined;
 }
 
 /** Leur durée compte dans la journée dès que la fiche en porte une. */
@@ -204,6 +214,8 @@ export type SourcesDeRubis<F extends FicheLue = FicheLue, P extends ProduitLu = 
   prix: (fiche: F, longueur: LongueurDeRubis) => number;
   /** sa durée, en minutes, à cette longueur */
   duree: (fiche: F, longueur: LongueurDeRubis) => number;
+  /** la fiche chiffrée sur les locks VOULUES : la reprise du nouveau départ ; `undefined` : rien de plus */
+  prixVoulu?: (fiche: F, longueur: LongueurDeRubis) => number | undefined;
   /** le stock du jour d'un produit */
   stock: (produit: P) => number;
   /** pour une ligne de forfait « selon le calibre » : la fiche de cet atelier que sert sa tête */
@@ -265,6 +277,11 @@ export function lignesDeRubis<F extends FicheLue, P extends ProduitLu>(s: Source
       m: LONGUEURS_DE_RUBIS.map((l) => s.duree(f, l)),
     };
     if (f.forfaitRemisePct) o.r = f.forfaitRemisePct;
+    /* La reprise sur les locks voulues, quand elle vaut autre chose que sur les siennes (Yéman, 23 décembre 2026). */
+    if (s.prixVoulu) {
+      const pv = LONGUEURS_DE_RUBIS.map((l) => s.prixVoulu!(f, l));
+      if (pv.every((x): x is number => typeof x === 'number') && pv.some((x, i) => x !== (o.p as number[])[i])) o.pv = pv;
+    }
     if (f.includes?.length) {
       const inc: [string, number, number][] = [];
       const dites = f.includes.some((x) => Number.isFinite(x.afterWeeks));

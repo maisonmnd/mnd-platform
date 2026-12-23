@@ -40,6 +40,8 @@ export type LigneRubis = {
   t?: 'p'; st?: number;
   /** le prix : un montant, ou un par longueur (courtes, mi-longues, longues) */
   p?: number | number[];
+  /** la reprise sur les locks VOULUES, par longueur : le nouveau départ des voies la prend (Yéman, 23 décembre 2026) */
+  pv?: number[];
   pc?: number[]; pl?: number[]; fl?: number[];
   /** un forfait : ce qu'il contient [ligne, semaine, offert], et sa remise */
   inc?: [string, number, number][]; r?: number;
@@ -494,7 +496,17 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         if (!has(voies, x[0]) || !x[2].every((g: any) => LG[g[0]])) return [];
         const gestes = x[2].map((g: any) => { const l: any = ligne(g[0], { g: 's', r: 'A', p: g[1], src: 'f4_voies' }); if (l.e === 'Création') l.qd = locksVoulues + ' locks'; l.socle = true; return l; });
         if (LG['PLT·20·C'] && !gestes.some((l: any) => l.e === 'Création') && !A.some((l) => l.w === 0 && (l.id === 'PLT·20·C' || l.id === 'PLT·60·WD·C'))) gestes.push(ligne('PLT·20·C', { g: 's', r: 'A', p: 'Nettoyage des locks', src: 'f4_voies' }));
-        return gestes.concat(A.filter((l) => !estLaVoie(l) && (DES_TIGES.indexOf(l.e) < 0 || gestes.some((g: any) => g.e === 'Création')) && l.e !== 'Défaisage' && !comprisDans(gestes, l)).map((l) => Object.assign({}, l)));
+        /* La reprise se compte sur les locks qu'elle portera (Yéman, 23 décembre 2026 : « la reprise est un choix
+           personnel ») : les nouvelles dans le nouveau départ, les siennes dans les réparations. Un prix convenu pour
+           elle, ou gardé pour toutes, prime. */
+        const surLesNouvelles = x[1] === 'Nouveau';
+        const auVoulu = (l: any) => {
+          const pv = (LG[l.id] || {}).pv;
+          if (!surLesNouvelles || l.e !== 'Reprise' || !pv || typeof prixO[l.id] === 'number' || typeof prixM[l.id] === 'number') return Object.assign({}, l);
+          const u = pv[lgi];
+          return Object.assign({}, l, { u, xof: l.ded ? 0 : u * l.n });
+        };
+        return gestes.concat(A.filter((l) => !estLaVoie(l) && (DES_TIGES.indexOf(l.e) < 0 || gestes.some((g: any) => g.e === 'Création')) && l.e !== 'Défaisage' && !comprisDans(gestes, l)).map(auVoulu));
       });
     } else if (fam && pret && A.some((l) => !l.pdt)) {
       let B = compose(A, tA * CIBLES_DE_RUBIS.confort, tol);
