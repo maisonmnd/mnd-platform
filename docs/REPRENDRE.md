@@ -11,7 +11,7 @@
 - **Bancs** : `verifie-rubis` 8g1 à 8g4 (Tout passe), `banc-rubis` (Chrome sans tête, Rubis tient, captures vues), typecheck 0.
 - **Pourquoi pas encore servi** : le tronc porte juste avant (b81cd6847, autre session) « la consultation ne se déduit que du Nouveau départ », qui exige la fonction Edge **devis-en-direct 2026-12-23-a AVANT** le Trône ; cette mise en ligne attend la décision de Yéman. Publier le Trône depuis le seul commit de cet écran (a1d55262a, hors tronc) a été refusé par les garde-fous de la session. Donc : **dès que Yéman tranche, déployer devis-en-direct 2026-12-23-a puis publier le Trône depuis le tronc** (les deux lots partent ensemble).
 
-## LA CONSULTATION NE SE DÉDUIT QUE DU NOUVEAU DÉPART — 23 décembre 2026, CONSTRUITE, PAS ENCORE EN LIGNE (branche `claude/remise-par-ligne` ; la fonction Edge `devis-en-direct` (version `2026-12-23-a`) ET le Trône (qui emporte la page `devis.html` de la cliente) ; aucun SQL, aucun secret, aucun réglage, aucun modèle Meta)
+## LA CONSULTATION NE SE DÉDUIT QUE DU NOUVEAU DÉPART — 23 décembre 2026, EN LIGNE (fonction devis-en-direct 2026-12-23-a déployée à 16:56:49Z, v14 ; Trône build 20261223165651 @ b81cd6847, gh-pages trone f15f2efe6872183903757e026c57a66498954c62, servi 660/660)
 
 « Sur proposition 4 comment je rajoute la consultation à défalquer uniquement pour les nouveaux départs ? » puis « Mets la consultation à défalquer sur la proposition 4 uniquement » (Yéman, 23 décembre 2026). Jusque-là, dans « Réparer ou recommencer », la consultation réglée (le bouton « Consultation réglée · N » sous « Sa place ») se déduisait de la voie qu'elle choisissait, réparation comprise.
 
