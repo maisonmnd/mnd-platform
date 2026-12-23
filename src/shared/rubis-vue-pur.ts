@@ -86,6 +86,10 @@ export type ContexteRubis = {
   direction?: boolean;
   /** L'ARCHIVE (23 décembre 2026) : rouvrir la dernière consultation de cette tête (le Trône) */
   rouvre?: (clientId: string) => void;
+  /** LE PROGRAMME LIT LE CARNET (23 décembre 2026) : les venues de ce devis déjà posées — la semaine N du
+      devis, et la Retouche comprise de cette tête. Le bilan dit alors leur jour et leur heure, jamais une
+      date calculée. `heure` est déjà dite (« 10 h 30 »). */
+  venuesPosees?: { semaine: number; iso: string; heure: string; retouche?: boolean }[];
 };
 
 /** LES NOMBRES DE LA RÈGLE, nommés (lot 4c, 18 décembre 2026) : le moteur et
@@ -672,6 +676,11 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const HEURES: any[] = LIBRES.map((p) => p.h);
     const dateI = (S.date === 0 || S.date === 1 || S.date === 2) && LIBRES[S.date] ? S.date : null;
     const place = dateI != null ? PLACES[dateI] : null;
+    /* LES VENUES POSÉES AU CARNET (Yéman, 23 décembre 2026 : « samedi pour le défaisage, lundi pour la création, la Retouche
+       comprise le 8 janvier ») : une venue posée dit son jour et son heure ; une venue calculée dit « dans N semaines ». */
+    const dateIso = (iso: any) => { const d = new Date(+String(iso).slice(0, 4), +String(iso).slice(5, 7) - 1, +String(iso).slice(8, 10), 12); return isNaN(d.getTime()) ? null : d; };
+    const POSEES: any[] = (ctx.venuesPosees || []).filter((p: any) => p && /^\d{4}-\d{2}-\d{2}$/.test(String(p.iso || '')) && dateIso(p.iso));
+    const poseeDe = (w: any, retouche?: any) => POSEES.find((p: any) => (retouche ? p.retouche : !p.retouche && Number(p.semaine) === w)) || null;
     const relanceJour = jourDit(dans(3)) + ', 10 h';
     const issue = S.issue === 'choisit' || S.issue === 'reflechit' || S.issue === 'plus_tard' ? S.issue : null;
 
@@ -1106,10 +1115,14 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const ATTEND = ['À réserver', 'À prendre'];
     const sDit = (e: any, plus?: any) => (e ? 'font-size:14px;line-height:1.35;white-space:nowrap;' + (ATTEND.indexOf(e) >= 0 ? 'color:#7C4C2C;font-weight:500' : 'color:#4A4D6B') + (plus || '') : 'display:none');
     const docProg = prog.map((x) => {
-      const quoi = (x.quoi.length > 1 ? x.quoi.filter((t: any) => t !== 'Votre venue') : x.quoi.slice()).sort((p: any, q: any) => rangDe(p) - rangDe(q)); const d = x.w > 0 && place && !autre(x.w) ? dans(7 * x.w, place) : null;
-      return { w: x.w, quand: x.w < 0 ? 'Avant la création' : !x.w ? (place ? jourDit(place) + ' · ' + HEURES[dateI] : 'Votre séance') : autre(x.w) ? 'Un autre jour' : d ? jourDit(d) : 'Dans ' + x.w + ' semaines', quoi: quoi.join(' · '), etat: x.etat, dit: x.etat.indexOf('Dans v') === 0 ? 'Au devis' : x.etat,
-        date: x.w < 0 ? 'Avant' : autre(x.w) ? 'Un autre jour' : d ? jourMois(d) : x.w + ' semaines', sous: x.w < 0 ? 'la création' : autre(x.w) ? 'après le défaisage' : d ? jourNom(d) : 'après votre séance', titre: quoi[0], plus: quoi.slice(1).map((t: any) => ({ t })), sPlus: quoi.length > 1 ? 'display:flex;flex-wrap:wrap;gap:6px' : 'display:none', sEtat: sDit(x.etat, ';padding-top:6px'),
-        sPoint: 'flex:0 0 auto;width:11px;height:11px;box-sizing:border-box;margin-top:11px;border-radius:2px;border:1px solid ' + (x.etat === 'À réserver' ? '#B97A4A' : '#1E2150') + ';background:' + (x.etat === 'À réserver' ? '#FFFFFF' : '#1E2150'), sFil: 'flex:1 1 auto;width:1px;background:#D3D5E5' };
+      const quoi = (x.quoi.length > 1 ? x.quoi.filter((t: any) => t !== 'Votre venue') : x.quoi.slice()).sort((p: any, q: any) => rangDe(p) - rangDe(q));
+      /* Posée au Carnet, la venue dit son jour ; la Retouche comprise se reconnaît à son nom, quelle que soit sa semaine. */
+      const posee = x.w > 0 ? poseeDe(x.w, quoi.indexOf('Retouche') >= 0) : null; const dP = posee ? dateIso(posee.iso) : null;
+      const d = dP || (x.w > 0 && place && !autre(x.w) ? dans(7 * x.w, place) : null);
+      const etat = dP && x.etat !== 'Comprise' ? 'Réservée' : x.etat;
+      return { w: x.w, quand: x.w < 0 ? 'Avant la création' : !x.w ? (place ? jourDit(place) + ' · ' + HEURES[dateI] : 'Votre séance') : dP ? jourDit(dP) + ' · ' + posee.heure : autre(x.w) ? 'Un autre jour' : d ? jourDit(d) : 'Dans ' + x.w + ' semaines', quoi: quoi.join(' · '), etat, dit: etat.indexOf('Dans v') === 0 ? 'Au devis' : etat,
+        date: x.w < 0 ? 'Avant' : dP ? jourMois(dP) : autre(x.w) ? 'Un autre jour' : d ? jourMois(d) : x.w + ' semaines', sous: x.w < 0 ? 'la création' : dP ? jourNom(dP) + ' · ' + posee.heure : autre(x.w) ? 'après le défaisage' : d ? jourNom(d) : 'après votre séance', titre: quoi[0], plus: quoi.slice(1).map((t: any) => ({ t })), sPlus: quoi.length > 1 ? 'display:flex;flex-wrap:wrap;gap:6px' : 'display:none', sEtat: sDit(etat, ';padding-top:6px'),
+        sPoint: 'flex:0 0 auto;width:11px;height:11px;box-sizing:border-box;margin-top:11px;border-radius:2px;border:1px solid ' + (etat === 'À réserver' ? '#B97A4A' : '#1E2150') + ';background:' + (etat === 'À réserver' ? '#FFFFFF' : '#1E2150'), sFil: 'flex:1 1 auto;width:1px;background:#D3D5E5' };
     });
     const docAvant = docProg.filter((x) => x.w < 0); const docVenues = docProg.filter((x) => x.w > 0);
     docVenues.forEach((x, i) => { if (i === docVenues.length - 1) x.sFil = 'flex:1 1 auto;width:1px;background:transparent'; });
@@ -1125,15 +1138,21 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const hyd = LV.find((l) => l.e === 'Hydratation' || l.e === 'Détox et hydratation'); const hydInc = progDe(LV) && progDe(LV).inc.some((x: any) => x[0] === 'PLT·10·M');
     const vapo = LV.find((l) => l.id === 'pr-vapo-hydra-mist-350-ml'); const recharge = LV.find((l) => l.id === 'ypz4xlx087');
     const ETF = etatDit(); const BR = 'Entre deux venues';
+    /* LES MOTS DE LA CLIENTE (Yéman, 23 décembre 2026 : « le client ne comprend pas les codes de KLƆKLƆ, DÀNDÀN… mets les noms
+       français ») : l'hydratation et le lavage se disent en clair, comme la fiche du Catalogue le dit à une cliente ; la marque
+       reste sur le devis. */
+    const enClairDe = (cl: any, nom: any, sinon: any) => (cl && cl !== nom && !/™/.test(cl) ? maj(cl) : sinon);
+    const clDe = (id: any, sinon: any) => (LG[id] ? enClairDe(LG[id].cl, LG[id].n, sinon) : sinon);
+    const LAVAGE_DE: any = { Essentiel: 'PLT·05·ESS·C', Signature: 'PLT·05·SIG·C', Prestige: 'PLT·05·PRE·C' };
     const fichesDe = (xs: any) => xs.map((x: any) => Object.assign({ d: '', p: '', e: '' }, x)).map((x: any) => Object.assign(x, { v: [x.t, x.d.toLowerCase(), x.p, x.e.toLowerCase()].filter(Boolean).join(' · '), sD: x.d ? 'font-size:14px;line-height:1.4;color:#4A4D6B' : 'display:none', sP: x.p ? 'font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap' : 'display:none', sE: sDit(x.e) }));
     const docHydra = fichesDe((hJ ? [{ k: 'Niveau', t: MOTK.jauge_hydratation[hJ], e: hJ + ' sur 5' }] : [])
-      .concat([Object.assign({ k: 'À la Maison' }, hyd ? { t: hyd.nom, d: hyd.w ? 'Dans ' + hyd.w + ' semaines' : 'À la séance', e: ETF } : hydInc ? { t: 'DÀNDÀN™', e: 'Dans votre forfait' } : cpsDe(LV).ids.some((x: any) => x[0] === 'PLT·10·M') ? { t: 'DÀNDÀN™', e: 'Compris dans l’acte' } : hJ && hJ <= 3 ? { t: 'DÀNDÀN™ Léger', d: 'Prochaine venue', p: fmt(prix('PLT·10·L')), e: 'À réserver' } : { t: 'DÀNDÀN™', d: 'Un par trimestre', p: fmt(prix('PLT·10·M')), e: 'À réserver' })])
+      .concat([Object.assign({ k: 'À la Maison' }, hyd ? { t: enClairDe(hyd.cl, hyd.nom, 'Soin hydratant'), d: hyd.w ? 'Dans ' + hyd.w + ' semaines' : 'À la séance', e: ETF } : hydInc ? { t: clDe('PLT·10·M', 'Soin hydratant'), e: 'Dans votre forfait' } : cpsDe(LV).ids.some((x: any) => x[0] === 'PLT·10·M') ? { t: clDe('PLT·10·M', 'Soin hydratant'), e: 'Compris dans l’acte' } : hJ && hJ <= 3 ? { t: clDe('PLT·10·L', 'Soin hydratant léger'), d: 'Prochaine venue', p: fmt(prix('PLT·10·L')), e: 'À réserver' } : { t: clDe('PLT·10·M', 'Soin hydratant'), d: 'Un par trimestre', p: fmt(prix('PLT·10·M')), e: 'À réserver' })])
       .concat([Object.assign({ k: 'Chez vous', t: 'Vapo Hydra Mist', d: BR }, vapo ? { e: etatDit(vapo) } : has(R.hydra_chez_elle, 'Vapo Hydra') ? { e: 'Déjà chez vous' } : { p: fmt(prix('pr-vapo-hydra-mist-350-ml')), e: 'À prendre' })])
       .concat(recharge ? [{ k: 'Chez vous', t: 'Recharge du Vapo', e: etatDit(recharge) }] : []));
     const trousse = LV.some((l) => l.id === 'prod-trousse-mnd') || !!(progDe(LV) && progDe(LV).inc.some((x: any) => x[0] === 'prod-trousse-mnd'));
     const lav = LV.find((l) => l.e === 'Lavage'); const shamp = LV.find((l) => l.id === '8vx6ngqybx'); const cours = LV.find((l) => l.e === 'Cours');
     const rythmeL = !seule || !R.lavage_rythme ? '' : R.lavage_rythme === 'Deux semaines' ? 'Toutes les deux semaines' : String(R.lavage_rythme);
-    const docLavage = vide(R.lavage_qui) ? [] : fichesDe((maison ? [Object.assign({ k: 'À la Maison' }, lav ? { t: lav.nom, d: lav.ven ? 'À chaque venue' : lav.w ? 'Dans ' + lav.w + ' semaines' : 'À la séance', e: etatDit(lav) } : LV.some((l) => l.inc && contient(l, 'Lavage')) ? { t: 'KLƆKLƆ™', e: 'Dans votre forfait' } : { t: 'KLƆKLƆ™' + (R.lavage_maison ? ' ' + R.lavage_maison : ''), e: 'À réserver' })] : [])
+    const docLavage = vide(R.lavage_qui) ? [] : fichesDe((maison ? [Object.assign({ k: 'À la Maison' }, lav ? { t: enClairDe(lav.cl, lav.nom, 'Lavage'), d: lav.ven ? 'À chaque venue' : lav.w ? 'Dans ' + lav.w + ' semaines' : 'À la séance', e: etatDit(lav) } : LV.some((l) => l.inc && contient(l, 'Lavage')) ? { t: 'Lavage', e: 'Dans votre forfait' } : { t: clDe(LAVAGE_DE[R.lavage_maison], 'Lavage à la Maison'), e: 'À réserver' })] : [])
       .concat(seule ? [Object.assign({ k: 'Chez vous', t: 'Shampoing', d: rythmeL }, trousse ? { e: 'Dans votre Trousse MND™' } : shamp ? { e: etatDit(shamp) } : { p: fmt(prix('8vx6ngqybx')), e: 'À prendre' })] : [])
       .concat(seule && R.lavage_sait === 'Non' ? [Object.assign({ k: 'Apprendre' }, cours ? { t: cours.nom, e: etatDit(cours) } : { t: 'Un cours', p: fmt(prix('ACA·INI·DEC')), e: 'À réserver' })] : []));
     const docProps = choix != null ? [] : E.map((p) => ({ nom: p.nom, prix: fmt(p.net), resume: clairDe(p.ls), puce: cons === p.j ? 'Conseillée' : '', sPuce: cons === p.j ? puce('#F1DDC9', '#7C4C2C') : 'display:none',
@@ -1141,7 +1160,9 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const docChoix = choix == null ? [] : [0, 1, 2].map((g) => ({ titre: GT[g], lignes: E[choix].ls.filter((l) => grp(l) === g).map((l) => ({ t: nomDe(l), cl: [maj(l.cl).toLowerCase() === l.nom.toLowerCase() ? '' : maj(l.cl), l.qd ? maj(l.p) : '', l.autreJour ? 'un autre jour' : l.w ? 'dans ' + l.w + ' semaines' : '', l.ex ? 'prix d’exemple' : ''].filter(Boolean).join(' · '), p: l.ded ? 'Déduit' : tigeOfferte(l) ? 'Offerte' : fmt(l.xof) })) })).filter((g) => g.lignes.length);
     const docComptes = comptes.filter((x) => !suivable || (x.k.indexOf('Acompte') !== 0 && x.k.indexOf('Reste') !== 0)).map((x, i) => ({ k: x.k, v: x.v, style: 'display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-top:1px solid ' + (i ? '#F0EADF' : '#1E2150') + ';font-size:' + (i ? '15px' : '17px') + ';font-weight:500' }));
     const prochaineW = (prog.find((x) => x.w > 0) || { w: ry }).w;
-    const prochaineDit = autre(prochaineW) ? 'Un autre jour, pour la création' : place ? maj(jourDit(dans(7 * prochaineW, place))) : 'Dans ' + prochaineW + ' semaines';
+    const prochainePosee = poseeDe(prochaineW); const dProchaine = prochainePosee ? dateIso(prochainePosee.iso) : null;
+    const prochaineDit = dProchaine ? maj(jourDit(dProchaine)) + ' · ' + prochainePosee.heure + (autre(prochaineW) ? ', pour la création' : '')
+      : autre(prochaineW) ? 'Un autre jour, pour la création' : place ? maj(jourDit(dans(7 * prochaineW, place))) : 'Dans ' + prochaineW + ' semaines';
     const suiteCommune = [{ k: 'Votre bilan', v: 'Dans Ma Couronne' }];
     const docSuite = (fid === 'f3' ? [{ k: 'Notre verdict', v: verdictTitre }].concat(R.f3_priorite ? [{ k: 'Quand', v: PRIO[R.f3_priorite] || String(R.f3_priorite) }] : []).concat([{ k: 'La suite', v: verdict === 'Couronne saine' ? 'Votre suivi, toutes les ' + conseille + ' semaines' : verdict === 'Soin' ? 'Votre plan de soin, à réserver' : 'Votre restauration, à réserver' }]).concat(relanceF3 ? [{ k: 'Notre rappel', v: maj(relanceJour) + ' · une fois' }] : [])
       : issue === 'choisit' && choix != null ? [{ k: 'Votre séance', v: place ? maj(jourDit(place)) + ' · ' + HEURES[dateI] : 'À choisir' }, { k: 'Place tenue', v: '24 h' }]

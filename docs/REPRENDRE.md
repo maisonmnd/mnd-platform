@@ -2,6 +2,14 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE BILAN LIT LE CARNET, ET PARLE FRANÇAIS — 23 décembre 2026, SUR LA COPIE, À SERVIR (aucun SQL, aucune fonction, aucun secret)
+
+« Avant d'envoyer change les dates de réservations. Samedi pour le défaisage et lundi pour la création », « La retouche comprise devrait être le 8 janvier », « Au niveau de votre hydratation le client ne comprend pas les codes de Kloklo, dandan... Mets les noms français ? » (Yéman, 23 décembre 2026, écran « Votre programme » et « Votre hydratation » du bilan).
+
+- **Le programme du bilan lisait le calendrier, pas le Carnet.** « Votre programme » calculait chaque venue depuis la séance (+ N semaines) et disait « Un autre jour après le défaisage » pour la création, « Réservée » le lundi quand la séance avait été posée le samedi. Désormais `ContexteRubis.venuesPosees` (rempli par `venuesPoseesDuDevis()` de `rubis-effets-pur.ts`, depuis les rendez-vous de la fiche) impose la date et l'heure réelles : les venues numérotées du devis (`semaineDuDevis > 0`, non annulées, à venir) et la première Retouche à venir de la cliente (`retoucheComprise` ou la prestation retouche). Une venue posée dit « Réservée » et son heure ; la Retouche garde « Comprise » avec sa vraie date ; « Prochaine venue » suit. Sans rendez-vous posé, rien ne change (« Dans N semaines », « Un autre jour »).
+- **Les noms français sur le bilan.** « Votre hydratation » et « Votre lavage » montraient DÀNDÀN™ et KLƆKLƆ™ Essentiel. `enClairDe()` / `clDe()` (`rubis-vue-pur.ts`) prennent l'`enClair` du catalogue (« soin hydratant profond », « lavage fraîcheur »…) et retombent sur « Soin hydratant » / « Lavage » si le catalogue n'en porte pas ou s'il reste un ™. Les noms de marque restent sur le devis et au Trône.
+- **Bancs** : `verifie-rubis` (venue posée → « 28 déc. · Lundi · 10 h 30 · Réservée », iso invalide ignoré, Retouche posée, aucun code de marque dans hydratation/lavage), `verifie-le-carnet-des-consultations` 70/70, `verifie-le-programme-du-devis` 88/88, `banc-rubis` (Chrome) vert, typecheck 0.
+- **Hors code, le même jour** : la séance, la création et la Retouche de la cliente du jour ont été posées au Carnet par le Trône, à des heures choisies par la session faute de place à 10 h 30 (à dire à Yéman).
 ## LA CONSULTATION : LES LIGNES NE SE SUPERPOSENT PLUS, LES « À PRÉVOIR » SE RETIRENT — 23 décembre 2026, EN LIGNE (Trône build 20261223173027 @ 3a64f3dc0 = origin/main, 17:32:51Z, gh-pages trone 3704b77892e0c2b9315fa64bd5d2a470cd50ad81, servi avant : build 20261223165651 @ b81cd6847, gh-pages f15f2efe6 ; `verifie-le-servi` 660/660 identiques, 31 au seul CRLF près ; aucun SQL, aucune fonction, aucun secret)
 
 « Arrange l'UI de la page, sa mise en page. Les écritures sont superposées » puis « avoir l'option de retirer les à prévoir et laisser au besoin » (Yéman, 23 décembre 2026, écran `/la-consultation`, trois propositions côte à côte).

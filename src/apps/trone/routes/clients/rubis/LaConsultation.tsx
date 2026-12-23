@@ -39,7 +39,7 @@ import {
   bilanDeRubis, clienteDeRubis, empreinteDe, etapeDuTelephone, etatDuDevis, ficheApresRubis, heureDite, idDeLaProposition, lienApresLeTrone,
   lignesDuDevis, motDuBilan, noteDeRubis, noteDuDevis, offreDeRubis, offreMarquee, offrePortee, prochainNumeroDeConsultation, rangDeLaProposition, rangDuDevis,
   regardPrisParLeDevis, remisesDuDevisDeRubis, seanceDesLignes, suiteQuiSeDit,
-  REGARD_DU_BILAN, type FaitsDeRubis, type SeancePosee, type TeteDuTrone,
+  REGARD_DU_BILAN, type FaitsDeRubis, type SeancePosee, type TeteDuTrone, venuesPoseesDuDevis,
 } from '../../../../../shared/rubis-effets-pur';
 import { RdvModal, addDaysISO, apptDurationMin, apptNetXof, timeToMin, useServicesById, type RdvInitial } from '../_shared';
 import { placesDuJour, type Occupant } from '../rdv-fluide-pur';
@@ -516,6 +516,8 @@ export default function LaConsultation() {
     consultationPrise: laConsultationPrise,
     /* La remise d'une ligne au-delà de 49 % : la direction seule (L36). */
     direction,
+    /* LE PROGRAMME LIT LE CARNET : les venues de son devis déjà posées (la semaine N), et sa Retouche comprise. */
+    venuesPosees: venuesPoseesDuDevis(devisEcrit ? { id: devisEcrit.id, clientId: devisEcrit.clientId } : null, rdvs, aujourdhui),
     /* L'ARCHIVE : « Dernière consultation », dans sa carte, rouvre la dernière d'un toucher. */
     rouvre: (clientId) => {
       const derniere = sesConsultationsPassees(consultationsRubisStore.get(), clientId, aujourdhui)[0];

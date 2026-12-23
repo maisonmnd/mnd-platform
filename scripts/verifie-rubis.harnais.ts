@@ -37,8 +37,7 @@ import {
   bilanDeRubis, clienteDeRubis, etatDuDevis, ficheApresRubis, heureDite, lignesDuDevis, motDuBilan, noteDeRubis, noteDuDevis,
   prochainNumeroDeConsultation, rangDuDevis, regardPrisParLeDevis, remisesDuDevisDeRubis, seanceDesLignes, suiteQuiSeDit,
   ACOMPTE_DE_RUBIS_PCT, empreinteDe, etapeDuTelephone, idDeLaProposition, lienApresLeTrone, marqueDeLOffre, offreDeRubis, offreMarquee, offrePortee, rangDeLaProposition,
-  REGARD_DU_BILAN, type FaitsDeRubis,
-} from '../src/shared/rubis-effets-pur';
+  REGARD_DU_BILAN, type FaitsDeRubis, venuesPoseesDuDevis } from '../src/shared/rubis-effets-pur';
 import {
   acompteAttendu, lignesDuChoix, lignesDuModele, pageDuDevisEnDirect, totalDeLOffre, totalDeLaPieceDuDevis, type OffreDuDevis,
 } from '../src/shared/devis-en-direct';
@@ -171,6 +170,9 @@ for (const etat of balayage()) {
   let v: ReturnType<typeof rend>;
   try { v = rend(etat); rendus++; } catch (e) { note(`le moteur casse : ${(e as Error).message}`, etat); continue; }
   const f = v.aEcrire as FaitsDeRubis;
+  /* Les mots de la cliente (23 décembre 2026) : l'hydratation et le lavage se disent en clair, jamais par un code de la marque. */
+  const codesDeLaMarque = [...f.doc.hydratation, ...f.doc.lavage].map((x) => x.t).filter((t) => /™|KLƆKLƆ|DÀNDÀN/.test(t));
+  if (codesDeLaMarque.length) note(`un code de la marque dans l'hydratation ou le lavage : ${codesDeLaMarque.join(' · ')}`, etat);
   if (f.aDevis && f.propositions.length) {
     devisVus++;
     if (f.propositions.length < 2 || f.propositions.length > 4) note(`${f.propositions.length} proposition(s)`, etat);
@@ -356,6 +358,52 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     bilanDeRubis(choisi, { ...fiche, seance: memeJour }).prochaineVisite,
   ]);
   dit('… sans place, « Dans N semaines » reste', true, [reflechit, nonPrix, ailleurs].every((f) => !!f.place || bilanDeRubis(f, fiche).prochaineVisite === f.doc.prochaine));
+
+  /* ══ LE PROGRAMME LIT LE CARNET (23 décembre 2026) ═══════════════════
+     « Samedi pour le défaisage, lundi pour la création, la Retouche comprise
+     le 8 janvier. » Une venue posée au Carnet dit son jour et son heure ;
+     sans elle, la date calculée reste. */
+  {
+    const sansCarnet = rend({ ...SUIVI, issue: 'choisit', choix: 1, date: 1 });
+    const venues = (sansCarnet.docVenues as { w: number; date: string; sous: string; etat: string; titre: string }[]);
+    const premiere = venues.find((x) => x.w > 0);
+    dit('le programme a une venue d après à dater', true, !!premiere);
+    if (premiere) {
+      const posees = [{ semaine: premiere.w, iso: '2026-12-28', heure: '10 h 30' }, { semaine: 0, iso: '2027-01-08', heure: '9 h', retouche: true }];
+      const avec = rend({ ...SUIVI, issue: 'choisit', choix: 1, date: 1 }, donnees(), contexte({ venuesPosees: posees }));
+      const v2 = (avec.docVenues as { w: number; date: string; sous: string; etat: string; quand: string; titre: string }[]);
+      const laMeme = v2.find((x) => x.w === premiere.w);
+      dit('… posée au Carnet, la venue prend son jour, son heure et « Réservée »', ['28 déc.', 'Lundi · 10 h 30', 'Réservée', 'lun. 28 déc. · 10 h 30'], [laMeme?.date, laMeme?.sous, laMeme?.etat, laMeme?.quand]);
+      dit('… les autres venues gardent leur date calculée', venues.filter((x) => x.w !== premiere.w).map((x) => [x.w, x.date, x.etat]), v2.filter((x) => x.w !== premiere.w && !/Retouche/.test(x.titre)).map((x) => [x.w, x.date, x.etat]));
+      const retouche = v2.find((x) => /Retouche/.test(x.titre));
+      dit('… la Retouche posée prend son jour, et reste comprise', retouche ? ['8 janv.', 'Vendredi · 9 h', retouche.etat === 'Comprise' ? 'Comprise' : 'Au devis'] : 'pas de Retouche', retouche ? [retouche.date, retouche.sous, retouche.etat] : 'pas de Retouche');
+      const fAvec = avec.aEcrire as FaitsDeRubis;
+      dit('… la prochaine visite du bilan dit le jour posé', true, fAvec.doc.prochaine.startsWith('Lun. 28 déc. · 10 h 30'));
+      const tordue = rend({ ...SUIVI, issue: 'choisit', choix: 1, date: 1 }, donnees(), contexte({ venuesPosees: [{ semaine: premiere.w, iso: 'demain', heure: '' }] }));
+      dit('… une venue sans jour lisible ne change rien', [premiere.date, premiere.sous], [(tordue.docVenues as typeof v2).find((x) => x.w === premiere.w)?.date, (tordue.docVenues as typeof v2).find((x) => x.w === premiere.w)?.sous]);
+    }
+    /* Une création : sa Retouche comprise est au programme ; posée au Carnet, elle prend son jour. */
+    const CREA: EtatRubis = { client: 'c-a', bilan: 0, locks: 120, longueur: 0, rep: {}, temps: 3, issue: 'choisit', choix: 0, date: 1 };
+    const creaSans = rend(CREA);
+    const retoucheCalculee = (creaSans.docVenues as { w: number; date: string; titre: string; etat: string }[]).find((x) => /Retouche/.test(x.titre));
+    dit('une création a sa Retouche comprise au programme', true, !!retoucheCalculee && retoucheCalculee.w > 0);
+    const creaAvec = rend(CREA, donnees(), contexte({ venuesPosees: [{ semaine: 0, iso: '2027-01-08', heure: '9 h', retouche: true }] }));
+    const retouchePosee = (creaAvec.docVenues as { w: number; date: string; sous: string; titre: string; etat: string }[]).find((x) => /Retouche/.test(x.titre));
+    dit('… posée au Carnet, elle prend son jour et garde son état', [true, '8 janv.', 'Vendredi · 9 h', retoucheCalculee?.etat], [!!retouchePosee, retouchePosee?.date, retouchePosee?.sous, retouchePosee?.etat]);
+    const rdvs = [
+      { id: 'r1', clientId: 'c-k', devisId: 'd1', status: 'confirmé', date: '2026-12-28', time: '10:30', semaineDuDevis: 1 },
+      { id: 'r0', clientId: 'c-k', devisId: 'd1', status: 'confirmé', date: '2026-12-26', time: '10:30' },
+      { id: 'ra', clientId: 'c-k', devisId: 'd1', status: 'annulé', date: '2026-12-29', time: '10:30', semaineDuDevis: 2 },
+      { id: 'rr', clientId: 'c-k', status: 'confirmé', date: '2027-01-08', time: '09:00', serviceIds: ['sv-retouches-post-reprise'] },
+      { id: 'rp', clientId: 'c-k', status: 'honoré', date: '2026-11-02', time: '09:00', retoucheComprise: true },
+      { id: 'rx', clientId: 'c-z', status: 'confirmé', date: '2027-01-05', time: '09:00', retoucheComprise: true },
+    ];
+    dit('les venues posées d un devis : la semaine N, puis la Retouche à venir de cette tête', [
+      { semaine: 1, iso: '2026-12-28', heure: '10 h 30' }, { semaine: 0, iso: '2027-01-08', heure: '9 h', retouche: true },
+    ], venuesPoseesDuDevis({ id: 'd1', clientId: 'c-k' }, rdvs, '2026-12-23'));
+    dit('… sans devis, rien ; un autre devis, rien que sa Retouche', [[], [{ semaine: 0, iso: '2027-01-08', heure: '9 h', retouche: true }]],
+      [venuesPoseesDuDevis(null, rdvs, '2026-12-23'), venuesPoseesDuDevis({ id: 'd2', clientId: 'c-k' }, rdvs, '2026-12-23')]);
+  }
   dit('les bilans de consultation ont leur série', ['MND-BC-2026-0008', 'MND-BC-2027-0001'], [
     prochainNumeroDeConsultation([{ numero: 'MND-BC-2026-0007' }, { numero: 'MND-BS-2026-0099' }, { numero: 'MND-BC-2025-0031' }, {}], 2026),
     prochainNumeroDeConsultation([{ numero: 'MND-BC-2026-0007' }], 2027),

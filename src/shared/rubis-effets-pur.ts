@@ -28,6 +28,7 @@ import { LIBELLE_DE_LA_CONSULTATION_DEDUITE } from './devis-remis-pur';
 import { ligneDeLaPrivee } from './devis-lisible-pur';
 import { JOURS_DU_REGARD, REGARD_ACCUEIL, REGARD_ORIGINE } from './regard-deduit-pur';
 import { REGARDS } from './prochaine-marche-pur';
+import { RETOUCHE_ADULTE, RETOUCHE_KIDS } from './retouche-comprise-pur';
 
 export type LigneEcrite = {
   id: string; nom: string; clair: string; n: number; u: number; xof: number; w: number;
@@ -518,6 +519,42 @@ export const heureDite = (hhmm: string): string => {
   if (!m) return '';
   return `${+m[1]} h${m[2] === '00' ? '' : ` ${m[2]}`}`;
 };
+
+/* ── LE PROGRAMME LIT LE CARNET (23 décembre 2026) ─────────────────────
+   « Samedi pour le défaisage, lundi pour la création, la Retouche comprise
+   le 8 janvier » (Yéman). Le bilan montrait des dates calculées (la création
+   « un autre jour », la Retouche à cinq semaines) : quand la Maison a posé
+   les venues au Carnet, c'est le Carnet qui parle. */
+
+/** Ce que cette lecture attend d'un rendez-vous. */
+export type RdvPourLeProgramme = {
+  id: string; clientId?: string; devisId?: string; status?: string; date?: string; time?: string;
+  semaineDuDevis?: number; serviceIds?: readonly string[]; retoucheComprise?: boolean;
+};
+
+/** LES VENUES POSÉES D'UN DEVIS : la semaine N (`semaineDuDevis`) de ce devis,
+    et la première Retouche comprise à venir de cette tête (celle que la
+    clôture pose d'office, ou qu'un rendez-vous porte par sa prestation).
+    Un rendez-vous annulé, sans jour, ou d'un jour passé, ne compte pas. */
+export function venuesPoseesDuDevis(
+  devis: { id: string; clientId: string } | null | undefined,
+  rdvs: readonly RdvPourLeProgramme[],
+  aujourdhui: string,
+): { semaine: number; iso: string; heure: string; retouche?: boolean }[] {
+  if (!devis) return [];
+  const vivants = rdvs.filter((a) => a.status !== 'annulé' && /^\d{4}-\d{2}-\d{2}/.test(String(a.date ?? '')) && String(a.date).slice(0, 10) >= aujourdhui);
+  const venues: { semaine: number; iso: string; heure: string; retouche?: boolean }[] = vivants
+    .filter((a) => a.devisId === devis.id && Math.round(Number(a.semaineDuDevis) || 0) > 0)
+    .map((a) => ({ semaine: Math.round(Number(a.semaineDuDevis)), iso: String(a.date).slice(0, 10), heure: heureDite(String(a.time ?? '')) }))
+    .sort((p, q) => p.semaine - q.semaine || p.iso.localeCompare(q.iso));
+  const retouche = vivants
+    .filter((a) => a.clientId === devis.clientId && !(a.devisId === devis.id && Math.round(Number(a.semaineDuDevis) || 0) > 0)
+      && (a.retoucheComprise === true || (a.serviceIds ?? []).some((id) => id === RETOUCHE_ADULTE || id === RETOUCHE_KIDS)))
+    .sort((p, q) => String(p.date).localeCompare(String(q.date)) || String(p.time ?? '').localeCompare(String(q.time ?? '')))[0];
+  return retouche
+    ? venues.concat([{ semaine: 0, iso: String(retouche.date).slice(0, 10), heure: heureDite(String(retouche.time ?? '')), retouche: true }])
+    : venues;
+}
 
 const ilYA = (jours: number): string => {
   if (jours <= 0) return 'aujourd’hui';
