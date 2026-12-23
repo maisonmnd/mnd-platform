@@ -82,6 +82,8 @@ export type ContexteRubis = {
   consultation?: (fiche: string | null) => number;
   /** le prix de la consultation qu'elle a vraiment prise (30 jours, pas encore déduite), 0 sinon */
   consultationPrise?: number;
+  /** LA DIRECTION EST AU FAUTEUIL (23 décembre 2026) : une remise de ligne au-delà de 49 % passe ; sinon la ligne garde son prix */
+  direction?: boolean;
   /** L'ARCHIVE (23 décembre 2026) : rouvrir la dernière consultation de cette tête (le Trône) */
   rouvre?: (clientId: string) => void;
 };
@@ -107,9 +109,9 @@ export function asseoirLaCliente(S: EtatRubis, c: { cle: string | number; locks?
   if (S.client === c.cle) return null;
   const RAZ = { issue: null, choix: null, date: null, motif: null, envoye: false };
   const br = Object.assign({}, S.brouillons || {});
-  if (S.client != null && S.bilan != null) br[S.client] = { locks: S.locks, longueur: S.longueur, bilan: S.bilan, rep: S.rep || {}, recompte: S.recompte, bloc: S.bloc, exp: S.exp, rem: S.rem, prixO: S.prixO };
+  if (S.client != null && S.bilan != null) br[S.client] = { locks: S.locks, longueur: S.longueur, bilan: S.bilan, rep: S.rep || {}, recompte: S.recompte, bloc: S.bloc, exp: S.exp, rem: S.rem, prixO: S.prixO, remises: S.remises };
   const b = br[c.cle as string]; delete br[c.cle as string];
-  return Object.assign({}, RAZ, { client: c.cle, locks: c.locks, longueur: c.longueur, bilan: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: null, temps: 0, exp: null, loin: 0, rem: '', prixO: {} }, b || {}, { brouillons: br });
+  return Object.assign({}, RAZ, { client: c.cle, locks: c.locks, longueur: c.longueur, bilan: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: null, temps: 0, exp: null, loin: 0, rem: '', prixO: {}, remises: {}, remLigne: null }, b || {}, { brouillons: br });
 }
 
 export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any {
@@ -564,9 +566,28 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     };
     const ouvreParUnDefaisage = (ls: any) => ls.some((l: any) => l.e === 'Défaisage' && l.w === 0)
       && ls.some((l: any) => l.w === 0 && (l.e === 'Création' || (l.inc && l.inc.some((x: any) => eDe(x[0]) === 'Création'))));
+    /* LA REMISE PAR LIGNE (Yéman, 23 décembre 2026) : « si je veux donner une remise de 50 % au WÈWÈ Détox, je fais
+       comment ? ». Elle se tape sur la ligne, en pourcentage ou en francs, et suit la prestation dans chaque proposition où
+       elle paraît, comme un prix « pour elle ». Le net d'un pourcentage monte au 500 F supérieur, comme la remise du devis ;
+       une ligne « à chaque venue » la prend sur chaque venue. Au-delà de 49 % (L36), la direction seule : sans elle, la ligne
+       garde son prix et le dit. La ligne garde son brut (`brut`) et sa remise en francs (`rl`) : la pièce les écrit tels quels. */
+    const remises = S.remises || {};
+    const TROP_LIGNE = `Plus de ${REMISE_SANS_LA_DIRECTION_PCT} % : la direction accorde.`;
+    const litLaRemise = (t: any) => { const m = /^([0-9]+(?:[.,][0-9]+)?)(%|F|FCFA)?$/i.exec(String(t || '').trim().replace(/\s/g, '')); if (!m) return null; const v = Number(m[1].replace(',', '.')); return v > 0 ? { v, pct: m[2] ? m[2].toUpperCase() === '%' : v <= 100 } : null; };
+    const remiseSur = (t: any, r: any) => (!(t > 0) ? 0 : r.pct ? t - Math.min(t, Math.ceil((t - (t * r.v) / 100) / 500 - 1e-9) * 500) : Math.min(t, Math.round(r.v)));
+    const tropPourLaLigne = (t: any, r: any) => !ctx.direction && (r.pct ? r.v > REMISE_SANS_LA_DIRECTION_PCT : Math.round(r.v) > Math.floor((t * REMISE_SANS_LA_DIRECTION_PCT) / 100));
+    const avecLaRemise = (l: any) => {
+      const r = litLaRemise(remises[l.id]);
+      if (!r || l.ded || !(l.xof > 0)) return l;
+      const brut = l.xof; const base = l.ven ? l.u : brut;
+      if (tropPourLaLigne(base, r)) return Object.assign({}, l, { remNon: TROP_LIGNE });
+      const rl = l.ven ? l.n * remiseSur(l.u, r) : remiseSur(brut, r);
+      if (!(rl > 0)) return l;
+      return Object.assign({}, l, { brut, rl, xof: brut - rl, remDit: r.pct ? '− ' + String(r.v).replace('.', ',') + '\u00A0%' : '− ' + fmt(l.ven ? rl / l.n : rl) + (l.ven ? ' la venue' : '') });
+    };
     const P: any[][] = P0.map((ls) => dansLOrdre(!ouvreParUnDefaisage(ls) ? ls : ls.map((l: any) => (
       l.ded || l.g === 'm' || (l.w === 0 && ['Défaisage', 'Lavage', 'Détox', 'Détox et hydratation'].indexOf(l.e) >= 0) ? l
-        : Object.assign({}, l, { w: l.w + 1, w0: l.w, autreJour: l.w === 0 })))));
+        : Object.assign({}, l, { w: l.w + 1, w0: l.w, autreJour: l.w === 0 })))).map(avecLaRemise));
     const aMain = (i: any) => { const e = edits[i] || {}; return !!((e.ret || []).length || (e.aj || []).length || (e.libres || []).length); };
     const surMesureMain = aDevis && aMain(SM);
     const T = P.map(tot);
@@ -658,7 +679,9 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const GT = [hz === 'trimestre' && fam === 'racines' ? 'Les venues' : 'La séance', 'Ensuite', 'Chez vous'];
     const qDe = (l: any) => (l.qd ? ' · ' + l.qd : l.n > 1 ? ' × ' + l.n : ''); const nomDe = (l: any) => l.nom + (l.qd ? '' : qDe(l)); const bes = (l: any) => l.nst || l.n; const nomSt = (l: any, q: any) => (l.nst ? 'paquet' + (q > 1 ? 's' : '') + ' de cheveux naturels' : l.nom);
     const stockDit = (l: any) => { if (!l.pdt || typeof l.st !== 'number') return ''; const manque = Math.max(0, bes(l) - l.st); return manque ? (l.st ? l.st + ' en stock · ' : '') + manque + ' à commander' : ''; };
-    const sousDe = (l: any) => [l.cy ? venuesDe(l.inc) + ' · au lieu de ' + fmt(separement(l.id)) : l.ded ? 'Avant la création · ' + fmt(l.u) + ', déduits sous 45 jours' : l.p, l.autreJour ? 'un autre jour' : l.w ? 'dans ' + l.w + ' semaines' : '', l.ven ? 'à chaque venue' : '', stockDit(l), l.ex ? 'prix d’exemple' : ''].filter(Boolean).join(' · ');
+    /* La remise d'une ligne se dit sous elle : « 22 000 F − 50 % » ; refusée, la raison s'y lit. */
+    const remiseDite = (l: any) => (l.rl ? fmt(l.brut) + ' ' + l.remDit : l.remNon || '');
+    const sousDe = (l: any) => [l.cy ? venuesDe(l.inc) + ' · au lieu de ' + fmt(separement(l.id)) : l.ded ? 'Avant la création · ' + fmt(l.u) + ', déduits sous 45 jours' : l.p, remiseDite(l), l.autreJour ? 'un autre jour' : l.w ? 'dans ' + l.w + ' semaines' : '', l.ven ? 'à chaque venue' : '', stockDit(l), l.ex ? 'prix d’exemple' : ''].filter(Boolean).join(' · ');
     const clairDe = (ls: any) => ls.map((l: any) => maj(l.cl) + qDe(l)).join(' · ');
     const minutes = (ls: any) => ls.filter((l: any) => !l.pdt && !l.ded && l.w === 0).reduce((s: any, l: any) => s + (l.m || 0), 0);
     const suitesDe = (ls: any) => ls.filter((l: any) => l.inc && l.w === 0).reduce((a: any, l: any) => a.concat(l.inc.map((x: any) => x[1])), []).filter((w: any, i: any, a: any) => w > 0 && a.indexOf(w) === i).length;
@@ -862,7 +885,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       const ins = E.map((p) => p.ls.find((l) => l.k === k) || null); const pres = ins.filter(Boolean); const ref = pres[pres.length - 1];
       const neuf = !!S.dernier && pres.some((l) => l.src === S.dernier || l.src2 === S.dernier);
       const noms = pres.map((l) => l.nom).filter((n, i, a) => a.indexOf(n) === i);
-      return { g: grp(ref), nom: ref.e + (ref.n > 1 && !ref.qd ? ' × ' + ref.n : '') + (ref.autreJour ? (pres.every((l: any) => l.autreJour) ? ' · autre jour' : '') : ref.w ? ' · sem. ' + ref.w : ''), pq: maj((noms.length > 1 ? [noms.join(' → ')] : [ref.nom === ref.e ? '' : ref.nom, ref.p]).concat([ref.ex ? 'prix d’exemple' : '', ref.ded ? fmt(ref.u) + ', déduits' : '', stockDit(ref)]).filter(Boolean).join(' · ')),
+      return { g: grp(ref), nom: ref.e + (ref.n > 1 && !ref.qd ? ' × ' + ref.n : '') + (ref.autreJour ? (pres.every((l: any) => l.autreJour) ? ' · autre jour' : '') : ref.w ? ' · sem. ' + ref.w : ''), pq: maj((noms.length > 1 ? [noms.join(' → ')] : [ref.nom === ref.e ? '' : ref.nom, ref.p]).concat([remiseDite(ref), ref.ex ? 'prix d’exemple' : '', ref.ded ? fmt(ref.u) + ', déduits' : '', stockDit(ref)]).filter(Boolean).join(' · ')),
         cells: ins.map((l) => ({ t: l ? prixDit(l) : '—', style: cellule(!!l, neuf) })),
         style: 'display:flex;gap:6px;align-items:flex-start;padding:7px 6px 7px 8px;border-left:3px solid ' + (neuf ? '#B97A4A' : 'transparent') + ';background:' + (neuf ? '#FAF1E9' : 'transparent') };
     });
@@ -916,7 +939,18 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         puce: choisi ? 'Son choix' : conseil ? 'Conseillée' : '', sPuce: choisi ? puce('#1E2150', '#F6F1E7') : conseil ? puce('#F1DDC9', '#7C4C2C') : 'display:none',
         groupes: [0, 1, 2].map((g) => ({ titre: GT[g], lignes: p.ls.filter((l) => grp(l) === g).map((l) => ({ t: nomDe(l), pq: sousDe(l), p: prixDit(l),
           ret: () => poseEdit(p.i, (x: any) => { if (l.libre) { x.libres = x.libres.filter((id: any) => id !== l.id); return x; } const cles = (l.de || [l.id]).map((id: any) => id + '@' + (l.w0 ?? l.w)); const avantN = x.aj.length; if (l.ajoute) x.aj = x.aj.filter((k: any) => cles.indexOf(k) < 0); if (x.aj.length === avantN && x.ret.indexOf(l.k) < 0) x.ret.push(l.k); return x; }),
-          sRet: ajusteOn && !estActe(l) ? 'flex:0 0 auto;width:44px;height:44px;margin:-10px -8px -10px 0;border:0;background:transparent;color:#7C4C2C;font-size:20px;line-height:1' : 'display:none' })) })).filter((g) => g.lignes.length),
+          sRet: ajusteOn && !estActe(l) ? 'flex:0 0 auto;width:44px;height:44px;margin:-10px -8px -10px 0;border:0;background:transparent;color:#7C4C2C;font-size:20px;line-height:1' : 'display:none',
+          /* La remise de la ligne : un bouton en ajustant, qui ouvre son champ sous la ligne ; posée, il la dit. */
+          remOn: () => ctx.pose({ remLigne: S.remLigne === l.id ? null : l.id }),
+          remLabel: l.rl ? l.remDit : 'Remise',
+          sRemOn: ajusteOn && !l.ded && (l.xof > 0 || l.rl) ? 'flex:0 0 auto;font:inherit;font-size:13px;font-weight:500;min-height:44px;margin:-10px 0;padding:0 10px;border-radius:3px;border:1px ' + (l.rl || l.remNon || S.remLigne === l.id ? 'solid #B97A4A' : 'dashed #7B82AD') + ';background:#FFFFFF;color:#7C4C2C;white-space:nowrap' : 'display:none',
+          aRemise: ajusteOn && S.remLigne === l.id,
+          remVal: remises[l.id] || '',
+          onRem: (ev: any) => ctx.pose({ remises: Object.assign({}, remises, { [l.id]: String(ev.target.value || '').slice(0, 12) }), envoye: false, dernier: null, avant: null }),
+          remOff: () => { const x = Object.assign({}, remises); delete x[l.id]; ctx.pose({ remises: x, remLigne: null, envoye: false }); },
+          sRemOff: remises[l.id] ? 'font:inherit;font-size:14px;font-weight:500;min-height:44px;padding:6px 12px;border-radius:3px;border:1px solid #7B82AD;background:#FFFFFF;color:#131532' : 'display:none',
+          remNote: l.remNon ? l.remNon : l.rl ? fmt(l.brut) + ' ' + l.remDit + ' · ' + fmt(l.xof) : remises[l.id] ? 'Un pourcentage ou un montant : 10 %, 5 000 F.' : '',
+          sRemNote: 'font-size:13px;line-height:1.4;' + (l.remNon ? 'font-weight:500;color:#7C4C2C' : 'color:#4A4D6B') })) })).filter((g) => g.lignes.length),
         compris: comprisDit(p.ls).length ? 'Compris : ' + comprisDit(p.ls).join(' · ') : '', sCompris: comprisDit(p.ls).length ? 'font-size:13px;line-height:1.45;color:#4A4D6B' : 'display:none',
         ajuste: ajusteOn && (ajouts.length > 0 || enMain), ajouts, surMesure: sm,
         aCherche: enMain, chercheVal: S.cherche || '', onCherche: (ev: any) => ctx.pose({ cherche: String(ev.target.value || '').slice(0, 40) }), trouves,
@@ -1120,7 +1154,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const aPayer = netChoisi - deduit;
     const parW: any = {}; const nomsW: any = {};
     const ajoute = (w: any, x: any, l: any) => { parW[w] = (parW[w] || 0) + x; (nomsW[w] = nomsW[w] || []).push(l.nom); };
-    SL.forEach((l) => { if (l.ded) return; if (l.ven && l.ws && l.ws.length) l.ws.forEach((w: any) => ajoute(w, l.u, l)); else ajoute(l.w, l.xof, l); });
+    SL.forEach((l) => { if (l.ded) return; if (l.ven && l.ws && l.ws.length) l.ws.forEach((w: any) => ajoute(w, l.u - (l.rl ? l.rl / l.n : 0), l)); else ajoute(l.w, l.xof, l); });
     const essaiL = SL.find((l) => l.ded);
     const essaiDu = essaiL ? Math.min(prix(essaiL.id), Math.max(0, aPayer - acompte)) : 0;
     /* Remise, consultation, acompte et Essai comptent d'abord sur la séance ; ce qui dépasse passe à la venue suivante */
@@ -1248,7 +1282,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       else if (temps === 1) ctx.pose(dernierBloc ? { temps: 2 } : { bloc: bi + 1 });
       else if (temps === 2) ctx.pose({ temps: 3 });
       else if (temps === 3 && suivable) ctx.pose({ temps: 4 });
-      else ctx.pose(Object.assign({}, RAZ, { temps: 0, client: null, bilan: null, locks: null, longueur: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: null, recherche: '', exp: null, loin: 0, rem: '', prixO: {}, nomN: '', telN: '', homN: false, vers: null, pan: null }));
+      else ctx.pose(Object.assign({}, RAZ, { temps: 0, client: null, bilan: null, locks: null, longueur: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: null, recherche: '', exp: null, loin: 0, rem: '', prixO: {}, remises: {}, remLigne: null, nomN: '', telN: '', homN: false, vers: null, pan: null }));
     };
     const retour = () => { if (temps === 1 && bi > 0) ctx.pose({ bloc: bi - 1 }); else if (temps > 0) ctx.pose({ temps: temps - 1 }); };
     const suiteLabel = temps === 0 ? (Object.keys(rep).length ? 'Reprendre' : 'Commencer') : temps === 1 ? (dernierBloc ? (fid === 'f3' ? 'Voir le verdict' : 'Voir ses propositions') : 'Suivant') : temps === 2 ? 'Remettre le bilan' : temps === 3 && suivable ? 'Voir son suivi' : 'Nouvelle consultation';
@@ -1283,7 +1317,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         pret, locks, longueur: aLg ? lgi : null, recompte: !!S.recompte, calibre: calDit, cm: R.meche_cm || 0, rythme: ry, rythmeConseille: conseille,
         reponses: tous.filter((ch: any) => visible(ch) && !vide(R[ch.id])).map((ch: any) => ({ id: ch.id, q: ch.l || ch.id, v: R[ch.id] })),
         aDevis, conseillee: cons,
-        propositions: aDevis ? E.map((p) => ({ nom: p.nom, total: p.t, remise: p.rem, net: p.net, lignes: p.ls.map((l: any) => ({ id: l.id, nom: l.nom, clair: l.cl, n: l.n, u: l.u, xof: l.xof, w: l.w, ...(l.autreJour ? { autreJour: true } : {}), ven: !!l.ven, ws: l.ws || null, deduit: !!l.ded, produit: !!l.pdt, chezElle: l.g === 'm', forfait: !!l.inc, minutes: l.m || 0, dit: l.qd || '', contient: l.inc ? l.inc.filter((x: any) => !x[2] || true).map((x: any) => (LG[x[0]] ? LG[x[0]].n : eDe(x[0])) + (x[1] ? ' · semaine ' + x[1] : '') + (x[2] ? ' · offert' : '')) : null })) })) : [],
+        propositions: aDevis ? E.map((p) => ({ nom: p.nom, total: p.t, remise: p.rem, net: p.net, lignes: p.ls.map((l: any) => ({ id: l.id, nom: l.nom, clair: l.cl, n: l.n, u: l.u, xof: l.xof, w: l.w, ...(l.autreJour ? { autreJour: true } : {}), ...(l.rl ? { brut: l.brut, remise: l.rl, remiseDit: l.remDit } : {}), ven: !!l.ven, ws: l.ws || null, deduit: !!l.ded, produit: !!l.pdt, chezElle: l.g === 'm', forfait: !!l.inc, minutes: l.m || 0, dit: l.qd || '', contient: l.inc ? l.inc.filter((x: any) => !x[2] || true).map((x: any) => (LG[x[0]] ? LG[x[0]].n : eDe(x[0])) + (x[1] ? ' · semaine ' + x[1] : '') + (x[2] ? ' · offert' : '')) : null })) })) : [],
         remise: rem ? { nom: rem.nom, code: rem.code || '', pct: rem.pct || 0, xof: rem.xof || 0 } : null,
         faite: issueFaite, issue: fid === 'f3' ? (verdict ? 'verdict' : null) : issue, choix, motif: motifI != null ? MOTIFS[motifI][0] : '',
         place: place ? Object.assign({}, LIBRES[dateI]) : null,

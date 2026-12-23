@@ -514,6 +514,8 @@ export default function LaConsultation() {
       return sv && !sv.archived ? sv.priceXof : 0;
     },
     consultationPrise: laConsultationPrise,
+    /* La remise d'une ligne au-delà de 49 % : la direction seule (L36). */
+    direction,
     /* L'ARCHIVE : « Dernière consultation », dans sa carte, rouvre la dernière d'un toucher. */
     rouvre: (clientId) => {
       const derniere = sesConsultationsPassees(consultationsRubisStore.get(), clientId, aujourdhui)[0];

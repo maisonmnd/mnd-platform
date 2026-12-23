@@ -113,6 +113,7 @@ export function reglesDuDevis(s: SourcesDesRegles): SectionDesRegles[] {
       lignes: [
         'Une case au bas du devis : un pourcentage, un montant ou un code. Elle porte sur tout le devis.',
         `Au-delà de ${pct(REMISE_SANS_LA_DIRECTION_PCT)} : la direction.`,
+        'Sur une ligne, en ajustant : « Remise », un pourcentage ou un montant. Elle suit la prestation dans chaque proposition, et la pièce l’écrit en francs à côté du prix. Même limite.',
       ],
     },
     {

@@ -322,13 +322,27 @@ function SesPropositions({ v, telephone }: AvecTelephone) {
                 <div key={j} style={st('display:flex;flex-direction:column;gap:8px')}>
                   <div style={st('font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#4A4D6B')}>{gr.titre}</div>
                   {(gr.lignes || []).map((li: any, k: number) => (
-                    <div key={k} style={st('display:flex;gap:10px;align-items:flex-start')}>
-                      <div style={st('flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px')}>
-                        <span style={st('font-size:15px;line-height:1.3')}>{li.t}</span>
-                        <span style={st('font-size:13px;line-height:1.3;color:#4A4D6B')}>{li.pq}</span>
+                    <div key={k} style={st('display:flex;flex-direction:column;gap:8px')}>
+                      <div style={st('display:flex;gap:10px;align-items:flex-start')}>
+                        <div style={st('flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px')}>
+                          <span style={st('font-size:15px;line-height:1.3')}>{li.t}</span>
+                          <span style={st('font-size:13px;line-height:1.3;color:#4A4D6B')}>{li.pq}</span>
+                        </div>
+                        <span style={st('flex:0 0 auto;font-size:14px;color:#131532;font-variant-numeric:tabular-nums;padding-top:1px')}>{li.p}</span>
+                        <button type="button" onClick={li.remOn} aria-label="Remise sur la ligne" style={st(li.sRemOn)}>{li.remLabel}</button>
+                        <button type="button" onClick={li.ret} aria-label="Retirer la ligne" style={st(li.sRet)}>×</button>
                       </div>
-                      <span style={st('flex:0 0 auto;font-size:14px;color:#131532;font-variant-numeric:tabular-nums;padding-top:1px')}>{li.p}</span>
-                      <button type="button" onClick={li.ret} aria-label="Retirer la ligne" style={st(li.sRet)}>×</button>
+                      {/* la remise de la ligne (23 décembre 2026) : un pourcentage ou un montant, sous la ligne */}
+                      {li.aRemise ? (
+                        <label style={st('display:flex;flex-direction:column;gap:6px;font-size:13px;color:#4A4D6B;padding-left:12px;border-left:3px solid #B97A4A')}>
+                          Remise sur cette ligne
+                          <span style={st('display:flex;flex-wrap:wrap;gap:6px')}>
+                            <input type="text" value={li.remVal ?? ''} onChange={li.onRem} autoComplete="off" placeholder="10 % ou 5 000 F" style={st('width:150px;max-width:100%;font:inherit;font-size:16px;font-weight:400;padding:8px 10px;min-height:44px;box-sizing:border-box;border:1px solid #1E2150;border-radius:3px;background:#FFFFFF;color:#131532')} />
+                            <button type="button" onClick={li.remOff} style={st(li.sRemOff)}>Retirer</button>
+                          </span>
+                          <span style={st(li.sRemNote)}>{li.remNote}</span>
+                        </label>
+                      ) : null}
                     </div>
                   ))}
                 </div>

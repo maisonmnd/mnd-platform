@@ -35,6 +35,8 @@ export type LigneEcrite = {
   forfait: boolean; minutes: number; dit: string; contient: string[] | null;
   /** la création d'après un défaisage : une autre journée (`w` = 1, le jour se choisit au Carnet) */
   autreJour?: boolean;
+  /** LA REMISE DE LA LIGNE (23 décembre 2026) : le brut de la ligne, sa remise en francs (`xof` = `brut` − `remise`), et son mot (« − 50 % ») */
+  brut?: number; remise?: number; remiseDit?: string;
 };
 export type PropositionEcrite = { nom: string; total: number; remise: number; net: number; lignes: LigneEcrite[] };
 export type FicheDite = { k: string; t: string; d: string; e: string };
@@ -108,12 +110,18 @@ export function lignesDuDevis(p: PropositionEcrite, o: {
        ranger. Chaque venue a maintenant sa ligne, à sa semaine (0 = la séance),
        au même prix unitaire : la somme ne bouge pas. */
     const ws = (l.ws ?? []).map((w) => Math.max(0, Math.round(Number(w) || 0)));
-    if (l.ven && !l.deduit && ws.length > 1 && l.u * ws.length === l.xof) {
+    /* LA REMISE DE LA LIGNE (23 décembre 2026) : la pièce écrit le prix brut et la remise en francs à côté
+       (`discountXof`), jamais un prix unitaire maquillé ; le net de la ligne est celui de l'écran au franc près. */
+    const remise = Math.max(0, Math.round(l.remise ?? 0));
+    const remiseDite = remise && l.remiseDit ? `remise ${l.remiseDit}` : '';
+    const parVenue = remise / Math.max(1, ws.length);
+    if (l.ven && !l.deduit && ws.length > 1 && l.u * ws.length === l.xof + remise && Number.isInteger(parVenue)) {
       const clairVenue = pareil(l.clair, label) ? '' : l.clair;
       return ws.map((w) => {
-        const clair = [clairVenue, w > 0 ? `dans ${w} semaines` : ''].filter(Boolean).join(' · ');
+        const clair = [clairVenue, w > 0 ? `dans ${w} semaines` : '', remiseDite].filter(Boolean).join(' · ');
         return {
           id: o.id(), label, qty: 1, unitXof: l.u, discountPct: 0,
+          ...(parVenue > 0 ? { discountXof: parVenue } : {}),
           ...(c.produitId ? { produitId: c.produitId } : {}),
           ...(c.serviceId ? { serviceId: c.serviceId } : {}),
           ...(clair ? { enClair: clair } : {}),
@@ -123,13 +131,15 @@ export function lignesDuDevis(p: PropositionEcrite, o: {
       });
     }
     /* Le prix unitaire tient quand il retombe sur le montant ; sinon la ligne se dit en une fois. */
-    const entier = l.xof === l.u * l.n;
+    const brut = l.xof + remise;
+    const entier = brut === l.u * l.n;
     const qty = l.deduit || !entier ? 1 : Math.max(1, l.n);
-    const unitXof = l.deduit ? 0 : entier ? l.u : l.xof;
+    const unitXof = l.deduit ? 0 : entier ? l.u : brut;
     const quand = l.deduit ? 'avant la création, déduit de la création' : l.ven ? 'à chaque venue' : l.autreJour ? 'un autre jour' : l.w > 0 ? `dans ${l.w} semaines` : '';
-    const clair = [pareil(l.clair, label) ? '' : l.clair, l.dit, quand].filter(Boolean).join(' · ');
+    const clair = [pareil(l.clair, label) ? '' : l.clair, l.dit, quand, l.deduit ? '' : remiseDite].filter(Boolean).join(' · ');
     return [{
       id: o.id(), label, qty, unitXof, discountPct: 0,
+      ...(remise > 0 && !l.deduit ? { discountXof: remise } : {}),
       ...(c.produitId ? { produitId: c.produitId } : {}),
       ...(c.serviceId && !l.deduit ? { serviceId: c.serviceId } : {}),
       ...(clair ? { enClair: clair } : {}),
@@ -228,7 +238,8 @@ function ligneDitePourElle(l: LigneEcrite): string {
   const nom = majuscule((l.clair || l.nom).trim());
   const combien = l.dit ? ` · ${l.dit}` : l.n > 1 ? ` × ${l.n}` : '';
   const quand = l.deduit ? ' · avant la création, déduit' : l.ven ? ' · à chaque venue' : l.autreJour ? ' · un autre jour' : l.w > 0 ? ` · dans ${l.w} semaines` : '';
-  return `${nom}${combien}${quand}`;
+  const remise = l.remise && l.remiseDit ? ` · remise ${l.remiseDit}` : '';
+  return `${nom}${combien}${quand}${remise}`;
 }
 
 /** L'offre que son téléphone reçoit : deux à quatre propositions, la

@@ -42,7 +42,7 @@ import {
 import {
   acompteAttendu, lignesDuChoix, lignesDuModele, pageDuDevisEnDirect, totalDeLOffre, totalDeLaPieceDuDevis, type OffreDuDevis,
 } from '../src/shared/devis-en-direct';
-import { invoiceTotal } from '../src/shared/finance-pur';
+import { invoiceTotal, ligneNetXof } from '../src/shared/finance-pur';
 import type { Invoice } from '../src/shared/finance';
 import { seanceDuDevisAPoser } from '../src/shared/devis-lisible-pur';
 import { LIBELLE_DE_LA_CONSULTATION_DEDUITE } from '../src/shared/devis-remis-pur';
@@ -873,6 +873,57 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     } catch (x) { fautes.push((x as Error).message); }
   }
   dit('8a12 toutes les combinaisons tiennent', [], fautes.slice(0, 5));
+
+  /* ══ 9 · LA REMISE PAR LIGNE (23 décembre 2026) ══════════════════════
+     « Si je veux donner une remise de 50 % au WÈWÈ Détox, je fais comment ? »
+     Elle se tape sur la ligne, suit la prestation dans chaque proposition,
+     et la pièce l'écrit en francs à côté du prix brut : le même franc partout. */
+  {
+    const xofDe = (ff: FaitsDeRubis, i: number, id: string) => ff.propositions[i].lignes.find((l) => l.id === id)?.xof ?? 0;
+    const b4 = xofDe(f, 3, 'ATL·I·MED');
+    const auCinqCents = (x: number) => Math.ceil(x / 500 - 1e-9) * 500;
+    const dir = contexte({ direction: true });
+    const moitie = faitsDe({ ...scene, remises: { 'ATL·I·MED': '50 %' } }, DV, dir);
+    const l4 = moitie.propositions[3].lignes.find((l) => l.id === 'ATL·I·MED')!;
+    dit('9a1 50 % sur la création, par la direction : le net au 500 F supérieur, le brut, la remise en francs, son mot',
+      [auCinqCents(b4 / 2), b4, b4 - auCinqCents(b4 / 2), '− 50\u00A0%'], [l4.xof, l4.brut, l4.remise, l4.remiseDit]);
+    dit('9a2 … la voie baisse d autant, les autres ne bougent pas', [f.propositions[0].total, f.propositions[1].total, f.propositions[2].total, f.propositions[3].total - (l4.remise ?? 0)],
+      moitie.propositions.map((p) => p.total));
+    dit('9a3 … chaque total reste la somme de ses lignes', true, moitie.propositions.every((p) => p.lignes.reduce((n, l) => n + (l.deduit ? 0 : l.xof), 0) === p.total));
+    const sansDir = faitsDe({ ...scene, remises: { 'ATL·I·MED': '50 %' } }, DV);
+    dit('9b1 50 % sans la direction : la ligne garde son prix, sans remise', [b4, undefined], [xofDe(sansDir, 3, 'ATL·I·MED'), sansDir.propositions[3].lignes.find((l) => l.id === 'ATL·I·MED')?.remise]);
+    dit('9b2 … et la carte dit pourquoi', true,
+      chainesDe({ v: rend({ ...scene, ajuste: true, remises: { 'ATL·I·MED': '50 %' } }, DV) }).some((m) => m.includes(`Plus de ${REMISE_SANS_LA_DIRECTION_PCT} % : la direction accorde.`)));
+    dit('9c1 10 % sans la direction : le net monte au 500 F supérieur', auCinqCents(b4 * 0.9), xofDe(faitsDe({ ...scene, remises: { 'ATL·I·MED': '10 %' } }, DV), 3, 'ATL·I·MED'));
+    const francs = faitsDe({ ...scene, remises: { 'ATL·I·MED': '5000' } }, DV).propositions[3].lignes.find((l) => l.id === 'ATL·I·MED')!;
+    dit('9c2 5 000 : en francs, au franc près, dit en francs', [b4 - 5000, 5000, '− 5\u00A0000\u00A0F'], [francs.xof, francs.remise, francs.remiseDit]);
+    dit('9c3 un mot qui n est ni un nombre ni un pourcentage ne change rien', b4, xofDe(faitsDe({ ...scene, remises: { 'ATL·I·MED': 'moitié' } }, DV), 3, 'ATL·I·MED'));
+    /* La pièce : le prix brut, la remise en francs à côté, le net de l'écran au franc près. */
+    const ls = lignesDuDevis(moitie.propositions[3], { cible, id: () => 'l' });
+    const lp = ls.find((l) => l.discountXof)!;
+    dit('9d1 la pièce : la ligne au prix brut, sa remise en francs, dite en clair', [b4, l4.remise, true], [lp.qty * lp.unitXof, lp.discountXof, /remise − 50\u00A0%/.test(lp.enClair ?? '')]);
+    dit('9d2 … le total de la pièce est le net de l écran', moitie.propositions[3].net, ls.reduce((s, l) => s + ligneNetXof(l), 0));
+    const offre9 = offreDeRubis(moitie, { cible, jour: AUJOURDHUI, places: PLACES.map((x) => ({ jour: x.iso, heure: x.heure })) }) as unknown as { modeles: { xof: number; contenu: string[]; lignes: { discountXof?: number }[] }[] };
+    dit('9d3 … son téléphone lit le même net, la remise dite sur la ligne', [moitie.propositions[3].net, true, true],
+      [offre9.modeles[3].xof, offre9.modeles[3].contenu.some((t) => /remise − 50\u00A0%/.test(t)), offre9.modeles[3].lignes.some((l) => l.discountXof === l4.remise)]);
+    /* Elle suit la prestation : la reprise remisée l'est dans chaque voie qui la porte. */
+    const rep9 = faitsDe({ ...scene, remises: { 'ATL·II·L': '10 %' } }, DV);
+    dit('9e1 une remise sur la reprise suit la reprise dans chaque voie', [true, true], [
+      rep9.propositions.some((p) => p.lignes.some((l) => l.id === 'ATL·II·L' && (l.remise ?? 0) > 0)),
+      rep9.propositions.every((p, i) => { const a = f.propositions[i].lignes.find((l) => l.id === 'ATL·II·L'); const b = p.lignes.find((l) => l.id === 'ATL·II·L'); return !a || (!!b && b.xof === auCinqCents(a.xof * 0.9) && b.remise === a.xof - b.xof); })]);
+    /* Le brouillon la garde, comme le prix pour elle. */
+    const T9 = tetes[1] as unknown as { cle: string; locks: unknown; longueur: unknown };
+    const parti = asseoirLaCliente({ ...ETAT_INITIAL, ...scene, remises: { 'ATL·I·MED': '50 %' }, remLigne: 'ATL·I·MED' }, T9)!;
+    dit('9f1 le brouillon garde ses remises de ligne, et le champ ouvert se ferme', [{ 'ATL·I·MED': '50 %' }, {}, null], [parti.brouillons?.['c-k']?.remises, parti.remises, parti.remLigne]);
+    /* L'écran et la page. */
+    const lis9 = (rel: string) => readFileSync(rel, 'utf8').replace(/\r\n/g, '\n');
+    dit('9g1 la carte porte le bouton « Remise » et son champ ; la page dit à Rubis si c est la direction', [true, true, true, true], [
+      /onClick=\{li\.remOn\}/.test(lis9('src/apps/trone/routes/clients/rubis/VueDeRubis.tsx')),
+      /value=\{li\.remVal \?\? ''\} onChange=\{li\.onRem\}/.test(lis9('src/apps/trone/routes/clients/rubis/VueDeRubis.tsx')),
+      /consultationPrise: laConsultationPrise,\n(?:\s*\/\*[^\n]*\*\/\n)?\s*direction,\n/.test(lis9('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
+      /const direction = useEstDirection\(\);/.test(lis9('src/apps/trone/routes/clients/rubis/LaConsultation.tsx'))]);
+    dit('9g2 la page des règles le dit', true, reglesDuDevis({ fiches: [], produits: [], frais: [], argent: (x) => `${x} F` }).some((s) => s.id === 'remise' && s.lignes.some((t) => /Sur une ligne, en ajustant/.test(t))));
+  }
 }
 
 console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);
