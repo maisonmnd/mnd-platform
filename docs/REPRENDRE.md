@@ -21,7 +21,7 @@
 - **Vérification** : typecheck 0 ; `verifie-les-prix-rapides`, dont la comparaison avec le moteur de la Caisse sur plus de 300 cas ; parcours au navigateur, base factice, en 390 et 1280 px. Des 66 bancs qui lisent les fichiers touchés, onze sont rouges, à l'identique sur `origin/main`. Aucun essai sur la vraie base.
 - **Pas couvert** : les abonnements et les produits de la Gamme.
 
-## RÉPARER OU RECOMMENCER, DANS LA CONSULTATION : 23 décembre 2026, PAS ENCORE EN LIGNE (branche `claude/reparation-en-consultation` ; UN SQL à passer avant le Trône : `supabase/reglage_rubis_les_tiges_20261223.sql` ; aucun secret, aucune fonction, aucun modèle Meta ; le Trône seul)
+## RÉPARER OU RECOMMENCER, DANS LA CONSULTATION : 23 décembre 2026, EN LIGNE (`supabase/reglage_rubis_les_tiges_20261223.sql` PASSÉ le 23 décembre, cinq fiches rendues ; aucun secret, aucune fonction, aucun modèle Meta ; Trône publié build 20261223040458 @ ded76c74c, 660/660 servis ; la branche `claude/reparation-en-consultation` est sur `main` ; bancs typecheck 0, verifie-rubis et banc-rubis verts)
 
 « Le client pense venir pour une réparation mais finalement switch pour une nouvelle création » (Yéman, 23 décembre 2026, après une vraie consultation : locks nées ailleurs, tracé à refaire, plus de volume).
 
