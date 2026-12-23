@@ -97,7 +97,7 @@ export const CIBLES_DE_RUBIS = { confort: 1.4, signature: 1.75 } as const;
 export const REMISE_SANS_LA_DIRECTION_PCT = 49;
 export const LOCKS_PAR_PAQUET = 75;
 
-export const ETAT_INITIAL: EtatRubis = { temps: 0, client: null, recherche: '', bilan: null, bloc: 0, locks: null, longueur: null, recompte: false, rep: {}, dernier: null, horizon: null, env: null, ajuste: false, edits: {}, issue: null, choix: null, motif: null, date: null, onglet: 0, module: 0, exp: null, nomN: '', telN: '', homN: false, loin: 0, rem: '', prixO: {}, prixM: {}, brouillons: {} };
+export const ETAT_INITIAL: EtatRubis = { temps: 0, client: null, recherche: '', bilan: null, bloc: 0, locks: null, longueur: null, recompte: false, rep: {}, dernier: null, horizon: null, env: null, ajuste: false, edits: {}, issue: null, choix: null, motif: null, date: null, onglet: 0, module: 0, exp: null, nomN: '', telN: '', homN: false, loin: 0, rem: '', prixO: {}, prixM: {}, prevoirRetires: [], brouillons: {} };
 
 
 
@@ -109,9 +109,9 @@ export function asseoirLaCliente(S: EtatRubis, c: { cle: string | number; locks?
   if (S.client === c.cle) return null;
   const RAZ = { issue: null, choix: null, date: null, motif: null, envoye: false };
   const br = Object.assign({}, S.brouillons || {});
-  if (S.client != null && S.bilan != null) br[S.client] = { locks: S.locks, longueur: S.longueur, bilan: S.bilan, rep: S.rep || {}, recompte: S.recompte, bloc: S.bloc, exp: S.exp, rem: S.rem, prixO: S.prixO, remises: S.remises };
+  if (S.client != null && S.bilan != null) br[S.client] = { locks: S.locks, longueur: S.longueur, bilan: S.bilan, rep: S.rep || {}, recompte: S.recompte, bloc: S.bloc, exp: S.exp, rem: S.rem, prixO: S.prixO, remises: S.remises, prevoirRetires: Array.isArray(S.prevoirRetires) && S.prevoirRetires.length ? S.prevoirRetires : undefined };
   const b = br[c.cle as string]; delete br[c.cle as string];
-  return Object.assign({}, RAZ, { client: c.cle, locks: c.locks, longueur: c.longueur, bilan: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: null, temps: 0, exp: null, loin: 0, rem: '', prixO: {}, remises: {}, remLigne: null }, b || {}, { brouillons: br });
+  return Object.assign({}, RAZ, { client: c.cle, locks: c.locks, longueur: c.longueur, bilan: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: null, temps: 0, exp: null, loin: 0, rem: '', prixO: {}, remises: {}, remLigne: null, prevoirRetires: [] }, b || {}, { brouillons: br });
 }
 
 export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any {
@@ -698,8 +698,17 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const clesEnvoi: any[] = []; E.forEach((p) => p.ls.forEach((l) => { if (clesEnvoi.indexOf(l.k) < 0) clesEnvoi.push(l.k); }));
     const couvertParProg = (c: any) => E.some((p) => p.ls.some((l) => remplace(l.id).indexOf(c.id) >= 0 || (l.inc && l.inc.some((x: any) => eDe(x[0]) === c.e)) || (POSTC(c) && SOINS.indexOf(l.e) >= 0) || (POSTC(l) && SOINS.indexOf(c.e) >= 0) || (c.id === SHA && l.id === TRO)));
     const deja = (c: any) => clesEnvoi.indexOf(c.k) >= 0 || E.some((p) => p.ls.some((l) => l.de && l.de.indexOf(c.id) >= 0)) || couvertParProg(c);
-    const aPrevoirL: any[] = [];
-    if (aDevis) appels.filter((c) => !deja(c)).sort((a, b) => b.gr - a.gr || a.w - b.w).forEach((c) => { if (!aPrevoirL.some((x) => x.e === c.e) && aPrevoirL.length < 5) aPrevoirL.push(c); });
+    /* « Avoir l'option de retirer les à prévoir et laisser au besoin » (Yéman,
+       23 décembre 2026) : ce qu'elle retire sort de la liste, du devis envoyé
+       et du bilan ; il se remet d'un toucher tant que la fiche est ouverte. */
+    const retires: any[] = Array.isArray(S.prevoirRetires) ? S.prevoirRetires : [];
+    const aPrevoirL: any[] = []; const retiresL: any[] = [];
+    if (aDevis) appels.filter((c) => !deja(c)).sort((a, b) => b.gr - a.gr || a.w - b.w).forEach((c) => {
+      if (retires.indexOf(c.e) >= 0) { if (!retiresL.some((x) => x.e === c.e)) retiresL.push(c); return; }
+      if (!aPrevoirL.some((x) => x.e === c.e) && aPrevoirL.length < 5) aPrevoirL.push(c);
+    });
+    const retirePrevu = (c: any) => ctx.pose({ prevoirRetires: retires.filter((e) => e !== c.e).concat([c.e]), envoye: false });
+    const remetsPrevu = (c: any) => ctx.pose({ prevoirRetires: retires.filter((e) => e !== c.e), envoye: false });
     const forfaitsL = aDevis ? cycles.filter((c) => !E.some((p) => p.ls.some((l) => l.id === c.id))) : [];
     const fidelite = aDevis && cands.find((c) => c.th === 'fidelite');
 
@@ -944,11 +953,11 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         puce: choisi ? 'Son choix' : conseil ? 'Conseillée' : '', sPuce: choisi ? puce('#1E2150', '#F6F1E7') : conseil ? puce('#F1DDC9', '#7C4C2C') : 'display:none',
         groupes: [0, 1, 2].map((g) => ({ titre: GT[g], lignes: p.ls.filter((l) => grp(l) === g).map((l) => ({ t: nomDe(l), pq: sousDe(l), p: prixDit(l),
           ret: () => poseEdit(p.i, (x: any) => { if (l.libre) { x.libres = x.libres.filter((id: any) => id !== l.id); return x; } const cles = (l.de || [l.id]).map((id: any) => id + '@' + (l.w0 ?? l.w)); const avantN = x.aj.length; if (l.ajoute) x.aj = x.aj.filter((k: any) => cles.indexOf(k) < 0); if (x.aj.length === avantN && x.ret.indexOf(l.k) < 0) x.ret.push(l.k); return x; }),
-          sRet: ajusteOn && !estActe(l) ? 'flex:0 0 auto;width:44px;height:44px;margin:-10px -8px -10px 0;border:0;background:transparent;color:#7C4C2C;font-size:20px;line-height:1' : 'display:none',
+          sRet: ajusteOn && !estActe(l) ? 'flex:0 0 auto;width:44px;height:44px;margin:-4px -8px -4px 0;border:0;background:transparent;color:#7C4C2C;font-size:20px;line-height:1' : 'display:none',
           /* La remise de la ligne : un bouton en ajustant, qui ouvre son champ sous la ligne ; posée, il la dit. */
           remOn: () => ctx.pose({ remLigne: S.remLigne === l.id ? null : l.id }),
           remLabel: l.rl ? l.remDit : 'Remise',
-          sRemOn: ajusteOn && !l.ded && (l.xof > 0 || l.rl) ? 'flex:0 0 auto;font:inherit;font-size:13px;font-weight:500;min-height:44px;margin:-10px 0;padding:0 10px;border-radius:3px;border:1px ' + (l.rl || l.remNon || S.remLigne === l.id ? 'solid #B97A4A' : 'dashed #7B82AD') + ';background:#FFFFFF;color:#7C4C2C;white-space:nowrap' : 'display:none',
+          sRemOn: ajusteOn && !l.ded && (l.xof > 0 || l.rl) ? 'flex:0 0 auto;font:inherit;font-size:13px;font-weight:500;min-height:44px;margin:-4px 0;padding:0 10px;border-radius:3px;border:1px ' + (l.rl || l.remNon || S.remLigne === l.id ? 'solid #B97A4A' : 'dashed #7B82AD') + ';background:#FFFFFF;color:#7C4C2C;white-space:nowrap' : 'display:none',
           aRemise: ajusteOn && S.remLigne === l.id,
           remVal: remises[l.id] || '',
           onRem: (ev: any) => ctx.pose({ remises: Object.assign({}, remises, { [l.id]: String(ev.target.value || '').slice(0, 12) }), envoye: false, dernier: null, avant: null }),
@@ -968,7 +977,8 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const horsCible = !echelle && E.some((p) => (p.r === 1 || p.r === 2) && Math.abs(p.t - tA * visee[p.r]) > tol);
     const arr = (n: any) => Math.round(n / 500) * 500;
     const calcul = !aDevis ? '' : echelle ? 'Chaque proposition est une voie. Le lavage et la reprise y sont les mêmes. « Ajuster » change une voie sans toucher aux autres.' : 'Visé : Confort ' + fmt(arr(tA * CIBLES_DE_RUBIS.confort)) + ' · Signature ' + fmt(arr(tA * CIBLES_DE_RUBIS.signature)) + ' · à ' + fmt(arr(tol)) + ' près.' + (horsCible ? ' Rien d’autre n’est appelé : l’écart réel est montré.' : '') + (surMesureMain ? ' La Sur mesure, faite à la main, part toujours.' : '') + (E.length < 2 ? ' Il en faut deux : ajoutez une ligne.' : '');
-    const aPrevoir = aPrevoirL.map((c) => ({ t: c.nom, pq: c.p + (c.w ? ' · dans ' + c.w + ' semaines' : ''), p: fmt(c.xof) }));
+    const aPrevoir = aPrevoirL.map((c) => ({ t: c.nom, pq: c.p + (c.w ? ' · dans ' + c.w + ' semaines' : ''), p: fmt(c.xof), ret: () => retirePrevu(c) }));
+    const aRemettre = retiresL.map((c) => ({ t: 'Remettre · ' + c.nom, on: () => remetsPrevu(c) }));
     const forfaits = forfaitsL.map((c) => ({ t: c.nom, pq: venuesDe(c.inc) + ' · au lieu de ' + fmt(separement(c.id)), p: fmt(c.xof) }))
       .concat(fidelite ? [{ t: 'Rituel Fidélité', pq: gn('Revenue à temps') + ', à ' + fidelite.w + ' semaines · 20 % de moins', p: fmt(fidelite.xof) + ' la venue' }] : []);
     const entretien = fid === 'f1' && pret ? prix('ATL·II·E') + (maison ? prix('PLT·05·ESS·C') : 0) : 0;
@@ -1287,7 +1297,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       else if (temps === 1) ctx.pose(dernierBloc ? { temps: 2 } : { bloc: bi + 1 });
       else if (temps === 2) ctx.pose({ temps: 3 });
       else if (temps === 3 && suivable) ctx.pose({ temps: 4 });
-      else ctx.pose(Object.assign({}, RAZ, { temps: 0, client: null, bilan: null, locks: null, longueur: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: null, recherche: '', exp: null, loin: 0, rem: '', prixO: {}, remises: {}, remLigne: null, nomN: '', telN: '', homN: false, vers: null, pan: null }));
+      else ctx.pose(Object.assign({}, RAZ, { temps: 0, client: null, bilan: null, locks: null, longueur: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: null, recherche: '', exp: null, loin: 0, rem: '', prixO: {}, remises: {}, remLigne: null, prevoirRetires: [], nomN: '', telN: '', homN: false, vers: null, pan: null }));
     };
     const retour = () => { if (temps === 1 && bi > 0) ctx.pose({ bloc: bi - 1 }); else if (temps > 0) ctx.pose({ temps: temps - 1 }); };
     const suiteLabel = temps === 0 ? (Object.keys(rep).length ? 'Reprendre' : 'Commencer') : temps === 1 ? (dernierBloc ? (fid === 'f3' ? 'Voir le verdict' : 'Voir ses propositions') : 'Suivant') : temps === 2 ? 'Remettre le bilan' : temps === 3 && suivable ? 'Voir son suivi' : 'Nouvelle consultation';
@@ -1307,7 +1317,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       remVal: S.rem || '', onRem: (e: any) => ctx.pose({ rem: String(e.target.value || '').slice(0, 24), envoye: false, dernier: null, avant: null }), remOff: () => ctx.pose({ rem: '', envoye: false }), sRemOff: remTxt ? 'font:inherit;font-size:14px;font-weight:500;min-height:48px;padding:6px 14px;border-radius:3px;border:1px solid #7B82AD;background:#FFFFFF;color:#131532' : 'display:none',
       remDit: remNon || (!rem ? '' : rem.code ? 'Code reconnu · ' + gain(rem) + ' · jusqu’à ' + finDit(rem) : gain(rem) + ' sur tout le devis'), sRemDit: remNon || rem ? 'font-size:14px;line-height:1.4;font-weight:500;color:' + (remNon ? '#7C4C2C' : '#131532') : 'display:none',
       aCode: !!promo && promo.j >= 0 && !(rem && rem.code), codeLabel: promo ? 'Son code · ' + promo.code + ' · ' + gain(promo) : '', codeOn: () => ctx.pose({ rem: promo ? promo.code : '', envoye: false, dernier: null, avant: null }),
-      marches, calcul: calcul + (calcul && koko ? ' Consultation réglée : − ' + fmt(koko) + (echelle ? ', déduits du Nouveau départ seulement.' : ', déduits de la proposition qu’elle choisit.') : ''), aPresets: !echelle, docReparation, docAReparation: docReparation.length > 0, aAPrevoir: aPrevoir.length > 0, aPrevoir, aForfaits: forfaits.length > 0, forfaits,
+      marches, calcul: calcul + (calcul && koko ? ' Consultation réglée : − ' + fmt(koko) + (echelle ? ', déduits du Nouveau départ seulement.' : ', déduits de la proposition qu’elle choisit.') : ''), aPresets: !echelle, docReparation, docAReparation: docReparation.length > 0, aAPrevoir: aPrevoir.length > 0 || aRemettre.length > 0, aPrevoir, aRemettre, aForfaits: forfaits.length > 0, forfaits,
       issues, iChoisit: issue === 'choisit', iReflechit: issue === 'reflechit', iPlusTard: issue === 'plus_tard', dates, comptes, aComptes: comptes.length > 0, aKoko: KOKO > 0 && kokoPossible, kokoOn, kokoStyle: pile(!!koko), kokoLabel: 'Consultation réglée · ' + fmt(KOKO) + (echelle ? ' · sur le Nouveau départ' : ''),
       relanceDit: maj(relanceJour), messageRelance, motifs, motifDit, verdictTitre, verdictDit, verdicts,
       docQui: cl ? cl.civ : '', docDate, docNum: ctx.numero || '', docGenre: fiche ? GENRE[S.bilan] + ' · ' + dabord + COURT[S.bilan] : '', docTete, docAJauges: docJauges.length > 0 || docConstat.length > 0, docJauges, docConstat,

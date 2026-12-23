@@ -323,14 +323,21 @@ function SesPropositions({ v, telephone }: AvecTelephone) {
                   <div style={st('font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#4A4D6B')}>{gr.titre}</div>
                   {(gr.lignes || []).map((li: any, k: number) => (
                     <div key={k} style={st('display:flex;flex-direction:column;gap:8px')}>
-                      <div style={st('display:flex;gap:10px;align-items:flex-start')}>
-                        <div style={st('flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px')}>
-                          <span style={st('font-size:15px;line-height:1.3')}>{li.t}</span>
-                          <span style={st('font-size:13px;line-height:1.3;color:#4A4D6B')}>{li.pq}</span>
+                      {/* Deux colonnes (23 décembre 2026) : le nom et son pourquoi à gauche, le prix
+                          puis ses deux boutons à droite. En rangée unique, trois propositions côte à côte
+                          laissaient 60 px au nom : « KLƆKLƆ™ » ne se coupe pas et passait sur le prix. */}
+                      <div style={st('display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:start')}>
+                        <div style={st('min-width:0;display:flex;flex-direction:column;gap:1px')}>
+                          <span style={st('font-size:15px;line-height:1.3;overflow-wrap:anywhere')}>{li.t}</span>
+                          <span style={st('font-size:13px;line-height:1.3;color:#4A4D6B;overflow-wrap:anywhere')}>{li.pq}</span>
                         </div>
-                        <span style={st('flex:0 0 auto;font-size:14px;color:#131532;font-variant-numeric:tabular-nums;padding-top:1px')}>{li.p}</span>
-                        <button type="button" onClick={li.remOn} aria-label="Remise sur la ligne" style={st(li.sRemOn)}>{li.remLabel}</button>
-                        <button type="button" onClick={li.ret} aria-label="Retirer la ligne" style={st(li.sRet)}>×</button>
+                        <div style={st('display:flex;flex-direction:column;align-items:flex-end;gap:6px')}>
+                          <span style={st('font-size:14px;color:#131532;font-variant-numeric:tabular-nums;padding-top:1px;white-space:nowrap')}>{li.p}</span>
+                          <span style={st('display:flex;align-items:center;gap:4px')}>
+                            <button type="button" onClick={li.remOn} aria-label="Remise sur la ligne" style={st(li.sRemOn)}>{li.remLabel}</button>
+                            <button type="button" onClick={li.ret} aria-label="Retirer la ligne" style={st(li.sRet)}>×</button>
+                          </span>
+                        </div>
                       </div>
                       {/* la remise de la ligne (23 décembre 2026) : un pourcentage ou un montant, sous la ligne */}
                       {li.aRemise ? (
@@ -384,12 +391,22 @@ function SesPropositions({ v, telephone }: AvecTelephone) {
             {(v.aPrevoir || []).map((ap: any, i: number) => (
               <div key={i} style={st('display:flex;gap:10px;align-items:flex-start')}>
                 <div style={st('flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px')}>
-                  <span style={st('font-size:15px;line-height:1.3')}>{ap.t}</span>
-                  <span style={st('font-size:13px;line-height:1.3;color:#4A4D6B')}>{ap.pq}</span>
+                  <span style={st('font-size:15px;line-height:1.3;overflow-wrap:anywhere')}>{ap.t}</span>
+                  <span style={st('font-size:13px;line-height:1.3;color:#4A4D6B;overflow-wrap:anywhere')}>{ap.pq}</span>
                 </div>
-                <span style={st('flex:0 0 auto;font-size:14px;font-variant-numeric:tabular-nums')}>{ap.p}</span>
+                <span style={st('flex:0 0 auto;font-size:14px;font-variant-numeric:tabular-nums;padding-top:1px')}>{ap.p}</span>
+                {/* « Retirer les à prévoir et laisser au besoin » (23 décembre 2026) : ce qui sort
+                    d'ici ne part ni au devis ni au bilan ; il se remet par la puce en dessous. */}
+                <button type="button" onClick={ap.ret} aria-label="Retirer de ce qui est à prévoir" title="Retirer" style={st('flex:0 0 auto;width:44px;height:44px;margin:-10px -12px -10px -4px;border:0;background:transparent;color:#7C4C2C;font-size:20px;line-height:1')}>×</button>
               </div>
             ))}
+            {(v.aRemettre || []).length ? (
+              <div style={st('display:flex;flex-wrap:wrap;gap:6px;padding-top:4px')}>
+                {(v.aRemettre || []).map((rm: any, i: number) => (
+                  <button key={i} type="button" onClick={rm.on} style={st('font:inherit;font-size:13px;font-weight:500;min-height:44px;padding:6px 10px;border-radius:3px;border:1px dashed #5A5E94;background:#FFFFFF;color:#131532;text-align:left')}>{rm.t}</button>
+                ))}
+              </div>
+            ) : null}
           </div>
         ) : null}
         {v.aForfaits ? (

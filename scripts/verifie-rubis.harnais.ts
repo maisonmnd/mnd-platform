@@ -797,6 +797,21 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
       g.propositions.every((p) => [/^PLT·45/, /^PLT·05/, /^ATL·I·/, /^ATL·II·/].every((x) => p.lignes.some((l) => x.test(l.id)))));
     dit('8d4 … sans détox : tous les locks sont défaits', false, g.propositions.some((p) => p.lignes.some((l) => /^PLT·(20|60)/.test(l.id) && l.w === 0)));
     dit('8d3 … une création sans locks à défaire garde son devis d avant', false, faitsDe({ ...scene, bilan: 0, locks: 100, choix: 0, rep: { f1_deja: 'Jamais' } }, DV).propositions.some((p) => p.lignes.some((l) => /^PLT·05|^ATL·II·/.test(l.id) && l.w === 0)));
+    /* « Avoir l'option de retirer les à prévoir et laisser au besoin » (23 décembre 2026) */
+    {
+      let e2: EtatRubis = { ...scene, temps: 2 };
+      const ctx2 = contexte({ pose: (m) => { e2 = { ...e2, ...m } as EtatRubis; } });
+      const vue = () => rend(e2, DV, ctx2) as any;
+      const n = vue().aPrevoir.length;
+      dit('8g1 des choses à prévoir se présentent, chacune avec son ×', [true, true], [n > 0, vue().aPrevoir.every((x: any) => typeof x.ret === 'function')]);
+      const premier = vue().aPrevoir[0]?.t;
+      vue().aPrevoir[0]?.ret();
+      dit('8g2 un × la retire : elle sort de la liste, une puce « Remettre » la garde, le téléphone et le bilan ne la portent plus', [n - 1, 'Remettre · ' + premier, false, false],
+        [vue().aPrevoir.length, vue().aRemettre[0]?.t, vue().aPrevoir.some((x: any) => x.t === premier), (vue().dv?.aPrevoir ?? []).some((x: any) => String(x.t).indexOf(premier) === 0)]);
+      dit('8g3 … tout retiré, le bloc reste pour les remettre', true, (() => { while (vue().aPrevoir.length) vue().aPrevoir[0].ret(); return vue().aAPrevoir && vue().aRemettre.length === n; })());
+      while (vue().aRemettre.length) vue().aRemettre[0].on();
+      dit('8g4 … « Remettre » les rend toutes, dans le même ordre', [n, 0, premier], [vue().aPrevoir.length, vue().aRemettre.length, vue().aPrevoir[0]?.t]);
+    }
     {
       const suite = (p: any) => p.lignes.map((l: any) => LIGNES_DE_RUBIS[l.id]?.[0]).filter((e: string) => ['Défaisage', 'Lavage', 'Réparation', 'Création', 'Reprise'].includes(e)).join(' > ');
       const REPA = 'Lavage > Réparation > Reprise'; const NEUVE = 'Défaisage > Lavage > Création > Reprise';
