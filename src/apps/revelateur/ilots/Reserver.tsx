@@ -51,7 +51,7 @@ import {
 import { bandesTriees, etendueDeLaBande, representantDeLaBande, prixSelonLeCalibre, seCompteAuLock, type ContexteDuCalibre } from '../prix-calibre';
 import {
   CHOIX_DE_LA_REPRISE, CHOIX_DES_RESIDUS, CHOIX_DU_LAVAGE, SEMAINES_AVANT_LA_MAJORATION, SEMAINES_AVANT_LE_DETOX, SUPPLEMENT_REPRISE_ID, SUPPLEMENT_REPRISE_XOF,
-  depuisQuandRepondu, detoxAProposer, detoxConseille, majorationDeLaReprise, questionsAPoser, type DepuisQuand,
+  depuisQuandRepondu, detoxAProposer, detoxConseille, estUneReprise, majorationDeLaReprise, questionsAPoser, type DepuisQuand,
 } from '../../../shared/depuis-quand-pur';
 import { dureeAuCalibre, gestesAuCalibre, heureDeCotonouDite, type ContexteDeDuree } from '../../../shared/rendez-vous-en-attente-pur';
 import { ceQueLaCouleurOffre } from '../couleur-pure';
@@ -305,10 +305,12 @@ const prixFerme = (s: PrestationPublique, ctx?: ContexteDuCalibre): number => {
     client comprenne d'entrée de jeu » (Yéman, 17 septembre 2026). Le montant
     vient du catalogue ; un prix variable se dit « à partir de », et une
     prestation sans prix ferme ne dit rien plutôt que d'inventer. */
-const prixDit = (s: PrestationPublique, devise: string, ctx?: ContexteDuCalibre): string => {
+const prixDit = (s: PrestationPublique, devise: string, ctx?: ContexteDuCalibre, enPlus = 0): string => {
   const p = prixFerme(s, ctx);
   if (!p) return '';
-  return s.priceMode === 'variable' || (ctx && seCompteAuLock(s)) ? `à partir de ${fmtMoney(p, devise)}` : fmtMoney(p, devise);
+  /* `enPlus` : la repousse de plus de huit semaines se fond DANS le prix de la
+     reprise (Yéman, 23 décembre 2026 : « il faut juste changer le prix »). */
+  return s.priceMode === 'variable' || (ctx && seCompteAuLock(s)) ? `à partir de ${fmtMoney(p + enPlus, devise)}` : fmtMoney(p + enPlus, devise);
 };
 
 /* La durée dite vit dans le module pur depuis le 3 novembre 2026 : la barre
@@ -704,10 +706,15 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
      les questions »). Un lavage coché appelle « Votre dernier lavage » et
      « Des résidus ? » : plus de six semaines, ou des résidus, la page PROPOSE
      le détox WÈWÈ™ d'un toucher. Une reprise cochée appelle « Votre dernière
-     reprise » : plus de huit semaines, la reprise coûte le supplément du
-     catalogue (sv-reprise-apres-8-semaines, 10 000 F) de plus, quel que soit
-     son modèle. La page le DIT dans son total ; c'est le SERVEUR qui pose la
-     ligne (demande-submit), jamais la page. Le jour ne se montre qu'une fois
+     reprise » : plus de huit semaines, la reprise coûte la ligne « Repousse de
+     plus de 8 semaines » du catalogue (sv-reprise-apres-8-semaines, 10 000 F)
+     de plus, quel que soit son modèle. La cliente ne lit JAMAIS « supplément »
+     (Yéman, le même jour : « ce n'est pas vendeur ; il faut juste changer le
+     prix et mettre quelque chose qui nous permette de reconnaître que c'est
+     parce qu'il y a trop de repousses ») : le prix de la reprise monte, avec la
+     mention « repousse de plus de 8 semaines » ; c'est le SERVEUR qui pose la
+     ligne (demande-submit), jamais la page, et c'est elle que l'équipe
+     reconnaît au Trône. Le jour ne se montre qu'une fois
      les questions posées répondues. Règles : shared/depuis-quand-pur. */
   const questionsDuTemps = useMemo(() => questionsAPoser(choisies), [choisies]);
   const leDetox = useMemo(() => detoxAProposer(offerts), [offerts]);
@@ -717,7 +724,11 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
   /* Le prix du supplément VIENT du catalogue (la fiche est active, le site la lit) ; le repli sans lui. */
   const ficheDuSupplement = agenda?.services.find((s) => s.id === SUPPLEMENT_REPRISE_ID);
   const supplementXof = (ficheDuSupplement ? prixFerme(ficheDuSupplement) : 0) || SUPPLEMENT_REPRISE_XOF;
-  const nomDuSupplement = ficheDuSupplement?.name ?? 'Reprise après 8 semaines · supplément';
+  const nomDuSupplement = ficheDuSupplement?.name ?? 'Repousse de plus de 8 semaines';
+  /** Ce que la repousse ajoute à CETTE ligne : la reprise seule, et seulement si elle est majorée. */
+  const enPlus = (s: PrestationPublique): number => (majore && estUneReprise(s) ? supplementXof : 0);
+  const laReprise = choisies.find((s) => estUneReprise(s));
+  const prixDeLaRepriseMajoree = laReprise && prixFerme(laReprise, ctx) > 0 ? prixDit(laReprise, devise, ctx, supplementXof) : '';
   const leTempsRepondu = depuisQuandRepondu(questionsDuTemps, depuisQuand);
   /* LE GESTE DE L'ADRESSE SE PRÉCOCHE — 3 novembre 2026. Une fois, le
      catalogue arrivé ; sa famille s'ouvre ; un identifiant inconnu, ou hors
@@ -1676,7 +1687,7 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
     && jours.some((j) => !!offreDuJourSurSesHeures([lesPlacesOuvertes], remisesParJour, venueDuJour(j.iso, false), j.heures.map((x) => x.heure)));
   const desPlacesOuvertes = lesPlacesOuvertes && leBandeauTient(lesPlacesOuvertes, unJourPorteLesPlaces) ? lesPlacesOuvertes : null;
   const etatDesPlaces = etatDuChargeur(occupesEtat, lent ? DELAI_DU_CHARGEUR_MS : 0);
-  const recapitulatif = `${[...choisies.map((x) => nomEnFrancaisWa(x.name).francais), ...(majore ? ['reprise majorée'] : [])].join(' · ')}${dureeTotale ? ` · ${dit(dureeTotale)}` : ''}${prixTotal > 0 ? ` · ${prixFlou ? 'à partir de ' : ''}${fmtMoney(prixTotal, devise)}` : ''}`;
+  const recapitulatif = `${[...choisies.map((x) => nomEnFrancaisWa(x.name).francais), ...(majore ? ['repousse de plus de 8 semaines'] : [])].join(' · ')}${dureeTotale ? ` · ${dit(dureeTotale)}` : ''}${prixTotal > 0 ? ` · ${prixFlou ? 'à partir de ' : ''}${fmtMoney(prixTotal, devise)}` : ''}`;
   const lesCalibres = (!consultation || ajoutsOuverts || ajoutsPris) && bandes.length > 0 ? (
     <div className="calibres" role="group" aria-label="Vos locks">
       <span className="calibres__titre">Vos locks</span>
@@ -1968,7 +1979,7 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
       {/* DEPUIS QUAND ? — 23 décembre 2026. Deux rubriques de plus, dès qu'un
           geste les appelle : le dernier lavage (et les résidus), la dernière
           reprise de racines. En pastilles, comme le calibre ; le détox se
-          propose d'un toucher, le supplément se dit avant le jour. */}
+          propose d'un toucher, le prix de la reprise majorée se dit avant le jour. */}
       {choisi && !demandeLeCalibre && (!assistant || repondu) && (questionsDuTemps.lavage || questionsDuTemps.reprise) && (
         <div className="bloc-reservation depuis-quand venir">
           <p className="sur">Depuis quand ?</p>
@@ -2014,8 +2025,8 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
                   ))}
                 </div>
               </div>
-              {majore && <p className="legende avertit">Plus de {SEMAINES_AVANT_LA_MAJORATION} semaines : les racines demandent plus de travail. La reprise coûte {fmtMoney(supplementXof, devise)} de plus.</p>}
-              {depuisQuand.reprise === 'ne-sait-plus' && <p className="legende" style={{ marginTop: 10 }}>La Maison regarde vos racines au fauteuil : au-delà de {SEMAINES_AVANT_LA_MAJORATION} semaines, la reprise coûte {fmtMoney(supplementXof, devise)} de plus.</p>}
+              {majore && <p className="legende avertit">Plus de {SEMAINES_AVANT_LA_MAJORATION} semaines de repousse : la reprise demande plus de travail{prixDeLaRepriseMajoree ? `, elle est à ${prixDeLaRepriseMajoree}` : `, ${fmtMoney(supplementXof, devise)} de plus`}.</p>}
+              {depuisQuand.reprise === 'ne-sait-plus' && <p className="legende" style={{ marginTop: 10 }}>La Maison regarde vos racines au fauteuil : au-delà de {SEMAINES_AVANT_LA_MAJORATION} semaines de repousse, la reprise coûte {fmtMoney(supplementXof, devise)} de plus.</p>}
             </>
           )}
           {!leTempsRepondu && <p className="legende" style={{ marginTop: 12 }}>Répondez, et les jours libres s’affichent.</p>}
@@ -2027,7 +2038,7 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
           <ul className="panier">
             {choisies.map((s) => (
               <li key={s.id} className="panier__ligne">
-                <span className="panier__quoi">{nomEnFrancaisWa(s.name).francais}{nomEnFrancaisWa(s.name).fon && <small className="geste-fon">{nomEnFrancaisWa(s.name).fon}</small>}</span>
+                <span className="panier__quoi">{nomEnFrancaisWa(s.name).francais}{nomEnFrancaisWa(s.name).fon && <small className="geste-fon">{nomEnFrancaisWa(s.name).fon}</small>}{enPlus(s) > 0 && <small className="geste-fon">repousse de plus de {SEMAINES_AVANT_LA_MAJORATION} semaines</small>}</span>
                 <span className="panier__combien">
                   {s.durationMin ? dit(s.durationMin) : ''}
                   {s.durationMin && prixDit(s, devise, ctx) ? ' · ' : ''}
@@ -2037,15 +2048,15 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
                   {remisee(s.id)
                     ? (
                       <>
-                        <s className="panier__plein">{prixDit(s, devise, ctx)}</s>
+                        <s className="panier__plein">{prixDit(s, devise, ctx, enPlus(s))}</s>
                         <b className="panier__net">
-                          {s.priceMode === 'variable' ? 'à partir de ' : ''}{fmtMoney(netDe(s.id), devise)}
+                          {s.priceMode === 'variable' ? 'à partir de ' : ''}{fmtMoney(netDe(s.id) + enPlus(s), devise)}
                         </b>
                         {/* LA LIGNE DIT D'OÙ VIENT SA REMISE (4 novembre 2026). */}
                         {offreDesPlaces && <small className="panier__place">place limitée</small>}
                       </>
                     )
-                    : prixDit(s, devise, ctx)}
+                    : prixDit(s, devise, ctx, enPlus(s))}
                 </span>
                 <button
                   type="button"
@@ -2057,13 +2068,6 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
                 </button>
               </li>
             ))}
-            {majore && (
-              <li className="panier__ligne panier__ligne--supplement">
-                <span className="panier__quoi">{nomDuSupplement}</span>
-                <span className="panier__combien">{fmtMoney(supplementXof, devise)}</span>
-                <span className="panier__espace" aria-hidden="true" />
-              </li>
-            )}
           </ul>
           <div className="totaux">
             <p className="total"><span>Durée</span><b>{dit(dureeTotale) || 'à voir ensemble'}</b></p>

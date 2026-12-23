@@ -57,7 +57,7 @@ const DETOX = { id: DETOX_ID, name: 'WÈWÈ™ · Détox & Purification' };
 const DETOX_PRODUIT = { id: 'sv-dds-dec', name: 'WÈWÈ™ avec votre produit · décapant apporté' };
 const DEUX_EN_UN = { id: 'sv-forfait-sv-plt-60-wd-c', name: 'WÈWÈ™ + DÀNDÀN™ · le soin 2 en 1' };
 const HYDRA = { id: 'sv-plt-10-m', name: 'DÀNDÀN™ · Hydratation' };
-const SUPPLEMENT = { id: SUPPLEMENT_REPRISE_ID, name: 'Reprise après 8 semaines · supplément' };
+const SUPPLEMENT = { id: SUPPLEMENT_REPRISE_ID, name: 'Repousse de plus de 8 semaines' };
 
 dit('R1 un lavage se reconnait a KLOKLO ou a « lavage », pas Kids', [true, true, true, true, false, false, false],
   [estUnLavage(LAVAGE), estUnLavage(LAVAGE_PRODUIT), estUnLavage(EXPRESS), estUnLavage(FIDELITE), estUnLavage(LAVAGE_KIDS), estUnLavage(REPRISE_E), estUnLavage(HYDRA)]);
@@ -156,23 +156,33 @@ dit('P4 la charge envoyee porte depuisQuand, et jamais le supplement dans servic
   RESC.includes('depuisQuand: {') && RESC.includes("...(questionsDuTemps.lavage ? { lavage: depuisQuand.lavage, residus: depuisQuand.residus } : {}),") && RESC.includes("...(questionsDuTemps.reprise ? { reprise: depuisQuand.reprise } : {}),"),
   /setServiceIds\([^)]*SUPPLEMENT_REPRISE_ID/.test(RESC),
 ]);
-dit('P5 les trois questions en pastilles, le detox d un toucher, le supplement dit avant le jour', [true, true, true, true, true, true], [
+dit('P5 les trois questions en pastilles, le detox d un toucher, la repousse fondue dans le prix de la reprise (pas de ligne a part)', [true, true, true, true, true, true, false], [
   RESC.includes('CHOIX_DU_LAVAGE.map(([v, t]) =>'), RESC.includes('CHOIX_DES_RESIDUS.map(([v, t]) =>'), RESC.includes('CHOIX_DE_LA_REPRISE.map(([v, t]) =>'),
-  RESC.includes('onClick={() => basculerLeGeste(leDetox.id)}'), RESC.includes('className="panier__ligne panier__ligne--supplement"'),
-  RES.includes('<p className="sur">Depuis quand ?</p>'),
+  RESC.includes('onClick={() => basculerLeGeste(leDetox.id)}'), RESC.includes('const enPlus = (s: PrestationPublique): number => (majore && estUneReprise(s) ? supplementXof : 0);'),
+  RES.includes('<p className="sur">Depuis quand ?</p>'), RESC.includes('panier__ligne--supplement'),
+]);
+/* « Les clientes n'aiment pas le mot supplément, ce n'est pas vendeur » (Yéman,
+   23 décembre 2026) : aucun texte de la page ne le dit ; les identifiants du
+   code (SUPPLEMENT_REPRISE_ID, supplementXof...) ne sont pas des textes. */
+const RESC_TEXTES = RESC.replace(/SUPPLEMENT_REPRISE_(ID|XOF)|supplementXof|ficheDuSupplement|nomDuSupplement|supplementAuCatalogue/g, '');
+dit('P5b la cliente ne lit jamais « supplement » ; elle lit « repousse » et le prix de la reprise majoree', [false, true, true, true], [
+  /suppl[ée]ment/i.test(RESC_TEXTES),
+  RESC.includes("...(majore ? ['repousse de plus de 8 semaines'] : [])].join(' · ')"),
+  RESC.includes('repousse de plus de {SEMAINES_AVANT_LA_MAJORATION} semaines</small>'),
+  RESC.includes('prixDit(laReprise, devise, ctx, supplementXof)') && RESC.includes('prixDit(s, devise, ctx, enPlus(s))') && RESC.includes('fmtMoney(netDe(s.id) + enPlus(s), devise)'),
 ]);
 dit('P6 le bloc des questions precede « Votre venue » et ne parait pas tant que le calibre se demande', true,
   ordre(RESC, ['{choisi && !demandeLeCalibre && (!assistant || repondu) && (questionsDuTemps.lavage || questionsDuTemps.reprise) && (', '<p className="sur">Votre venue</p>']));
-dit('P7 l ecran « c est reserve » nomme le supplement', true, RESC.includes("gestes: [...choisies.map((s) => s.name), ...(majore ? [nomDuSupplement] : [])],"));
+dit('P7 l ecran « c est reserve » nomme la repousse', true, RESC.includes("gestes: [...choisies.map((s) => s.name), ...(majore ? [nomDuSupplement] : [])],"));
 const CSS = lf('src/apps/revelateur/revelateur.css');
-dit('P8 les styles : le conseil en filet cuivre pointille (rayon 6), la ligne du supplement', [true, true, true],
-  [CSS.includes('.conseil-du-site { display: grid;'), CSS.includes('border: 1px dashed var(--accent); border-radius: 6px; }'), CSS.includes('.panier__ligne--supplement .panier__quoi')]);
+dit('P8 les styles : le conseil en filet cuivre pointille (rayon 6), plus de ligne a part', [true, true, false],
+  [CSS.includes('.conseil-du-site { display: grid;'), CSS.includes('border: 1px dashed var(--accent); border-radius: 6px; }'), CSS.includes('.panier__ligne--supplement')]);
 
 /* ── ⑤ LE SQL DE LA FICHE ───────────────────────────────────────────────── */
 const SQL = lf('supabase/catalogue_reprise_apres_8_semaines_20261223.sql');
-dit('Q1 la fiche : son identifiant, sa categorie, 10 000 F fermes, zero minute, rejouable', [true, true, true, true, true, true], [
+dit('Q1 la fiche : son identifiant, sa categorie, 10 000 F fermes, zero minute, rejouable (le nom se renomme, le prix reste)', [true, true, true, true, true, true], [
   SQL.includes("values ('sv-reprise-apres-8-semaines', null, jsonb_build_object("), SQL.includes("'categoryId', 'sup',"),
-  SQL.includes("'priceXof', 10000,"), SQL.includes("'durationMin', 0))"), SQL.includes("'priceMode', 'fixe',"), SQL.includes('on conflict (id) do nothing;'),
+  SQL.includes("'priceXof', 10000,"), SQL.includes("'durationMin', 0))"), SQL.includes("'priceMode', 'fixe',"), SQL.includes('on conflict (id) do update') && SQL.includes("jsonb_build_object('name', excluded.data->>'name', 'enClair', excluded.data->>'enClair')"),
 ]);
 const nomSql = /'name', '([^']+)'/.exec(SQL)?.[1] ?? '';
 dit('Q2 son nom est celui du module, sans SINSIN, et le code SUP·41', [SUPPLEMENT.name, false, true], [nomSql, estUnSinsin(nomSql), SQL.includes("'code', 'SUP·41',")]);
@@ -200,7 +210,7 @@ panne('le total oublie le supplement', RESC, (s) => s.replace('...(majore ? [{ i
   (s) => s.includes('...(majore ? [{ id: SUPPLEMENT_REPRISE_ID, prixXof: supplementXof, ferme: true }] : []),'));
 panne('la copie du bloc derive', DS, (s) => s.replace("export const SEMAINES_AVANT_LA_MAJORATION = 8;", "export const SEMAINES_AVANT_LA_MAJORATION = 7;"), (s) => entre(s, 'depuis-quand') === original);
 panne('la fiche du SQL change de prix', SQL, (s) => s.replace("'priceXof', 10000,", "'priceXof', 12000,"), (s) => s.includes("'priceXof', 10000,"));
-panne('la fiche du SQL se nomme SINSIN', SQL, (s) => s.replace("'name', 'Reprise après 8 semaines · supplément'", "'name', 'SÍNSIN™ · supplément 8 semaines'"), (s) => !estUnSinsin(/'name', '([^']+)'/.exec(s)?.[1] ?? ''));
+panne('la fiche du SQL se nomme SINSIN', SQL, (s) => s.replace("'name', 'Repousse de plus de 8 semaines'", "'name', 'SÍNSIN™ · repousse 8 semaines'"), (s) => !estUnSinsin(/'name', '([^']+)'/.exec(s)?.[1] ?? ''));
 
 console.log(`\n${n - koDits}/${n} epreuves tenues ; ${criees} pannes criees sur ${pannes}.`);
 if (ko > 0) { console.log(`ECHEC : ${ko} en echec.`); process.exitCode = 1; } else console.log('Tout tient.');
