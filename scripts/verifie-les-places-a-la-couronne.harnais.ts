@@ -509,7 +509,7 @@ dit('... la place se juge sur les places lues, sans code, jamais par-dessus une 
   !/offreDuJourDeLaVenue\(/.test(B),
 ]);
 dit('... le panier se compte sous une seule remise, la famille jugee, aucune remise aux prix convenus', true,
-  /leChiffreDuPanier\(\{\s*lignes: lignesDe\(panier\),\s*famillePct: famPctTete,\s*offreDeSaisonPct: discountPct,\s*place,\s*aucuneRemise,\s*geste: unGesteDansLePanier\(panier, pricing\),\s*\}\)/.test(B));
+  /leChiffreDuPanier\(\{\s*lignes: \[\.\.\.lignesDe\(panier\), \.\.\.\(majore && panier\.some\(\(s\) => estUneReprise\(s\)\) \? \[\{ id: SUPPLEMENT_REPRISE_ID, prixXof: repousseXof, ferme: true, sansRemise: true \}\] : \[\]\)\],\s*famillePct: famPctTete,\s*offreDeSaisonPct: discountPct,\s*place,\s*aucuneRemise,\s*geste: unGesteDansLePanier\(panier, pricing\),\s*\}\)/.test(B));
 dit('... « la plus forte des deux » n est plus', false, /laPlusForteDesDeux/.test(B));
 dit('... la place se pose avec son code, jamais sur une ligne sans remise', [true, true, true], [
   /const laPlace = chiffre\.retenue === 'place' \? chiffre\.place : null;/.test(B),

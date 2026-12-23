@@ -297,4 +297,22 @@ export const EN_BOOKING: Record<string, string> = {
   // La base refuse la remise à cette heure (18 décembre 2026) : la phrase de
   // la plage est dans en-rdv (le déplacement la dit aussi).
   'Choisir une autre heure': 'Choisir une autre heure',
+  // DEPUIS QUAND ? (23 décembre 2026) : le dernier lavage, les résidus, la
+  // dernière reprise de racines ; le détox conseillé ; la repousse de plus de
+  // huit semaines fondue dans le prix de la reprise. Jamais « supplément ».
+  'Depuis quand ?': 'Since when?',
+  'Votre dernier lavage': 'Your last wash',
+  'Des résidus dans vos locks ?': 'Any build-up in your locs?',
+  'Votre dernière reprise de racines': 'Your last retwist',
+  'Un détox d’abord': 'A detox first',
+  'Plus de {n} semaines sans lavage, ou des résidus : la Maison purifie avant de laver.': 'More than {n} weeks without a wash, or build-up: the Maison purifies before washing.',
+  'Un détox est conseillé : la Maison vous le proposera au fauteuil.': 'A detox is advised: the Maison will offer it at the chair.',
+  'Ajouter {nom} · {prix}': 'Add {nom} · {prix}',
+  'Ajouter {nom}': 'Add {nom}',
+  'Détox ajouté à votre venue': 'Detox added to your visit',
+  'retirer': 'remove',
+  'Plus de {n} semaines de repousse : la reprise demande plus de travail, {montant} de plus.': 'More than {n} weeks of regrowth: the retwist takes more work, {montant} more.',
+  'La Maison regarde vos racines au fauteuil : au-delà de {n} semaines de repousse, la reprise coûte {montant} de plus.': 'The Maison looks at your roots at the chair: beyond {n} weeks of regrowth, the retwist costs {montant} more.',
+  'repousse de plus de {n} semaines': 'more than {n} weeks of regrowth',
+  'Répondez, et les jours libres s’affichent.': 'Answer, and the free days appear.',
 };

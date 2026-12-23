@@ -124,7 +124,7 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
 
 /** LA VERSION DE CE FICHIER, dite par le contrôle de santé. Sans elle on ne
     sait pas quel code tourne vraiment. À incrémenter à chaque déploiement. */
-const VERSION = '2026-12-18-a · les heures de la venue (Places limitees, mercredi et samedi de 16 h a 18 h, 0304) : la base refuse une remise des places qui ne vaut pas au nouveau moment, le meme jour aussi ; Opale le lit (remise-perdue) : la cliente garde sa place, rien n est pose, la main passe ; un retard ne libere jamais la place, la reprise refusee la lui rend ; l equipe deplace sans la remise (sansLaMarqueDeLaPlaceWa), un prix deja fige se deplace au Trone ; ce refus n est plus lu creneau pris ; 2026-12-16-c · la voie rapide de « J ai termine » : une declaration n attend plus la rafale, et terminer-et-regler est appele des les fiches lues, pendant que l agenda et le contexte se lisent (25 s mesurees le 16 decembre) ; 2026-12-16-b · elle ecrit la premiere : ne_rien_repondre est refuse quand la Maison ne lui a rien ecrit depuis douze heures (elleEcritLaPremiere), a toute heure ; « Terminer » et « Finir » a l infinitif valent « J ai termine » (le lien de reglement part sans Claude) ; 2026-12-16-a · elle a prevenu qu elle ne viendra pas : mettre_a_reprogrammer des qu elle le dit (un voyage, « a mon retour », « je confirme avant d arriver » n est pas un oui), avec autour (le jour approche de son retour, « vers le 21 ») pour les trois places ; le code lit l annonce (annonceUneAbsence) et rappelle Opale une fois si aucun outil ne l a prise en compte (rdvDeLAbsenceOubliee), sinon la main passe, motif annulation ; 2026-12-08-a · Maison MND at your home : un rendez-vous chez elle (drapeau domicile ou prestation de deplacement, bloc at-your-home) porte son lieu dans l agenda d Opale (rdvs.lieu), sa consigne dit « la Maison vient chez vous » et ne donne ni l adresse de la Maison ni le plan pour ce rendez-vous ; quand tous ses rendez-vous a venir sont chez elle, le mot d Opale qui donnerait l adresse n emporte plus le plan (donneLeChemin), sauf si elle demande le chemin ; 2026-12-03-h · la derniere minute (un numero d essai de l equipe : un 18 h confirme perdu en demandant 18 h 30, 17 h 45, 17 h 55) : changer d heure ne libere plus la place (accommoder et le toucher d une place jugent d abord sur l agenda ou sa place est rendue libre pour elle, liberent puis reprennent sous verrou, et la lui rendent si la place est prise entre-temps) ; les voisines au quart d heure, avant et apres (suiteDeSaDemande), et « venez des » : une place libre jusqu a 30 min plus tard se pose, elle vient a son heure (arriveeAnnoncee) ; la raison du refus dite a Opale (raisonDuRefusDite : la fermeture, la duree, la derniere heure possible) ; le jour meme des 30 min (JOUR_MEME_DELAI_MIN, confirme a 15, le verrou 0283), les places du jour a la demi-heure ; finir jusqu a 1 h apres la fermeture le jour meme et en decembre (depassementDeLaFermeture) ; deux tetes lourdes a plus de 300 locks (0283 : locks_lourds, places_en_ligne a 2 des deux fauteuils) ; une demande du jour meme ne passe jamais la main (motif question), l alerte Derniere minute quand rien ne tient aujourd hui ; la main passee le jour meme se reprend apres 5 min, par le cron, sans qu elle reecrive (repriseDeLaMain, derniereMinuteLe, repriseLe ; cron toutes les 5 min) ; 2026-12-03-g · les demandes de l equipe a Opale, lot 3d : une remise hors regle (au-dela de 50 %, ou une seconde) se demande a la direction, une fois (aAccorder sur la declaration, rien d inscrit avant) ; la direction par WhatsApp avec Accepter / Refuser (MND:EQ|A| et R|) si sa fenetre de 24 h est ouverte, sinon le modele remise_a_accorder une fois approuve (WA_TEMPLATE_REMISE), toujours l alerte et la carte du Trone (remiseAccord, est_direction) ; accordee, le recapitulatif repart a l equipe et la remise suit le chemin des autres ; refusee, rien n est inscrit ; 2026-12-03-f · les demandes de l equipe a Opale, lot 3b et 3e : un MTN recu sur un compte de la Maison (MoMoPay Maison MND ou MoMo Prive, chacun sa caisse) se declare ; le compte non dit se demande par deux boutons (une liste de comptes proposes) ; la reference MTN se demande dans les deux cas, reservee au serveur au nom de qui a declare (reserve_la_reference_mtn, p_par), refusee si prise ou celle d un paiement MTN, sinon un mot (la ligne se pointera le soir) ; Confirmer relit le reste, pose par la porte (verse_sur_la_piece, sans registre, la note et le pourboire, jamais l erreur), recopie le versement sur le rendez-vous et l honore, journal, alerte ; Corriger libere la reference ; un pourboire avec un reste du ne passe pas ; le rendez-vous garde combien, comment, l erreur, la remise, le reste du et la reference (encaissePar), pour la fiche et En direct ; 2026-12-03-e · les demandes de l equipe a Opale, lot 3c : l ecart avec la note, sur le reste lu par le poste ; un surplus non dit propose Pourboire / Erreur (l erreur reste hors de la piece, dite a la direction) ; un manque non dit propose Reste du / Remise (la remise seulement sous 50 % et sans autre remise : code, famille, main, geste, abonnee, prix convenus, geste de la Maison) ; une remise dite sous la regle se recapitule ; Confirmer d une remise la fait poser au Trone (a-poser-le-geste), puis la base rappelle et l encaissement s inscrit (le reste relu doit etre celui attendu), l alerte part a la direction ; une remise hors regle n inscrit rien (3d) ; 2026-12-03-d · les demandes de l equipe a Opale, lot 3a : « Awa 22000F especes dont 2000 pourboire, fini a 11h15 » (geste encaisser, la meme lecture que les lots 1 et 2) : le rendez-vous du jour retrouve dans le code, sa piece et son reste ; sans piece, la declaration attend un poste du Trone (encaissements_de_l_equipe, 0271) et la base rappelle (geste encaissement-equipe) ; recapitulatif Confirmer / Corriger, une fois ; Confirmer pose la ligne a remettre (tpe_especes, source whatsapp, especes ou MoMo sur son numero) puis honore le rendez-vous sous condition (finReelle, encaissePar, honoreAuReglement), la direction alertee ; deja regle, le lien (il s inscrit seul), le MoMo de la Maison (3b) et les ecarts (3c) n inscrivent rien ; 2026-12-03-c · les demandes de l equipe a Opale, lot 1b : la cliente d un rendez-vous deplace par l equipe recoit sa confirmation a la nouvelle place par confirmation-rdv (modele approuve, cle neuve), une proposition sa proposition, en attente rien ; whatsapp-automate ne lui ecrit plus lui-meme, le C est fait dit ce qu elle recoit ; 2026-12-03-b · les demandes de l equipe a Opale, lot 2 : « Awa prochain RDV 7 janvier 14h » (ou la meme phrase dans un message d encaissement) pose le prochain rendez-vous : la fiche retrouvee par son nom (trois au plus a choisir), le rituel nomme au catalogue ou son rituel habituel (son rendez-vous du jour, sinon le dernier), un jour sans heure propose ses heures libres, la place prise les trois plus proches ; Confirmer pose sous pose_si_libre, sur Team, confirme, source trone (la confirmation habituelle part par confirmation-rdv), signe de qui (poseePar, poseeParStaffId), un double toucher ne pose rien de plus ; aujourd hui se pose au Trone ; la direction alertee ; 2026-12-03-a · les demandes de l equipe a Opale, lot 1 : un numero de l equipe (ni entretien ni stage) ecrit « change le RDV de X du vendredi au samedi 16h » ; Opale lit la demande (Haiku, un outil, le calendrier, jamais la liste des clientes), retrouve le rendez-vous dans le code, juge la place pour son maitre, recapitule avec Confirmer et Annuler (boutons MND:EQ| sans etat), deplace sous condition (signe equipe, journal des gestes), previent la cliente si sa conversation est ouverte, alerte la direction ; le reste suit son chemin d avant ; 2026-12-02-a ·« Voici votre lien de paiement » : la reponse a « J ai termine » s ouvre sur ces mots, le lien part sur un bouton « Regler » (message interactif cta_url, signe de la devise) ; si Meta refusait le bouton, le meme mot avec l adresse en clair ; 2026-12-01-b · le prix de l IA : Opale comptee a la table unique de la Maison (ia-budget-pur recopiee, cache relu et cache ecrit a leur prix, mnd_opale_compte au livre des credits) ; son plafond du mois (livre des credits, 25 $ par defaut) : atteint, l automate en reserve prend chaque tour jusqu au 1er, la direction prevenue une fois (mnd_opale_plafond, push-notify direction), ni relance ni reprise par Claude ; son frein par numero (12 messages par heure, mnd_opale.parHeure) : l automate en reserve prend le tour ; le catalogue en second bloc de la consigne et le tour en cache automatique ; SDK epingle a 1.14.0 ; 2026-12-01-a · le plan après la réservation : une réservation qu’Opale pose pour qui ne connaît pas encore la Maison emporte le plan pour venir, par le code, et son mot le dit ; 2026-11-29-a · la saison des fêtes : les lundis de décembre posés « Ouvert » s ouvrent, et Opale les dit ; 2026-11-25-a · les prestations en clair dans « C’est réservé » de Perle ; 2026-11-20-c · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) ; 2026-11-20-b · le petit service partage l heure (une heure ou moins, chez Team, a cote de n importe quelle tete, une seule place en ligne pour les deux, 0240) ; un retard n est pas un empechement : noter_un_retard garde sa place ou la decale a son heure d arrivee, jamais liberee avant ; mettre_a_reprogrammer refuse un retard du jour ; jamais un non avant que l outil ait juge l heure ; 2026-11-20-a · la derniere relance d un rendez-vous a reprogrammer : le matin du 7e jour, le modele rdv_a_reprogrammer en deux temps (Voir des dates, Plus tard), une fois, jamais apres un stop, ni si elle a ecrit dans les 24 heures ; Voir des dates : trois dates en boutons ; Plus tard : plus aucune relance ; l equipe 48 heures apres ; 2026-11-19-b · a reprogrammer : une cliente empechee libere sa place sans annuler (mettre_a_reprogrammer, et Changer l heure tout de suite) ; trois dates en boutons, le toucher vaut son oui (reprend_si_libre, 0239) ; elle ecrit sa date : son heure, sinon la plus proche dans l heure en boutons, sinon au-dela des fauteuils, jamais deux tetes lourdes chez Team, l equipe prevenue (accommoder) ; la relance intelligente du lendemain, vers la 23e heure, trois nouvelles dates pres de ses habitudes ; 2026-11-19-a · le plan part avec le chemin : a qui demande l adresse, la localisation ou le chemin (un vocal compris), et chaque fois que le mot d Opale donne l adresse ou un lien pour venir, le plan part en image, pose par le code et non plus laisse au modele ; le lien pour venir n est pas redit ; 2026-11-18-h · deux tetes chez Team : Opale lit les places de chaque jour (places_en_ligne_du) et la tete de la cliente (ses locks dits ou ceux de sa fiche) ; Team recoit une seconde cliente a la meme heure quand l une des deux a moins de 150 locks, jamais deux lourdes, deux au plus, un maitre seul d abord ; les locks dits s ecrivent sur le rendez-vous (locksAnnonces) ; 2026-11-18-g · Opale lit l agenda sur toute la fenetre ou elle propose, et relit la journee avant chaque proposition : plus jamais « libre » puis « vient d etre prise » (le 28 au dixieme jour paraissait vide) ; 2026-11-18-f · Opale range le demarchage : quelqu un qui vend a la Maison, elle ne lui ecrit rien et le tri relit ses derniers mots (relire) pour le bloquer ou le ranger dans les propositions ; 2026-11-18-e · Opale lit les vocaux : la transcription que la réception a écrite (Whisper chez Groq) entre dans son fil et ses nouveaux messages, elle y répond comme à un message écrit ; un vocal que la Maison n a pas compris fait passer la main sans un mot, avec l alerte ; 2026-11-18-d · la confirmation du Oui de Perle se lit dans le fil d Opale comme un message automatique ; 2026-11-18-c · le Oui de Perle reserve d un toucher (perle: { ligneId }) : la place de sa proposition, sur Team, confirmee, jamais le jour meme, la cle du numero, un second Oui ne pose pas deux fois ; 2026-11-18-b · plus d avis sur photo sans rendez-vous : Opale ne passe la main pour une photo qu a une cliente qui a un rendez-vous pris ou une seance faite (rendez-vous-pris) ; aux autres, une ligne et le lien de la consultation, pose par le code  ; la decoloration se reserve comme la coloration (son atelier, La Transformation) ; une place prise en ligne ne compte comme rendez-vous pris qu une fois ferme (son oui, et son acompte s il y en a un) ; Opale ne perd aucun rendez-vous : elle voit les photos, dit le prix tout de suite (la grille), reprend une main que personne n a prise en dix minutes, reserve le jour meme une heure plus tard, garde une place a une nouvelle sans son nom, relance une fois apres trois heures ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous deplace) ; la cle refusee va au journal, plus dans la reponse (cle-du-cron) ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 : la place du serveur et les places proposees commencent a 08:30 (PREMIER_RENDEZ_VOUS_MIN) ; 2026-11-15-a · le rendez-vous suggere : une proposition de la Maison ne se dit pas votre rendez-vous, et l assistant le sait (fiches_du_numero 0211, prochainRdv.suggere) ; 2026-11-12-a · la place du serveur connait le jour meme du site, rien ne change pour WhatsApp (jamais le jour meme) ; 2026-11-07-a · « j ai termine » est repondu meme quand la main est passee (la pause d une personne tient) ; 2026-11-06-d · la place jugee jusqu au dernier jour du troisieme mois qui suit (place-du-serveur), Opale cherche jusqu a la meme borne ; « j ai termine mon RDV » (le message entier, formes fermees, jamais une question ni un trajet) : le rituel du jour retrouve par le numero, le montant et le lien de reglement ; sans rendez-vous du jour, le code n est demande que si le message nomme le rendez-vous, sinon Opale repond ; jamais dans les vingt premieres minutes du rituel (terminer-et-regler) ; Opale repond sur le WhatsApp de la Maison (mnd_opale), l automate en reserve ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero (Opale parle au parent, la trace porte l adulte ou le payeur) ; places jusqu au jour demande, la Maison MND, confirme et jamais deplace, reprise apres un relais ; aucune offre ni remise annoncee';
+const VERSION = '2026-12-23-a · depuis quand ? : un lavage ou une reprise dans les gestes, Opale demande le dernier lavage, les residus et la derniere reprise avant de proposer une place (depuis_quand sur proposer_les_places, accommoder, proposer_le_rendez_vous, prix ; tempsDOpale, bloc depuis-quand recopie de shared/depuis-quand-pur) ; le detox WEWE propose en mots, sans s imposer (detox : oui l ajoute aux gestes) ; plus de 8 semaines de repousse, la ligne Repousse de plus de 8 semaines (sv-reprise-apres-8-semaines) rejoint le rendez-vous a la pose (gestesAvecLeSupplement), jamais dans les gestes juges ; ses reponses dans la note du rendez-vous ; le prix majore et la ligne entrent dans les montants permis ; jamais le mot supplement ; 2026-12-18-a · les heures de la venue (Places limitees, mercredi et samedi de 16 h a 18 h, 0304) : la base refuse une remise des places qui ne vaut pas au nouveau moment, le meme jour aussi ; Opale le lit (remise-perdue) : la cliente garde sa place, rien n est pose, la main passe ; un retard ne libere jamais la place, la reprise refusee la lui rend ; l equipe deplace sans la remise (sansLaMarqueDeLaPlaceWa), un prix deja fige se deplace au Trone ; ce refus n est plus lu creneau pris ; 2026-12-16-c · la voie rapide de « J ai termine » : une declaration n attend plus la rafale, et terminer-et-regler est appele des les fiches lues, pendant que l agenda et le contexte se lisent (25 s mesurees le 16 decembre) ; 2026-12-16-b · elle ecrit la premiere : ne_rien_repondre est refuse quand la Maison ne lui a rien ecrit depuis douze heures (elleEcritLaPremiere), a toute heure ; « Terminer » et « Finir » a l infinitif valent « J ai termine » (le lien de reglement part sans Claude) ; 2026-12-16-a · elle a prevenu qu elle ne viendra pas : mettre_a_reprogrammer des qu elle le dit (un voyage, « a mon retour », « je confirme avant d arriver » n est pas un oui), avec autour (le jour approche de son retour, « vers le 21 ») pour les trois places ; le code lit l annonce (annonceUneAbsence) et rappelle Opale une fois si aucun outil ne l a prise en compte (rdvDeLAbsenceOubliee), sinon la main passe, motif annulation ; 2026-12-08-a · Maison MND at your home : un rendez-vous chez elle (drapeau domicile ou prestation de deplacement, bloc at-your-home) porte son lieu dans l agenda d Opale (rdvs.lieu), sa consigne dit « la Maison vient chez vous » et ne donne ni l adresse de la Maison ni le plan pour ce rendez-vous ; quand tous ses rendez-vous a venir sont chez elle, le mot d Opale qui donnerait l adresse n emporte plus le plan (donneLeChemin), sauf si elle demande le chemin ; 2026-12-03-h · la derniere minute (un numero d essai de l equipe : un 18 h confirme perdu en demandant 18 h 30, 17 h 45, 17 h 55) : changer d heure ne libere plus la place (accommoder et le toucher d une place jugent d abord sur l agenda ou sa place est rendue libre pour elle, liberent puis reprennent sous verrou, et la lui rendent si la place est prise entre-temps) ; les voisines au quart d heure, avant et apres (suiteDeSaDemande), et « venez des » : une place libre jusqu a 30 min plus tard se pose, elle vient a son heure (arriveeAnnoncee) ; la raison du refus dite a Opale (raisonDuRefusDite : la fermeture, la duree, la derniere heure possible) ; le jour meme des 30 min (JOUR_MEME_DELAI_MIN, confirme a 15, le verrou 0283), les places du jour a la demi-heure ; finir jusqu a 1 h apres la fermeture le jour meme et en decembre (depassementDeLaFermeture) ; deux tetes lourdes a plus de 300 locks (0283 : locks_lourds, places_en_ligne a 2 des deux fauteuils) ; une demande du jour meme ne passe jamais la main (motif question), l alerte Derniere minute quand rien ne tient aujourd hui ; la main passee le jour meme se reprend apres 5 min, par le cron, sans qu elle reecrive (repriseDeLaMain, derniereMinuteLe, repriseLe ; cron toutes les 5 min) ; 2026-12-03-g · les demandes de l equipe a Opale, lot 3d : une remise hors regle (au-dela de 50 %, ou une seconde) se demande a la direction, une fois (aAccorder sur la declaration, rien d inscrit avant) ; la direction par WhatsApp avec Accepter / Refuser (MND:EQ|A| et R|) si sa fenetre de 24 h est ouverte, sinon le modele remise_a_accorder une fois approuve (WA_TEMPLATE_REMISE), toujours l alerte et la carte du Trone (remiseAccord, est_direction) ; accordee, le recapitulatif repart a l equipe et la remise suit le chemin des autres ; refusee, rien n est inscrit ; 2026-12-03-f · les demandes de l equipe a Opale, lot 3b et 3e : un MTN recu sur un compte de la Maison (MoMoPay Maison MND ou MoMo Prive, chacun sa caisse) se declare ; le compte non dit se demande par deux boutons (une liste de comptes proposes) ; la reference MTN se demande dans les deux cas, reservee au serveur au nom de qui a declare (reserve_la_reference_mtn, p_par), refusee si prise ou celle d un paiement MTN, sinon un mot (la ligne se pointera le soir) ; Confirmer relit le reste, pose par la porte (verse_sur_la_piece, sans registre, la note et le pourboire, jamais l erreur), recopie le versement sur le rendez-vous et l honore, journal, alerte ; Corriger libere la reference ; un pourboire avec un reste du ne passe pas ; le rendez-vous garde combien, comment, l erreur, la remise, le reste du et la reference (encaissePar), pour la fiche et En direct ; 2026-12-03-e · les demandes de l equipe a Opale, lot 3c : l ecart avec la note, sur le reste lu par le poste ; un surplus non dit propose Pourboire / Erreur (l erreur reste hors de la piece, dite a la direction) ; un manque non dit propose Reste du / Remise (la remise seulement sous 50 % et sans autre remise : code, famille, main, geste, abonnee, prix convenus, geste de la Maison) ; une remise dite sous la regle se recapitule ; Confirmer d une remise la fait poser au Trone (a-poser-le-geste), puis la base rappelle et l encaissement s inscrit (le reste relu doit etre celui attendu), l alerte part a la direction ; une remise hors regle n inscrit rien (3d) ; 2026-12-03-d · les demandes de l equipe a Opale, lot 3a : « Awa 22000F especes dont 2000 pourboire, fini a 11h15 » (geste encaisser, la meme lecture que les lots 1 et 2) : le rendez-vous du jour retrouve dans le code, sa piece et son reste ; sans piece, la declaration attend un poste du Trone (encaissements_de_l_equipe, 0271) et la base rappelle (geste encaissement-equipe) ; recapitulatif Confirmer / Corriger, une fois ; Confirmer pose la ligne a remettre (tpe_especes, source whatsapp, especes ou MoMo sur son numero) puis honore le rendez-vous sous condition (finReelle, encaissePar, honoreAuReglement), la direction alertee ; deja regle, le lien (il s inscrit seul), le MoMo de la Maison (3b) et les ecarts (3c) n inscrivent rien ; 2026-12-03-c · les demandes de l equipe a Opale, lot 1b : la cliente d un rendez-vous deplace par l equipe recoit sa confirmation a la nouvelle place par confirmation-rdv (modele approuve, cle neuve), une proposition sa proposition, en attente rien ; whatsapp-automate ne lui ecrit plus lui-meme, le C est fait dit ce qu elle recoit ; 2026-12-03-b · les demandes de l equipe a Opale, lot 2 : « Awa prochain RDV 7 janvier 14h » (ou la meme phrase dans un message d encaissement) pose le prochain rendez-vous : la fiche retrouvee par son nom (trois au plus a choisir), le rituel nomme au catalogue ou son rituel habituel (son rendez-vous du jour, sinon le dernier), un jour sans heure propose ses heures libres, la place prise les trois plus proches ; Confirmer pose sous pose_si_libre, sur Team, confirme, source trone (la confirmation habituelle part par confirmation-rdv), signe de qui (poseePar, poseeParStaffId), un double toucher ne pose rien de plus ; aujourd hui se pose au Trone ; la direction alertee ; 2026-12-03-a · les demandes de l equipe a Opale, lot 1 : un numero de l equipe (ni entretien ni stage) ecrit « change le RDV de X du vendredi au samedi 16h » ; Opale lit la demande (Haiku, un outil, le calendrier, jamais la liste des clientes), retrouve le rendez-vous dans le code, juge la place pour son maitre, recapitule avec Confirmer et Annuler (boutons MND:EQ| sans etat), deplace sous condition (signe equipe, journal des gestes), previent la cliente si sa conversation est ouverte, alerte la direction ; le reste suit son chemin d avant ; 2026-12-02-a ·« Voici votre lien de paiement » : la reponse a « J ai termine » s ouvre sur ces mots, le lien part sur un bouton « Regler » (message interactif cta_url, signe de la devise) ; si Meta refusait le bouton, le meme mot avec l adresse en clair ; 2026-12-01-b · le prix de l IA : Opale comptee a la table unique de la Maison (ia-budget-pur recopiee, cache relu et cache ecrit a leur prix, mnd_opale_compte au livre des credits) ; son plafond du mois (livre des credits, 25 $ par defaut) : atteint, l automate en reserve prend chaque tour jusqu au 1er, la direction prevenue une fois (mnd_opale_plafond, push-notify direction), ni relance ni reprise par Claude ; son frein par numero (12 messages par heure, mnd_opale.parHeure) : l automate en reserve prend le tour ; le catalogue en second bloc de la consigne et le tour en cache automatique ; SDK epingle a 1.14.0 ; 2026-12-01-a · le plan après la réservation : une réservation qu’Opale pose pour qui ne connaît pas encore la Maison emporte le plan pour venir, par le code, et son mot le dit ; 2026-11-29-a · la saison des fêtes : les lundis de décembre posés « Ouvert » s ouvrent, et Opale les dit ; 2026-11-25-a · les prestations en clair dans « C’est réservé » de Perle ; 2026-11-20-c · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) ; 2026-11-20-b · le petit service partage l heure (une heure ou moins, chez Team, a cote de n importe quelle tete, une seule place en ligne pour les deux, 0240) ; un retard n est pas un empechement : noter_un_retard garde sa place ou la decale a son heure d arrivee, jamais liberee avant ; mettre_a_reprogrammer refuse un retard du jour ; jamais un non avant que l outil ait juge l heure ; 2026-11-20-a · la derniere relance d un rendez-vous a reprogrammer : le matin du 7e jour, le modele rdv_a_reprogrammer en deux temps (Voir des dates, Plus tard), une fois, jamais apres un stop, ni si elle a ecrit dans les 24 heures ; Voir des dates : trois dates en boutons ; Plus tard : plus aucune relance ; l equipe 48 heures apres ; 2026-11-19-b · a reprogrammer : une cliente empechee libere sa place sans annuler (mettre_a_reprogrammer, et Changer l heure tout de suite) ; trois dates en boutons, le toucher vaut son oui (reprend_si_libre, 0239) ; elle ecrit sa date : son heure, sinon la plus proche dans l heure en boutons, sinon au-dela des fauteuils, jamais deux tetes lourdes chez Team, l equipe prevenue (accommoder) ; la relance intelligente du lendemain, vers la 23e heure, trois nouvelles dates pres de ses habitudes ; 2026-11-19-a · le plan part avec le chemin : a qui demande l adresse, la localisation ou le chemin (un vocal compris), et chaque fois que le mot d Opale donne l adresse ou un lien pour venir, le plan part en image, pose par le code et non plus laisse au modele ; le lien pour venir n est pas redit ; 2026-11-18-h · deux tetes chez Team : Opale lit les places de chaque jour (places_en_ligne_du) et la tete de la cliente (ses locks dits ou ceux de sa fiche) ; Team recoit une seconde cliente a la meme heure quand l une des deux a moins de 150 locks, jamais deux lourdes, deux au plus, un maitre seul d abord ; les locks dits s ecrivent sur le rendez-vous (locksAnnonces) ; 2026-11-18-g · Opale lit l agenda sur toute la fenetre ou elle propose, et relit la journee avant chaque proposition : plus jamais « libre » puis « vient d etre prise » (le 28 au dixieme jour paraissait vide) ; 2026-11-18-f · Opale range le demarchage : quelqu un qui vend a la Maison, elle ne lui ecrit rien et le tri relit ses derniers mots (relire) pour le bloquer ou le ranger dans les propositions ; 2026-11-18-e · Opale lit les vocaux : la transcription que la réception a écrite (Whisper chez Groq) entre dans son fil et ses nouveaux messages, elle y répond comme à un message écrit ; un vocal que la Maison n a pas compris fait passer la main sans un mot, avec l alerte ; 2026-11-18-d · la confirmation du Oui de Perle se lit dans le fil d Opale comme un message automatique ; 2026-11-18-c · le Oui de Perle reserve d un toucher (perle: { ligneId }) : la place de sa proposition, sur Team, confirmee, jamais le jour meme, la cle du numero, un second Oui ne pose pas deux fois ; 2026-11-18-b · plus d avis sur photo sans rendez-vous : Opale ne passe la main pour une photo qu a une cliente qui a un rendez-vous pris ou une seance faite (rendez-vous-pris) ; aux autres, une ligne et le lien de la consultation, pose par le code  ; la decoloration se reserve comme la coloration (son atelier, La Transformation) ; une place prise en ligne ne compte comme rendez-vous pris qu une fois ferme (son oui, et son acompte s il y en a un) ; Opale ne perd aucun rendez-vous : elle voit les photos, dit le prix tout de suite (la grille), reprend une main que personne n a prise en dix minutes, reserve le jour meme une heure plus tard, garde une place a une nouvelle sans son nom, relance une fois apres trois heures ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous deplace) ; la cle refusee va au journal, plus dans la reponse (cle-du-cron) ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 : la place du serveur et les places proposees commencent a 08:30 (PREMIER_RENDEZ_VOUS_MIN) ; 2026-11-15-a · le rendez-vous suggere : une proposition de la Maison ne se dit pas votre rendez-vous, et l assistant le sait (fiches_du_numero 0211, prochainRdv.suggere) ; 2026-11-12-a · la place du serveur connait le jour meme du site, rien ne change pour WhatsApp (jamais le jour meme) ; 2026-11-07-a · « j ai termine » est repondu meme quand la main est passee (la pause d une personne tient) ; 2026-11-06-d · la place jugee jusqu au dernier jour du troisieme mois qui suit (place-du-serveur), Opale cherche jusqu a la meme borne ; « j ai termine mon RDV » (le message entier, formes fermees, jamais une question ni un trajet) : le rituel du jour retrouve par le numero, le montant et le lien de reglement ; sans rendez-vous du jour, le code n est demande que si le message nomme le rendez-vous, sinon Opale repond ; jamais dans les vingt premieres minutes du rituel (terminer-et-regler) ; Opale repond sur le WhatsApp de la Maison (mnd_opale), l automate en reserve ; une fiche sans date de naissance sous un payeur ne parle pas sur son numero : le payeur parle ; une fiche d enfant n est jamais la voix du numero (Opale parle au parent, la trace porte l adulte ou le payeur) ; places jusqu au jour demande, la Maison MND, confirme et jamais deplace, reprise apres un relais ; aucune offre ni remise annoncee';
 
 /** « En train d'écrire », puis on attend : deux messages envoyés coup sur
     coup font un seul tour, celui du dernier. */
@@ -1265,6 +1265,175 @@ export function ditLeLieu(rdv: RdvADomicile, client?: FicheADomicile): string {
   return adresse ? `chez elle · ${adresse}` : 'chez elle';
 }
 /* ⟨/at-your-home⟩ */
+
+/* DEPUIS QUAND ? (23 décembre 2026) : src/shared/depuis-quand-pur.ts, entre ses
+   repères. Les mêmes questions que sur /reserver/ et Ma Couronne, posées en
+   mots par Opale : le dernier lavage, les résidus, la dernière reprise ; le
+   détox proposé, la repousse de plus de huit semaines qui majore la reprise
+   par la ligne du catalogue, posée par le code à la pose. */
+/* ⟨depuis-quand⟩ */
+export type DernierLavage = 'moins-de-6' | 'plus-de-6' | 'ne-sait-plus';
+export type Residus = 'oui' | 'non' | 'ne-sait-pas';
+export type DerniereReprise = 'moins-de-6' | '6-a-8' | 'plus-de-8' | 'ne-sait-plus';
+/** Sur WhatsApp, Opale propose le détox en mots : sa réponse. */
+export type ChoixDuDetox = 'oui' | 'non';
+/** Ce qu'elle a répondu ; une question qui ne se posait pas reste absente.
+    `detox` : seulement là où le détox se propose en mots (Opale). */
+export type DepuisQuand = { lavage?: DernierLavage; residus?: Residus; reprise?: DerniereReprise; detox?: ChoixDuDetox };
+/** Les questions qu'appellent ses gestes. */
+export type QuestionsDuTemps = { lavage: boolean; reprise: boolean };
+
+/** Au-delà de six semaines sans lavage, le détox se propose. */
+export const SEMAINES_AVANT_LE_DETOX = 6;
+/** Au-delà de huit semaines sans reprise, la reprise est majorée. */
+export const SEMAINES_AVANT_LA_MAJORATION = 8;
+/** La fiche du supplément au Catalogue (SUP·41), posée par le SQL du 23 décembre 2026. */
+export const SUPPLEMENT_REPRISE_ID = 'sv-reprise-apres-8-semaines';
+/** Le repli quand le catalogue n'est pas là. Le prix VIENT du catalogue. */
+export const SUPPLEMENT_REPRISE_XOF = 10000;
+/** Le détox de la Maison (PLT·20·C), celui que la page propose d'abord. */
+export const DETOX_ID = 'sv-plt-20-c';
+
+export const CHOIX_DU_LAVAGE: readonly (readonly [DernierLavage, string])[] = [
+  ['moins-de-6', 'Moins de 6 semaines'],
+  ['plus-de-6', 'Plus de 6 semaines'],
+  ['ne-sait-plus', 'Je ne sais plus'],
+];
+export const CHOIX_DES_RESIDUS: readonly (readonly [Residus, string])[] = [
+  ['oui', 'Oui'],
+  ['non', 'Non'],
+  ['ne-sait-pas', 'Je ne sais pas'],
+];
+export const CHOIX_DE_LA_REPRISE: readonly (readonly [DerniereReprise, string])[] = [
+  ['moins-de-6', 'Moins de 6 semaines'],
+  ['6-a-8', '6 à 8 semaines'],
+  ['plus-de-8', 'Plus de 8 semaines'],
+  ['ne-sait-plus', 'Je ne sais plus'],
+];
+
+/** Un geste tel que la page ou le serveur le tient : son identifiant, son nom. */
+export type GesteNomme = { id: string; name?: string | null };
+
+/** Le nom à plat : sans accent, en minuscules, ɔ lu comme o, pour que
+    « KLƆKLƆ™ » et « SÍNSIN™ » se reconnaissent d'un clavier à l'autre. */
+const nomAPlat = (nom: unknown): string =>
+  String(nom ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[ɔƆ]/g, 'o').replace(/[ɛƐ]/g, 'e').toLowerCase();
+
+const estPourLesEnfants = (n: string): boolean => /\bkids?\b/.test(n);
+
+/** Un lavage : KLƆKLƆ™, ou « lavage » dans le nom (le Rituel Express en porte un). Jamais Kids. */
+export function estUnLavage(s: GesteNomme): boolean {
+  const n = nomAPlat(s.name);
+  return !estPourLesEnfants(n) && /kloklo|lavage/.test(n);
+}
+/** Une reprise : SÍNSIN™, ou « reprise » dans le nom. Jamais Kids, jamais le supplément lui-même. */
+export function estUneReprise(s: GesteNomme): boolean {
+  if (s.id === SUPPLEMENT_REPRISE_ID) return false;
+  const n = nomAPlat(s.name);
+  return !estPourLesEnfants(n) && /sinsin|reprise/.test(n);
+}
+/** Un détox : WÈWÈ™, ou « détox » dans le nom. */
+export function estUnDetox(s: GesteNomme): boolean {
+  return /wewe|detox/.test(nomAPlat(s.name));
+}
+
+/** LE DÉTOX À PROPOSER parmi les gestes que cette porte offre : celui de la
+    Maison (PLT·20·C) s'il s'y réserve ; sinon un détox de la Maison, seul
+    d'abord, avec un autre soin ensuite (le 2 en 1) ; en dernier celui qui
+    demande d'apporter son produit ; sinon rien, et la page dit que la Maison
+    le proposera au fauteuil. */
+export function detoxAProposer<S extends GesteNomme>(offerts: readonly S[]): S | null {
+  const sien = offerts.find((s) => s.id === DETOX_ID);
+  if (sien) return sien;
+  const tous = offerts.filter(estUnDetox);
+  const sansProduit = tous.filter((s) => !/produit|apport/.test(nomAPlat(s.name)));
+  const seul = sansProduit.find((s) => !/2 en 1|\+/.test(nomAPlat(s.name)));
+  return seul ?? sansProduit[0] ?? tous[0] ?? null;
+}
+
+/** Les questions qu'appellent les gestes choisis. */
+export const questionsAPoser = (choisis: readonly GesteNomme[]): QuestionsDuTemps => ({
+  lavage: choisis.some(estUnLavage),
+  reprise: choisis.some(estUneReprise),
+});
+
+/** Ce que la page a envoyé, relu sans rien croire : trois mots parmi les
+    valeurs connues, rien d'autre. */
+export function lectureDuDepuisQuand(x: unknown): DepuisQuand {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return {};
+  const d = x as Record<string, unknown>;
+  const out: DepuisQuand = {};
+  const lavage = CHOIX_DU_LAVAGE.find(([v]) => v === d.lavage)?.[0];
+  const residus = CHOIX_DES_RESIDUS.find(([v]) => v === d.residus)?.[0];
+  const reprise = CHOIX_DE_LA_REPRISE.find(([v]) => v === d.reprise)?.[0];
+  if (lavage) out.lavage = lavage;
+  if (residus) out.residus = residus;
+  if (reprise) out.reprise = reprise;
+  if (d.detox === 'oui' || d.detox === 'non') out.detox = d.detox;
+  return out;
+}
+
+/** LES QUESTIONS EN MOTS, pour qui les pose dans une conversation (Opale) :
+    seulement celles qui manquent encore, dans l'ordre où la Maison les pose.
+    Vide quand tout est répondu. */
+export function questionsEnMots(q: QuestionsDuTemps, d: DepuisQuand): string[] {
+  const out: string[] = [];
+  if (q.lavage && !d.lavage) out.push(`de quand date son dernier lavage (moins ou plus de ${SEMAINES_AVANT_LE_DETOX} semaines)`);
+  if (q.lavage && !d.residus) out.push('si elle sent des résidus dans ses locks');
+  if (q.reprise && !d.reprise) out.push(`de quand date sa dernière reprise de racines (moins de ${SEMAINES_AVANT_LE_DETOX} semaines, ${SEMAINES_AVANT_LE_DETOX} à ${SEMAINES_AVANT_LA_MAJORATION}, ou plus de ${SEMAINES_AVANT_LA_MAJORATION})`);
+  return out;
+}
+
+/** Les questions posées ont-elles toutes leur réponse ? Sans question, oui. */
+export const depuisQuandRepondu = (q: QuestionsDuTemps, d: DepuisQuand): boolean =>
+  (!q.lavage || (!!d.lavage && !!d.residus)) && (!q.reprise || !!d.reprise);
+
+/** Le détox se conseille : plus de six semaines sans lavage, ou des résidus. */
+export const detoxConseille = (d: DepuisQuand): boolean => d.lavage === 'plus-de-6' || d.residus === 'oui';
+
+/** La reprise se majore : une reprise choisie, et plus de huit semaines depuis la dernière. */
+export const majorationDeLaReprise = (avecReprise: boolean, d: DepuisQuand): boolean =>
+  avecReprise && d.reprise === 'plus-de-8';
+
+/** Le supplément est-il au catalogue, vivant, avec un prix ? Sans lui, rien ne se pose. */
+export function supplementAuCatalogue(catalogue: readonly { id: string; data?: { archived?: boolean; enabled?: boolean; priceXof?: number } | null }[]): boolean {
+  const s = catalogue.find((x) => x.id === SUPPLEMENT_REPRISE_ID)?.data;
+  return !!s && s.archived !== true && Number(s.priceXof ?? 0) > 0;
+}
+
+/** Les gestes SANS le supplément (ce que la page envoie ne compte jamais),
+    puis AVEC lui, une seule fois, à la fin, quand la reprise se majore. */
+export function gestesAvecLeSupplement(serviceIds: readonly string[], majore: boolean): string[] {
+  const sans = serviceIds.filter((id) => id !== SUPPLEMENT_REPRISE_ID);
+  return majore ? [...sans, SUPPLEMENT_REPRISE_ID] : sans;
+}
+
+/** Ce qu'elle a dit, en lignes [question, réponse] pour le Trône (« Ses
+    réponses sur le site »). Une question qui ne se posait pas n'écrit rien ;
+    le détox se dit quand il était conseillé ; la reprise majorée le dit. */
+export function ceQuElleADit(o: { questions: QuestionsDuTemps; dit: DepuisQuand; detoxPris: boolean; majore: boolean }): [string, string][] {
+  const out: [string, string][] = [];
+  const mot = <V extends string>(choix: readonly (readonly [V, string])[], v: V | undefined): string => choix.find(([x]) => x === v)?.[1] ?? '';
+  if (o.questions.lavage) {
+    const lavage = mot(CHOIX_DU_LAVAGE, o.dit.lavage);
+    const residus = mot(CHOIX_DES_RESIDUS, o.dit.residus);
+    if (lavage) out.push(['Dernier lavage', lavage]);
+    if (residus) out.push(['Résidus', residus]);
+    if (detoxConseille(o.dit)) out.push(['Détox', o.detoxPris ? 'Conseillé, ajouté' : 'Conseillé, pas ajouté']);
+  }
+  if (o.questions.reprise) {
+    const reprise = mot(CHOIX_DE_LA_REPRISE, o.dit.reprise);
+    if (reprise) out.push(['Dernière reprise', `${reprise}${o.majore ? ' · reprise majorée' : ''}`]);
+  }
+  return out;
+}
+
+/** Les mêmes lignes en une phrase, pour la note du rendez-vous et le fil :
+    « Dernier lavage : plus de 6 semaines · Résidus : oui · Détox : conseillé,
+    ajouté ». Vide sans réponse. */
+export const noteDuTemps = (lignes: readonly (readonly [string, string])[]): string =>
+  lignes.map(([q, r]) => `${q} : ${r.charAt(0).toLowerCase()}${r.slice(1)}`).join(' · ');
+/* ⟨/depuis-quand⟩ */
 
 /* À REPROGRAMMER (19 novembre 2026) : src/shared/a-reprogrammer-pur.ts, entre ses repères. */
 /* ⟨a-reprogrammer⟩ */
@@ -6197,6 +6366,20 @@ export function consigneDOpale(): string {
 const DATE_ISO = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'AAAA-MM-JJ' } as const;
 const HEURE = { type: 'string', pattern: '^\\d{2}:\\d{2}$', description: 'HH:MM, sur 24 heures' } as const;
 const GESTES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 4, description: 'Les identifiants du catalogue du contexte.' } as const;
+/* DEPUIS QUAND ? (23 décembre 2026) : ses réponses aux questions du temps,
+   quand un lavage ou une reprise est dans les gestes. L'outil les redemande
+   tant qu'elles manquent. */
+const DEPUIS_QUAND = {
+  type: 'object',
+  description: 'Ses réponses, quand les gestes portent un lavage ou une reprise de racines : de quand date son dernier lavage, sent-elle des résidus, de quand date sa dernière reprise ; et « detox » quand tu lui as proposé le détox. Tant qu\'une réponse manque, l\'outil te dit la question à poser.',
+  properties: {
+    lavage: { type: 'string', enum: ['moins-de-6', 'plus-de-6', 'ne-sait-plus'], description: 'Son dernier lavage : moins de 6 semaines, plus de 6, elle ne sait plus.' },
+    residus: { type: 'string', enum: ['oui', 'non', 'ne-sait-pas'], description: 'Des résidus dans ses locks.' },
+    reprise: { type: 'string', enum: ['moins-de-6', '6-a-8', 'plus-de-8', 'ne-sait-plus'], description: 'Sa dernière reprise de racines : moins de 6 semaines, 6 à 8, plus de 8, elle ne sait plus.' },
+    detox: { type: 'string', enum: ['oui', 'non'], description: 'Sa réponse au détox que tu lui as proposé.' },
+  },
+  additionalProperties: false,
+} as const;
 export const OUTILS_D_OPALE = [
   {
     name: 'chercher_des_places',
@@ -6226,6 +6409,7 @@ export const OUTILS_D_OPALE = [
         fiche: { type: 'string', description: 'L’identifiant de sa fiche, si elle en a une.' },
         locks: { type: 'integer', minimum: 1, maximum: 3000, description: 'Le nombre de locks qu’elle a dit, s’il n’est pas sur sa fiche.' },
         longueur: { type: 'string', enum: ['court', 'mi-long', 'long'] },
+        depuis_quand: DEPUIS_QUAND,
       },
       required: ['gestes'],
       additionalProperties: false,
@@ -6243,6 +6427,7 @@ export const OUTILS_D_OPALE = [
         prenom: { type: 'string', description: 'Pour une nouvelle : le prénom qu’elle a donné, s’il est déjà dit.' },
         civilite: { type: 'string', enum: ['madame', 'mademoiselle', 'monsieur'], description: 'Pour une nouvelle : la civilité qu’elle a dite, si elle est déjà dite.' },
         locks: { type: 'integer', minimum: 1, maximum: 3000, description: 'Le nombre de locks qu’elle a dit, ou que tu as estimé sur sa photo.' },
+        depuis_quand: DEPUIS_QUAND,
         places: {
           type: 'array', minItems: 1, maxItems: 3,
           items: { type: 'object', properties: { date: DATE_ISO, heure: HEURE }, required: ['date', 'heure'], additionalProperties: false },
@@ -6293,6 +6478,7 @@ export const OUTILS_D_OPALE = [
         prenom: { type: 'string', description: 'Pour une nouvelle : le prénom qu’elle a donné.' },
         civilite: { type: 'string', enum: ['madame', 'mademoiselle', 'monsieur'], description: 'Pour une nouvelle : la civilité qu’elle a dite.' },
         locks: { type: 'integer', minimum: 1, maximum: 3000, description: 'Le nombre de locks qu’elle a dit, ou que tu as estimé sur sa photo.' },
+        depuis_quand: DEPUIS_QUAND,
       },
       required: ['gestes', 'date', 'heure'],
       additionalProperties: false,
@@ -6312,6 +6498,7 @@ export const OUTILS_D_OPALE = [
         heure: HEURE,
         locks: { type: 'integer', minimum: 1, maximum: 3000, description: 'Le nombre de locks qu’elle a dit, ou que tu as estimé sur sa photo, pour le prix du récapitulatif.' },
         longueur: { type: 'string', enum: ['court', 'mi-long', 'long'], description: 'Sa longueur, dite ou estimée sur sa photo.' },
+        depuis_quand: DEPUIS_QUAND,
       },
       required: ['pour', 'gestes', 'date', 'heure'],
       additionalProperties: false,
@@ -8067,7 +8254,10 @@ async function poseSousVerrou(sb: Sb, lu: AgendaLu, e: EcritureDuTour, oublie: (
   /* AU-DELÀ DES FAUTEUILS (19 novembre 2026, « jamais sans rendez-vous ») :
      le maître est choisi par Opale, le verrou (0239) juge les deux têtes. */
   const auDela = (rdv as { auDelaDesPlaces?: unknown }).auDelaDesPlaces === true;
-  const place = auDela ? null : laPlaceTient(neuf, { date: rdv.date, time: rdv.time, serviceIds: rdv.serviceIds, derniereVenue, ...(lourde ? { lourde: true } : {}) }, Date.now(), jourMeme);
+  /* DEPUIS QUAND ? (23 décembre 2026) : la ligne « Repousse de plus de 8
+     semaines » n'est pas un geste qui se réserve (zéro minute, catégorie des
+     suppléments) : le juge lit la venue sans elle, le rendez-vous la porte. */
+  const place = auDela ? null : laPlaceTient(neuf, { date: rdv.date, time: rdv.time, serviceIds: rdv.serviceIds.filter((id) => id !== SUPPLEMENT_REPRISE_ID), derniereVenue, ...(lourde ? { lourde: true } : {}) }, Date.now(), jourMeme);
   if (place && !place.ok) return { ok: false, raison: place.erreur };
   const { data, error } = await sb.rpc('pose_si_libre', {
     p_rdv: rdv,
@@ -9232,6 +9422,63 @@ async function unTourDOpale(
   const connus = new Set((vue?.agenda.prestations ?? []).filter((p) => p.reservable).map((p) => p.id));
   const nomsDesGestes = new Map((vue?.agenda.prestations ?? []).map((p) => [p.id, gesteDitEnFrancaisWa(p.name)]));
   const nomDe = (id: string): string => nomsDesGestes.get(id) ?? 'un geste';
+  /* DEPUIS QUAND ? (23 décembre 2026) : les mêmes questions que sur /reserver/
+     et Ma Couronne. Un lavage ou une reprise dans les gestes : l'outil attend
+     ses réponses (`depuis_quand`) avant de proposer une place ; le détox se
+     propose en mots, sans s'imposer (`detox` : oui l'ajoute aux gestes) ; plus
+     de huit semaines de repousse, la ligne du catalogue rejoint le rendez-vous
+     À LA POSE (jamais dans les gestes jugés : zéro minute, elle ne change pas
+     la place). La cliente ne lit jamais « supplément ». */
+  const gesteNomme = (id: string): GesteNomme => ({ id, name: vue?.agenda.prestations.find((p) => p.id === id)?.name ?? '' });
+  const prixDeLaRepousse = (): number => {
+    const v = vue?.agenda.prixDe ? vue.agenda.prixDe(SUPPLEMENT_REPRISE_ID, {}) : 0;
+    return v && v > 0 ? v : SUPPLEMENT_REPRISE_XOF;
+  };
+  /** Le prix de chaque reprise ainsi majoré entre dans les montants permis :
+      Opale dit à la cliente « la reprise à 30 000 F », pas « 20 000 F plus
+      10 000 F ». La tête de sa fiche, ou ses locks et sa longueur dits. */
+  // deno-lint-ignore no-explicit-any
+  const permetsLaRepriseMajoree = (ids: string[], e: any): void => {
+    const enPlus = prixDeLaRepousse();
+    const idFiche = typeof e?.pour === 'string' ? e.pour : typeof e?.fiche === 'string' ? e.fiche : '';
+    const f = idFiche && idFiche !== 'nouvelle' ? ficheDe(idFiche) : undefined;
+    const locks = Number(e?.locks) > 0 ? Math.round(Number(e.locks)) : f?.tete?.locks;
+    const longueur = e?.longueur === 'court' || e?.longueur === 'mi-long' || e?.longueur === 'long' ? e.longueur : f?.tete?.longueur;
+    const tete: TeteDuPrix = { ...(f?.tete ?? {}), ...(locks ? { locks } : {}), ...(longueur ? { longueur } : {}) };
+    for (const id of ids) {
+      if (!estUneReprise(gesteNomme(id))) continue;
+      const fixe = f?.prixFixes?.[id];
+      const v = fixe && fixe > 0 ? fixe : vue?.agenda.prixDe ? vue.agenda.prixDe(id, tete) : 0;
+      if (v && v > 0) permis.add(v + enPlus);
+    }
+  };
+  // deno-lint-ignore no-explicit-any
+  const tempsDOpale = (ids: string[], e: any): { ok: true; gestes: string[]; temps?: TempsDeLaVenue } | { ok: false; consigne: string } => {
+    const questions = questionsAPoser(ids.map(gesteNomme));
+    if (!questions.lavage && !questions.reprise) return { ok: true, gestes: ids };
+    const dit = lectureDuDepuisQuand(e?.depuis_quand);
+    const manque = questionsEnMots(questions, dit);
+    if (manque.length > 0) {
+      return { ok: false, consigne: `Avant de proposer une place, demande-lui dans ce message, simplement, en une ou deux phrases : ${manque.join(' ; ')}. Puis rappelle cet outil avec \`depuis_quand\` (lavage : moins-de-6, plus-de-6, ne-sait-plus ; residus : oui, non, ne-sait-pas ; reprise : moins-de-6, 6-a-8, plus-de-8, ne-sait-plus).` };
+    }
+    const gestes = [...ids];
+    const detox = detoxAProposer((vue?.agenda.prestations ?? []).filter((p) => p.reservable));
+    let detoxPris = gestes.some((id) => estUnDetox(gesteNomme(id)));
+    if (questions.lavage && detoxConseille(dit) && detox && !detoxPris) {
+      if (dit.detox === undefined) {
+        const prixDetox = vue?.agenda.prixDe ? vue.agenda.prixDe(detox.id, {}) : 0;
+        if (prixDetox && prixDetox > 0) permis.add(prixDetox);
+        return { ok: false, consigne: `Un détox est conseillé (plus de ${SEMAINES_AVANT_LE_DETOX} semaines sans lavage, ou des résidus) : la Maison purifie avant de laver. Propose-le-lui dans ce message, sans l'imposer : ${nomDe(detox.id)}${prixDetox && prixDetox > 0 ? `, ${prixDitWa(prixDetox)}` : ''}${detox.durationMin ? `, ${dureeDiteWa(detox.durationMin)} de plus` : ''}. Puis rappelle cet outil avec \`depuis_quand.detox\` : « oui » si elle l'ajoute, « non » sinon.` };
+      }
+      if (dit.detox === 'oui') { gestes.push(detox.id); detoxPris = true; }
+    }
+    const majore = majorationDeLaReprise(questions.reprise, dit) && (vue?.agenda.prestations ?? []).some((p) => p.id === SUPPLEMENT_REPRISE_ID);
+    if (majore) { permis.add(prixDeLaRepousse()); permetsLaRepriseMajoree(ids, e); }
+    return { ok: true, gestes, temps: { dit, majore, lignes: ceQuElleADit({ questions, dit, detoxPris, majore }) } };
+  };
+  /** Le mot de la repousse pour Opale : le prix de la reprise monte, la raison se dit, jamais « supplément ». */
+  const motDeLaRepousse = (temps?: TempsDeLaVenue): string =>
+    temps?.majore ? ` La reprise coûte ${prixDitWa(prixDeLaRepousse())} de plus (plus de ${SEMAINES_AVANT_LA_MAJORATION} semaines de repousse, les racines demandent plus de travail) : dis-le-lui avec le prix de la reprise ainsi majoré, jamais le mot « supplément ».` : '';
   const semaine = (docs.get('mnd_settings')?.hours ?? []) as HeureDeLaSemaine[];
   const exceptions = (docs.get('mnd_horaires_exceptions') ?? []) as ExceptionDHoraire[];
   const reouverture = prochaineOuvertureDite(ms, Array.isArray(semaine) ? semaine : [], Array.isArray(exceptions) ? exceptions : []);
@@ -9489,7 +9736,7 @@ async function unTourDOpale(
   /** POSER UNE PREMIÈRE RÉSERVATION (son toucher, ou sa date) : la règle de
       `confirmer`, sans attendre un second oui. Sans fiche, son prénom et sa
       civilité d'abord. */
-  const poseDOpale = async (a: { pour: string; prenom?: string; civilite?: CiviliteDuFil; gestes: string[]; date: string; heure: string; locks?: number; auDela?: string | null; arrivee?: string }): Promise<{ ok: true; id: string } | { ok: false; raison: string }> => {
+  const poseDOpale = async (a: { pour: string; prenom?: string; civilite?: CiviliteDuFil; gestes: string[]; date: string; heure: string; locks?: number; auDela?: string | null; arrivee?: string; temps?: TempsDeLaVenue }): Promise<{ ok: true; id: string } | { ok: false; raison: string }> => {
     if (!agenda || !vue) return { ok: false, raison: 'agenda_illisible' };
     const f = a.pour === 'nouvelle' ? undefined : ficheDe(a.pour);
     if (!f && !(a.prenom && a.civilite)) return { ok: false, raison: 'sans-nom' };
@@ -9502,8 +9749,8 @@ async function unTourDOpale(
       genre: 'pose',
       rdv: {
         id: rdvId, branchId: agenda.agenda.branchId, clientId: f?.id ?? '', clientName: f?.nom || a.prenom || 'Réservation WhatsApp',
-        serviceIds: [...a.gestes], date: a.date, time: a.heure, dureeMin, status: 'confirmé', source: 'whatsapp',
-        creeLe: maintenant, note: a.auDela ? `Pris sur WhatsApp · Opale · ${NOTE_AU_DELA_DES_FAUTEUILS}` : 'Pris sur WhatsApp · Opale', poseePar: OPALE,
+        serviceIds: gestesAvecLeSupplement(a.gestes, !!a.temps?.majore), date: a.date, time: a.heure, dureeMin, status: 'confirmé', source: 'whatsapp',
+        creeLe: maintenant, note: [a.auDela ? `Pris sur WhatsApp · Opale · ${NOTE_AU_DELA_DES_FAUTEUILS}` : 'Pris sur WhatsApp · Opale', noteDuTemps(a.temps?.lignes ?? [])].filter(Boolean).join(' · '), poseePar: OPALE,
         confirmeeParLaClienteLe: maintenant,
         ...(a.locks !== undefined && a.locks > 0 ? { locksAnnonces: a.locks } : {}),
         ...(a.auDela ? { auDelaDesPlaces: true, master: a.auDela } : {}),
@@ -9627,6 +9874,9 @@ async function unTourDOpale(
     if (g.ids.length === 0) return 'Aucun de ces gestes ne se réserve ici. Reprends les identifiants du catalogue.';
     const pour = typeof e?.pour === 'string' && e.pour ? e.pour : fiches.length === 1 ? fiches[0].id : 'nouvelle';
     if (pour !== 'nouvelle' && !ficheDe(pour)) return 'Cette fiche n’est pas à ce numéro : reprends l’identifiant du contexte, ou « nouvelle ».';
+    const temps = tempsDOpale(g.ids, e);
+    if (!temps.ok) return temps.consigne;
+    g.ids = temps.gestes;
     const locksDits = Number(e?.locks) > 0 ? Math.round(Number(e.locks)) : undefined;
     const lourde = teteLourde(locksDOpale(pour, e?.locks));
     const civ = e?.civilite === 'madame' || e?.civilite === 'mademoiselle' || e?.civilite === 'monsieur' ? e.civilite as CiviliteDuFil : undefined;
@@ -9637,11 +9887,11 @@ async function unTourDOpale(
       const arrivee = suite.genre === 'des-que-libre' ? suite.arrivee : undefined;
       const desQue = arrivee ? venezDes(arrivee, suite.heure) : '';
       if (pour === 'nouvelle' && !(prenom && civ)) {
-        enAttente = { genre: 'pose', pour: 'nouvelle', gestes: g.ids, date, heure: suite.heure, dureeMin: dureeDesPrestations(g.ids, agenda.agenda.services), proposeLe: new Date().toISOString(), ...(locksDits ? { locks: locksDits } : {}) };
+        enAttente = { genre: 'pose', pour: 'nouvelle', gestes: g.ids, date, heure: suite.heure, dureeMin: dureeDesPrestations(g.ids, agenda.agenda.services), proposeLe: new Date().toISOString(), ...(locksDits ? { locks: locksDits } : {}), ...(temps.temps ? { temps: temps.temps } : {}) };
         return `La place de ${placeDite({ iso: date, heure: suite.heure })} est tenue pour elle.${desQue} Demande-lui dans ce message, en une phrase, le prénom à inscrire et « Madame ou Monsieur ? » ; sa réponse vaudra son oui (puis \`confirmer\`).`;
       }
-      const v = await poseDOpale({ pour, prenom, civilite: civ, gestes: g.ids, date, heure: suite.heure, locks: locksDits, auDela, ...(arrivee ? { arrivee } : {}) });
-      if (v.ok) return `C’est posé : ${placeDite({ iso: date, heure: suite.heure })}.${desQue} Dis-lui que c’est confirmé, avec le jour, l’année et l’heure, en une ou deux phrases${auDela ? `, et ajoute : « ${MOT_DE_LA_MAISON_PLEINE} »` : ''}. Aucun autre message de confirmation ne partira.${connaitLeLieu ? '' : ` ${CONSIGNE_DU_PLAN_QUI_SUIT}`}`;
+      const v = await poseDOpale({ pour, prenom, civilite: civ, gestes: g.ids, date, heure: suite.heure, locks: locksDits, auDela, ...(arrivee ? { arrivee } : {}), ...(temps.temps ? { temps: temps.temps } : {}) });
+      if (v.ok) return `C’est posé : ${placeDite({ iso: date, heure: suite.heure })}.${desQue}${motDeLaRepousse(temps.temps)} Dis-lui que c’est confirmé, avec le jour, l’année et l’heure, en une ou deux phrases${auDela ? `, et ajoute : « ${MOT_DE_LA_MAISON_PLEINE} »` : ''}. Aucun autre message de confirmation ne partira.${connaitLeLieu ? '' : ` ${CONSIGNE_DU_PLAN_QUI_SUIT}`}`;
     }
     const pourquoi = pourquoiDOpale(date, heure, g.ids, lourde);
     const voisines: PlaceDuReport[] = suite.genre === 'dans-l-heure' ? suite.heures.map((h) => ({ iso: date, heure: h })) : [];
@@ -9656,8 +9906,8 @@ async function unTourDOpale(
     }
     if (date === aujourdhui && !proches.some((x) => x.iso === aujourdhui)) issue.alerte = alerteDeLaDerniereMinute(prenomPourAlerte, heure, pourquoi);
     issue.boutons = boutonsDe({ pour }, proches);
-    issue.offre = { gestes: g.ids, pour, ...(prenom ? { prenom } : {}), ...(civ ? { civilite: civ } : {}), ...(locksDits ? { locks: locksDits } : {}), places: proches.map(cleDeLaPlaceDuReport), proposeLe: new Date().toISOString() };
-    return `Son heure ne tient pas : ${pourquoi}. Ces places partent en boutons sous ton message : ${titresDe(proches)}. Écris-le-lui en une ou deux phrases : la raison d’abord, en ses mots, puis invite-la à toucher celle qui lui convient ; ne recopie pas les dates, ne la décourage pas.`;
+    issue.offre = { gestes: g.ids, pour, ...(prenom ? { prenom } : {}), ...(civ ? { civilite: civ } : {}), ...(locksDits ? { locks: locksDits } : {}), ...(temps.temps ? { temps: temps.temps } : {}), places: proches.map(cleDeLaPlaceDuReport), proposeLe: new Date().toISOString() };
+    return `Son heure ne tient pas : ${pourquoi}.${motDeLaRepousse(temps.temps)} Ces places partent en boutons sous ton message : ${titresDe(proches)}. Écris-le-lui en une ou deux phrases : la raison d’abord, en ses mots, puis invite-la à toucher celle qui lui convient ; ne recopie pas les dates, ne la décourage pas.`;
   };
   /** UN RETARD N'EST PAS UN EMPÊCHEMENT (20 novembre 2026) : sa place se
       garde, ou se décale à son heure d'arrivée ; elle n'est jamais libérée
@@ -9840,11 +10090,11 @@ async function unTourDOpale(
       return true;
     }
     if (offre.pour === 'nouvelle' && !(offre.prenom && offre.civilite)) {
-      enAttente = { genre: 'pose', pour: 'nouvelle', gestes: offre.gestes, date: p.iso, heure: p.heure, dureeMin: dureeDesPrestations(offre.gestes, agenda.agenda.services), proposeLe: new Date().toISOString(), ...(offre.locks ? { locks: offre.locks } : {}) };
+      enAttente = { genre: 'pose', pour: 'nouvelle', gestes: offre.gestes, date: p.iso, heure: p.heure, dureeMin: dureeDesPrestations(offre.gestes, agenda.agenda.services), proposeLe: new Date().toISOString(), ...(offre.locks ? { locks: offre.locks } : {}), ...(offre.temps ? { temps: offre.temps } : {}) };
       issue.texte = 'Avec plaisir. Pour inscrire ce rendez-vous : votre prénom, et Madame ou Monsieur ?';
       return true;
     }
-    const v = await poseDOpale({ pour: offre.pour, prenom: offre.prenom, civilite: offre.civilite, gestes: offre.gestes, date: p.iso, heure: p.heure, locks: offre.locks });
+    const v = await poseDOpale({ pour: offre.pour, prenom: offre.prenom, civilite: offre.civilite, gestes: offre.gestes, date: p.iso, heure: p.heure, locks: offre.locks, ...(offre.temps ? { temps: offre.temps } : {}) });
     if (!v.ok) return false;
     issue.texte = `C’est confirmé${virgule(appel)} : ${placeDite(p)}. La Maison vous attend.${connaitLeLieu ? '' : ` ${PLAN_QUI_SUIT}`}`;
     return true;
@@ -9874,6 +10124,9 @@ async function unTourDOpale(
       if (g.ids.length === 0) return 'Aucun de ces gestes ne se réserve ici. Reprends les identifiants du catalogue.';
       const pour = typeof e?.pour === 'string' && e.pour ? e.pour : fiches.length === 1 ? fiches[0].id : 'nouvelle';
       if (pour !== 'nouvelle' && !ficheDe(pour)) return 'Cette fiche n’est pas à ce numéro : reprends l’identifiant du contexte, ou « nouvelle ».';
+      const temps = tempsDOpale(g.ids, e);
+      if (!temps.ok) return temps.consigne;
+      g.ids = temps.gestes;
       const locksDits = Number(e?.locks) > 0 ? Math.round(Number(e.locks)) : undefined;
       const lourde = teteLourde(locksDOpale(pour, e?.locks));
       const bonnes = places.filter((x) => libreDOpale(x.iso, x.heure, g.ids, lourde).length > 0);
@@ -9881,8 +10134,8 @@ async function unTourDOpale(
       const civ = e?.civilite === 'madame' || e?.civilite === 'mademoiselle' || e?.civilite === 'monsieur' ? e.civilite as CiviliteDuFil : undefined;
       const prenom = typeof e?.prenom === 'string' && e.prenom.trim() ? e.prenom.trim().slice(0, 40) : undefined;
       issue.boutons = boutonsDe({ pour }, bonnes);
-      issue.offre = { gestes: g.ids, pour, ...(prenom ? { prenom } : {}), ...(civ ? { civilite: civ } : {}), ...(locksDits ? { locks: locksDits } : {}), places: bonnes.map(cleDeLaPlaceDuReport), proposeLe: new Date().toISOString() };
-      return `Ces places partent en boutons sous ton message : ${titresDe(bonnes)}. Son toucher vaut son oui. Écris une ou deux phrases qui l’invitent à toucher celle qui lui convient, ou à écrire une autre date ; ne recopie pas les dates.`;
+      issue.offre = { gestes: g.ids, pour, ...(prenom ? { prenom } : {}), ...(civ ? { civilite: civ } : {}), ...(locksDits ? { locks: locksDits } : {}), ...(temps.temps ? { temps: temps.temps } : {}), places: bonnes.map(cleDeLaPlaceDuReport), proposeLe: new Date().toISOString() };
+      return `Ces places partent en boutons sous ton message : ${titresDe(bonnes)}. Son toucher vaut son oui.${motDeLaRepousse(temps.temps)} Écris une ou deux phrases qui l’invitent à toucher celle qui lui convient, ou à écrire une autre date ; ne recopie pas les dates.`;
     }
     if (nom === 'mettre_a_reprogrammer') {
       const r = typeof e?.rdv === 'string' ? await leRdvDuNumeroWa(sb, e.rdv, fiches) : null;
@@ -9930,11 +10183,20 @@ async function unTourDOpale(
       const locks = Number(e?.locks) > 0 ? Math.round(Number(e.locks)) : f?.tete?.locks;
       const longueur = e?.longueur === 'court' || e?.longueur === 'mi-long' || e?.longueur === 'long' ? e.longueur : f?.tete?.longueur;
       const r = prixPour(g.ids, { ...(f?.tete ?? {}), ...(locks ? { locks } : {}), ...(longueur ? { longueur } : {}) }, f?.prixFixes);
-      return `${r.lignes.join('\n')}${r.total && g.ids.length > 1 ? `\nEnsemble : ${prixDitWa(r.total)}` : ''}`;
+      /* DEPUIS QUAND ? : plus de huit semaines de repousse, la reprise coûte la ligne du catalogue de plus ; sans réponse, la question à poser. */
+      const questions = questionsAPoser(g.ids.map(gesteNomme));
+      const dit = lectureDuDepuisQuand(e?.depuis_quand);
+      const enPlus = majorationDeLaReprise(questions.reprise, dit) ? prixDeLaRepousse() : 0;
+      if (enPlus > 0) { permis.add(enPlus); if (r.total) permis.add(r.total + enPlus); permetsLaRepriseMajoree(g.ids, e); }
+      if (questions.reprise && !dit.reprise) permis.add(prixDeLaRepousse());
+      return `${r.lignes.join('\n')}${enPlus > 0 ? `\nRepousse de plus de ${SEMAINES_AVANT_LA_MAJORATION} semaines : la reprise coûte ${prixDitWa(enPlus)} de plus (dis le prix de la reprise ainsi majoré, et pourquoi ; jamais « supplément »)` : ''}${r.total && (g.ids.length > 1 || enPlus > 0) ? `\nEnsemble : ${prixDitWa(r.total + enPlus)}` : ''}${questions.reprise && !dit.reprise ? `\nAu-delà de ${SEMAINES_AVANT_LA_MAJORATION} semaines depuis sa dernière reprise, la reprise coûte ${prixDitWa(prixDeLaRepousse())} de plus : demande-lui de quand date sa dernière reprise de racines, puis rappelle \`prix\` avec \`depuis_quand\`.` : ''}`;
     }
     if (nom === 'proposer_le_rendez_vous') {
-      const p = propositionLue(e ?? {}, { fiches: fichesIds, connus, aujourdhui, minutesDuJour: minutesACotonou(Date.now()) });
-      if (!p.ok) return p.pourquoi;
+      const p0 = propositionLue(e ?? {}, { fiches: fichesIds, connus, aujourdhui, minutesDuJour: minutesACotonou(Date.now()) });
+      if (!p0.ok) return p0.pourquoi;
+      const temps = tempsDOpale(p0.gestes, e);
+      if (!temps.ok) return temps.consigne;
+      const p = { ...p0, gestes: temps.gestes };
       if (p.date === aujourdhui) derniereMinute = true;
       if (!await rafraichisLeJour(sb, agenda!, p.date, vue!.oublie)) return 'L’agenda de la Maison ne répond pas en ce moment : passe la main (motif « question »).';
       const lourdeVenue = teteLourde(locksDOpale(p.pour, e?.locks));
@@ -9949,7 +10211,9 @@ async function unTourDOpale(
       const locksDits = Number(e?.locks) > 0 ? Math.round(Number(e.locks)) : undefined;
       const longueurDite = e?.longueur === 'court' || e?.longueur === 'mi-long' || e?.longueur === 'long' ? e.longueur : undefined;
       const prix = prixPour(p.gestes, { ...(f?.tete ?? {}), ...(locksDits ? { locks: locksDits } : {}), ...(longueurDite ? { longueur: longueurDite } : {}) }, f?.prixFixes);
-      enAttente = { genre: 'pose', pour: p.pour, ...(p.prenom ? { prenom: p.prenom } : {}), ...(p.civilite ? { civilite: p.civilite } : {}), gestes: p.gestes, date: p.date, heure: p.heure, dureeMin, proposeLe: new Date().toISOString(), ...(locksDits ? { locks: locksDits } : {}) };
+      const enPlus = temps.temps?.majore ? prixDeLaRepousse() : 0;
+      if (enPlus > 0 && prix.total) permis.add(prix.total + enPlus);
+      enAttente = { genre: 'pose', pour: p.pour, ...(p.prenom ? { prenom: p.prenom } : {}), ...(p.civilite ? { civilite: p.civilite } : {}), gestes: p.gestes, date: p.date, heure: p.heure, dureeMin, proposeLe: new Date().toISOString(), ...(locksDits ? { locks: locksDits } : {}), ...(temps.temps ? { temps: temps.temps } : {}) };
       const qui = f ? (f.civilite ? appelDe({ name: f.nom, prenomUsage: f.prenomUsage, civilite: f.civilite, auMasculin: f.auMasculin }) : prenomDeLaFicheWa(f))
         : p.prenom && p.civilite ? appelDe({ name: p.prenom, civilite: p.civilite })
           : 'une nouvelle cliente : demande-lui dans ce même message, en une phrase, le prénom à inscrire et « Madame ou Monsieur ? » ; sa réponse vaudra son oui';
@@ -9959,7 +10223,7 @@ async function unTourDOpale(
         `- gestes : ${p.gestes.map(nomDe).join(' et ')}`,
         `- quand : ${placeDite({ iso: p.date, heure: p.heure })}`,
         `- durée : ${dureeDiteWa(dureeMin)}`,
-        `- prix : ${prix.total ? prixDitWa(prix.total) : prix.lignes.join(' ; ') || 'à la Maison'}`,
+        `- prix : ${prix.total ? prixDitWa(prix.total + enPlus) : prix.lignes.join(' ; ') || 'à la Maison'}${enPlus > 0 ? ` (la reprise majorée de ${prixDitWa(enPlus)} : plus de ${SEMAINES_AVANT_LA_MAJORATION} semaines de repousse, dis-le ainsi, jamais « supplément »)` : ''}`,
       ].join('\n');
     }
     if (nom === 'proposer_le_deplacement') {
@@ -10005,8 +10269,8 @@ async function unTourDOpale(
           genre: 'pose',
           rdv: {
             id: rdvId, branchId: agenda!.agenda.branchId, clientId: f?.id ?? '', clientName: f?.nom || a.prenom || 'Réservation WhatsApp',
-            serviceIds: [...a.gestes], date: a.date, time: a.heure, dureeMin: a.dureeMin, status: 'confirmé', source: 'whatsapp',
-            creeLe: maintenant, note: 'Pris sur WhatsApp · Opale', poseePar: OPALE,
+            serviceIds: gestesAvecLeSupplement(a.gestes, !!a.temps?.majore), date: a.date, time: a.heure, dureeMin: a.dureeMin, status: 'confirmé', source: 'whatsapp',
+            creeLe: maintenant, note: ['Pris sur WhatsApp · Opale', noteDuTemps(a.temps?.lignes ?? [])].filter(Boolean).join(' · '), poseePar: OPALE,
             ...(a.locks ? { locksAnnonces: a.locks } : {}),
           } as RdvAPoser,
           ...(f ? {} : {

@@ -59,6 +59,10 @@ import {
   type BookingPrefill,
 } from './lib';
 import { t, locale, langue, prix } from './i18n';
+import {
+  CHOIX_DE_LA_REPRISE, CHOIX_DES_RESIDUS, CHOIX_DU_LAVAGE, SEMAINES_AVANT_LA_MAJORATION, SEMAINES_AVANT_LE_DETOX, SUPPLEMENT_REPRISE_ID, SUPPLEMENT_REPRISE_XOF,
+  ceQuElleADit, depuisQuandRepondu, detoxAProposer, detoxConseille, estUneReprise, majorationDeLaReprise, noteDuTemps, questionsAPoser, type DepuisQuand,
+} from '../../shared/depuis-quand-pur';
 import { heureHabituelle, issueDeLaPlace, naitConfirme, relisLesMurs, verdictDeLEcriture } from './reservation-pure';
 import { supabase } from '../../shared/supabase';
 import { reserveALaMaison } from './reservation-serveur';
@@ -314,6 +318,8 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
   const [voirTout, setVoirTout] = useState(false);
   /* Sélection multiple : une réservation peut réunir plusieurs prestations. */
   const [selectedIds, setSelectedIds] = useState<string[]>(prefIds.length ? prefIds : prefService ? [prefService.id] : []);
+  /* DEPUIS QUAND ? (23 décembre 2026) : ses réponses, le temps de cette réservation. */
+  const [depuisQuand, setDepuisQuand] = useState<DepuisQuand>({});
   const [monthIdx, setMonthIdx] = useState(prefIso?.mois ?? 0);
   const [selIso, setSelIso] = useState<string | null>(prefIso?.iso ?? null);
   const [time, setTime] = useState<string | null>(null);
@@ -383,6 +389,26 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
     () => services.filter((s) => selectedIds.includes(s.id)),
     [services, selectedIds]
   );
+  /* DEPUIS QUAND ? — 23 décembre 2026, les mêmes questions que sur /reserver/
+     (Yéman : « ajoute les mêmes questions sur Ma Couronne »). Un lavage choisi
+     appelle « Votre dernier lavage » et « Des résidus ? » : plus de six
+     semaines, ou des résidus, l'écran PROPOSE le détox d'un toucher. Une
+     reprise choisie appelle « Votre dernière reprise » : plus de huit
+     semaines, la reprise coûte la ligne « Repousse de plus de 8 semaines » du
+     catalogue de plus (son prix, repli 10 000 F), fondue dans le prix de la
+     reprise : la cliente ne lit jamais « supplément ». Le jour ne se montre
+     qu'une fois les questions posées répondues. C'est le SERVEUR
+     (demande-submit) qui pose la ligne ; l'écran l'envoie seulement dans
+     `depuisQuand`. Règles : shared/depuis-quand-pur. */
+  const questionsDuTemps = useMemo(() => questionsAPoser(selected), [selected]);
+  const leDetox = useMemo(() => detoxAProposer(services), [services]);
+  const detoxPris = !!leDetox && selectedIds.includes(leDetox.id);
+  const conseilleLeDetox = questionsDuTemps.lavage && detoxConseille(depuisQuand);
+  const majore = majorationDeLaReprise(questionsDuTemps.reprise, depuisQuand);
+  const ficheDeLaRepousse = tousServices.find((s) => s.id === SUPPLEMENT_REPRISE_ID);
+  const repousseXof = Math.max(0, Math.round(Number(ficheDeLaRepousse?.priceXof) || 0)) || SUPPLEMENT_REPRISE_XOF;
+  const leTempsRepondu = depuisQuandRepondu(questionsDuTemps, depuisQuand);
+  const lignesDuTemps = useMemo(() => ceQuElleADit({ questions: questionsDuTemps, dit: depuisQuand, detoxPris, majore }), [questionsDuTemps, depuisQuand, detoxPris, majore]);
   /* SON prix, SA durée : le modèle de la cliente (nombre de locks, barème par
      tranches) et son Juste Prix personnalisent le tarif ET le créneau. */
   const [bands] = useModelBands();
@@ -451,7 +477,8 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
      chaque heure. */
   const chiffreDe = (panier: Service[], place = laPlacePour(jourDeLaVenue, heureDeLaVenue, panier)) => {
     const c = leChiffreDuPanier({
-      lignes: lignesDe(panier),
+      /* LA REPOUSSE (23 décembre 2026) : une ligne de plus, ferme, sans remise, quand la reprise se majore. */
+      lignes: [...lignesDe(panier), ...(majore && panier.some((s) => estUneReprise(s)) ? [{ id: SUPPLEMENT_REPRISE_ID, prixXof: repousseXof, ferme: true, sansRemise: true }] : [])],
       famillePct: famPctTete,
       offreDeSaisonPct: discountPct,
       place,
@@ -1045,7 +1072,7 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
           branchId: branch.id,
           clientId: cibleId,
           clientName: cibleNom,
-          serviceIds: [...selectedIds],
+          serviceIds: majore ? [...selectedIds, SUPPLEMENT_REPRISE_ID] : [...selectedIds],
           date: sd.iso,
           time: sd.time,
           master,
@@ -1108,7 +1135,7 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
              demande de ce matin s'appelle, une demande de la semaine passée
              jamais reçue est un manquement de la Maison. */
           creeLe: new Date().toISOString(),
-          note: notes.length ? notes.join(' · ') : undefined,
+          note: [...notes, noteDuTemps(lignesDuTemps)].filter(Boolean).join(' · ') || undefined,
           ...(totalSessions > 1 ? { seriesId, seriesIndex: i + 1, seriesTotal: totalSessions } : {}),
         };
       });
@@ -1133,6 +1160,7 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
           remiseXof: (poseDeLaPlace ? chiffre.remisePlace : 0) + famRemiseXof + (chiffre.retenue === 'offre' ? chiffre.remiseOffre : 0),
           dureeMin: totalDuration,
         },
+        ...(questionsDuTemps.lavage || questionsDuTemps.reprise ? { depuisQuand } : {}),
         ...(online ? { transactionId: online.transactionId } : {}),
       }) : null;
       if (parLaMaison?.etat === 'pose') {
@@ -1292,7 +1320,7 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
   const expressFait = useRef(false);
   useEffect(() => {
     if (!prefill?.express || expressFait.current || step !== 3 || paying) return;
-    if (!occupesCharges || !horairesDescendus() || selected.length === 0) return;
+    if (!occupesCharges || !horairesDescendus() || selected.length === 0 || !leTempsRepondu) return;
     if (totalSessions > 1 || hasDeposit) { expressFait.current = true; return; }
     const voulu = prefill.time;
     if (!prefIso || !voulu || selIso !== prefIso.iso) return;
@@ -1443,7 +1471,7 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
   };
   const composerMoiMeme = () => {
     setViaExpress(false);
-    setSelectedIds([]); setSessionDates([]); setSelIso(null); setTime(null); setPlaceExpress(null);
+    setSelectedIds([]); setSessionDates([]); setSelIso(null); setTime(null); setPlaceExpress(null); setDepuisQuand({});
     setStep(quizActif ? QUIZ : 0);
   };
   const nomsDe = (ids: string[]) => ids.map((id) => services.find((x) => x.id === id)?.name).filter(Boolean).join(' · ');
@@ -2102,9 +2130,10 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
                         {fmtDuration(s.durationMin)}
                         {enPlace ? ` · ${t('place limitée')}` : ''}
                         {sansRemiseIci ? ` · ${t('sans remise')}` : ''}
+                        {majore && estUneReprise(s) ? ` · ${t('repousse de plus de {n} semaines', { n: SEMAINES_AVANT_LA_MAJORATION })}` : ''}
                       </div>
                     </div>
-                    <div className="mc-recapcard__svcprice">{priceLabel(s, pct)}</div>
+                    <div className="mc-recapcard__svcprice">{majore && estUneReprise(s) && pct === 0 && prixIci(s) > 0 ? prix(prixIci(s) + repousseXof, currency) : priceLabel(s, pct)}</div>
                   </div>
                 );
               })}
@@ -2236,6 +2265,54 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
                 </span>
               </div>
             )}
+            {/* DEPUIS QUAND ? (23 décembre 2026) : les mêmes questions que sur
+                /reserver/, en pastilles comme la densité ; le détox se propose
+                d'un toucher ; la repousse monte le prix de la reprise. */}
+            {(questionsDuTemps.lavage || questionsDuTemps.reprise) && (
+              <div className="mc-pourqui mc-depuis-quand" style={{ paddingTop: 22, paddingBottom: 18 }}>
+                <span className="mc-pourqui__lb" style={{ width: '100%' }}>{t('Depuis quand ?')}</span>
+                {questionsDuTemps.lavage && (
+                  <>
+                    <span className="mc-depuis-quand__q">{t('Votre dernier lavage')}</span>
+                    <div className="mc-depuis-quand__choix" role="group">
+                      {CHOIX_DU_LAVAGE.map(([v, lib]) => (
+                        <button key={v} type="button" className={`mc-pourqui__chip ${depuisQuand.lavage === v ? 'is-on' : ''}`} aria-pressed={depuisQuand.lavage === v} onClick={() => setDepuisQuand((d) => ({ ...d, lavage: v }))}>{t(lib)}</button>
+                      ))}
+                    </div>
+                    <span className="mc-depuis-quand__q">{t('Des résidus dans vos locks ?')}</span>
+                    <div className="mc-depuis-quand__choix" role="group">
+                      {CHOIX_DES_RESIDUS.map(([v, lib]) => (
+                        <button key={v} type="button" className={`mc-pourqui__chip ${depuisQuand.residus === v ? 'is-on' : ''}`} aria-pressed={depuisQuand.residus === v} onClick={() => setDepuisQuand((d) => ({ ...d, residus: v }))}>{t(lib)}</button>
+                      ))}
+                    </div>
+                    {conseilleLeDetox && leDetox && (
+                      <div className="mc-conseil" role="note">
+                        <b>{t('Un détox d’abord')}</b>
+                        <small>{t('Plus de {n} semaines sans lavage, ou des résidus : la Maison purifie avant de laver.', { n: SEMAINES_AVANT_LE_DETOX })}</small>
+                        {detoxPris
+                          ? <small>{t('Détox ajouté à votre venue')} · <button type="button" className="mc-conseil__lien" onClick={() => toggleService(leDetox.id)}>{t('retirer')}</button></small>
+                          : <button type="button" className="mc-pourqui__chip is-on" onClick={() => toggleService(leDetox.id)}>{prixIci(leDetox) > 0 ? t('Ajouter {nom} · {prix}', { nom: leDetox.name, prix: prix(prixIci(leDetox), currency) }) : t('Ajouter {nom}', { nom: leDetox.name })}</button>}
+                      </div>
+                    )}
+                    {conseilleLeDetox && !leDetox && <span className="mc-recapcard__meta" style={{ width: '100%' }}>{t('Un détox est conseillé : la Maison vous le proposera au fauteuil.')}</span>}
+                  </>
+                )}
+                {questionsDuTemps.reprise && (
+                  <>
+                    <span className="mc-depuis-quand__q">{t('Votre dernière reprise de racines')}</span>
+                    <div className="mc-depuis-quand__choix" role="group">
+                      {CHOIX_DE_LA_REPRISE.map(([v, lib]) => (
+                        <button key={v} type="button" className={`mc-pourqui__chip ${depuisQuand.reprise === v ? 'is-on' : ''}`} aria-pressed={depuisQuand.reprise === v} onClick={() => setDepuisQuand((d) => ({ ...d, reprise: v }))}>{t(lib)}</button>
+                      ))}
+                    </div>
+                    {majore && <span className="mc-depuis-quand__avis">{t('Plus de {n} semaines de repousse : la reprise demande plus de travail, {montant} de plus.', { n: SEMAINES_AVANT_LA_MAJORATION, montant: prix(repousseXof, currency) })}</span>}
+                    {depuisQuand.reprise === 'ne-sait-plus' && <span className="mc-recapcard__meta" style={{ width: '100%' }}>{t('La Maison regarde vos racines au fauteuil : au-delà de {n} semaines de repousse, la reprise coûte {montant} de plus.', { n: SEMAINES_AVANT_LA_MAJORATION, montant: prix(repousseXof, currency) })}</span>}
+                  </>
+                )}
+                {!leTempsRepondu && <span className="mc-recapcard__meta" style={{ width: '100%' }}>{t('Répondez, et les jours libres s’affichent.')}</span>}
+              </div>
+            )}
+            {leTempsRepondu && (<>
             <div className="mc-micro-eyebrow mc-stepkicker">{t('Le jour')}</div>
             <div className="mc-calnav">
               <button onClick={() => setMonthIdx(Math.max(0, monthIdx - 1))} disabled={monthIdx === 0}>‹</button>
@@ -2360,6 +2437,8 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
               </div>
             )}
 
+            </>)}
+
             {/* LES QUATRE TEMPS de la venue — ils vivaient sur l'écran du
                 récapitulatif ; ils se lisent maintenant une fois le moment
                 posé, juste avant de sceller. */}
@@ -2389,14 +2468,16 @@ export default function Booking({ prefill, onClose, toast, onVoirRdv }: Props) {
                 <span className="mc-multibar__meta">
                   {momentComplet && dernierMoment
                     ? `${jourDit(dernierMoment.iso)} · ${dernierMoment.time} · ${fmtDuration(totalDuration)}`
-                    : totalSessions > 1
-                      ? t('Séance {n} sur {total}, choisissez son moment', { n: sessionDates.length + 1, total: totalSessions })
-                      : t('Choisissez le jour, puis l’heure')}
+                    : !leTempsRepondu
+                      ? t('Répondez, et les jours libres s’affichent.')
+                      : totalSessions > 1
+                        ? t('Séance {n} sur {total}, choisissez son moment', { n: sessionDates.length + 1, total: totalSessions })
+                        : t('Choisissez le jour, puis l’heure')}
                 </span>
               </div>
               <button
                 className="mc-cta mc-cta--copper mc-multibar__cta"
-                disabled={!momentComplet || paying}
+                disabled={!momentComplet || paying || !leTempsRepondu}
                 onClick={() => (hasDeposit ? setStep(5) : settle())}
               >
                 {hasDeposit ? t('Continuer · acompte') : t('Réserver')}

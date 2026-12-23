@@ -3407,3 +3407,15 @@ button.mc-liste__rang:hover { background: var(--hover-veil); }
 .cma-compo__quoi { min-width: 0; overflow-wrap: anywhere; }
 .cma-compo__quand { font-size: 11.5px; color: var(--ink-mute, var(--ink, var(--mc-l-texte-2a2722))); opacity: .8; }
 .cma-compo__offert { font-style: normal; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--copper-700, var(--mc-cuivre-texte)); }
+
+/* DEPUIS QUAND ? — 23 décembre 2026 : les questions du temps avant le jour,
+   en pastilles comme la densité ; le conseil du détox en filet cuivre pointillé
+   (rayon 4) ; l'avis de la repousse. */
+.mc-depuis-quand { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.mc-depuis-quand__q { font-family: var(--font-sans); font-size: 12.5px; color: var(--ink-soft); margin-top: 6px; }
+.mc-depuis-quand__choix { display: flex; flex-wrap: wrap; gap: 8px; }
+.mc-depuis-quand__avis { font-family: var(--font-sans); font-size: 12.5px; line-height: 1.45; color: var(--ink); padding: 8px 12px; border-left: 2px solid var(--copper-600); background: var(--copper-50); border-radius: 3px; }
+.mc-conseil { display: grid; gap: 6px; justify-items: start; margin-top: 4px; padding: 12px 14px; border: 1px dashed var(--copper-600); border-radius: 4px; }
+.mc-conseil b { font-family: var(--font-serif); font-weight: 400; font-size: 19px; line-height: 1.1; color: var(--ink); }
+.mc-conseil small { font-family: var(--font-sans); font-size: 12.5px; line-height: 1.4; color: var(--ink-soft); }
+.mc-conseil__lien { background: none; border: 0; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; cursor: pointer; }

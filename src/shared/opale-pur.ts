@@ -370,6 +370,20 @@ export function consigneDOpale(): string {
 const DATE_ISO = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'AAAA-MM-JJ' } as const;
 const HEURE = { type: 'string', pattern: '^\\d{2}:\\d{2}$', description: 'HH:MM, sur 24 heures' } as const;
 const GESTES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 4, description: 'Les identifiants du catalogue du contexte.' } as const;
+/* DEPUIS QUAND ? (23 décembre 2026) : ses réponses aux questions du temps,
+   quand un lavage ou une reprise est dans les gestes. L'outil les redemande
+   tant qu'elles manquent. */
+const DEPUIS_QUAND = {
+  type: 'object',
+  description: 'Ses réponses, quand les gestes portent un lavage ou une reprise de racines : de quand date son dernier lavage, sent-elle des résidus, de quand date sa dernière reprise ; et « detox » quand tu lui as proposé le détox. Tant qu\'une réponse manque, l\'outil te dit la question à poser.',
+  properties: {
+    lavage: { type: 'string', enum: ['moins-de-6', 'plus-de-6', 'ne-sait-plus'], description: 'Son dernier lavage : moins de 6 semaines, plus de 6, elle ne sait plus.' },
+    residus: { type: 'string', enum: ['oui', 'non', 'ne-sait-pas'], description: 'Des résidus dans ses locks.' },
+    reprise: { type: 'string', enum: ['moins-de-6', '6-a-8', 'plus-de-8', 'ne-sait-plus'], description: 'Sa dernière reprise de racines : moins de 6 semaines, 6 à 8, plus de 8, elle ne sait plus.' },
+    detox: { type: 'string', enum: ['oui', 'non'], description: 'Sa réponse au détox que tu lui as proposé.' },
+  },
+  additionalProperties: false,
+} as const;
 export const OUTILS_D_OPALE = [
   {
     name: 'chercher_des_places',
@@ -399,6 +413,7 @@ export const OUTILS_D_OPALE = [
         fiche: { type: 'string', description: 'L’identifiant de sa fiche, si elle en a une.' },
         locks: { type: 'integer', minimum: 1, maximum: 3000, description: 'Le nombre de locks qu’elle a dit, s’il n’est pas sur sa fiche.' },
         longueur: { type: 'string', enum: ['court', 'mi-long', 'long'] },
+        depuis_quand: DEPUIS_QUAND,
       },
       required: ['gestes'],
       additionalProperties: false,
@@ -416,6 +431,7 @@ export const OUTILS_D_OPALE = [
         prenom: { type: 'string', description: 'Pour une nouvelle : le prénom qu’elle a donné, s’il est déjà dit.' },
         civilite: { type: 'string', enum: ['madame', 'mademoiselle', 'monsieur'], description: 'Pour une nouvelle : la civilité qu’elle a dite, si elle est déjà dite.' },
         locks: { type: 'integer', minimum: 1, maximum: 3000, description: 'Le nombre de locks qu’elle a dit, ou que tu as estimé sur sa photo.' },
+        depuis_quand: DEPUIS_QUAND,
         places: {
           type: 'array', minItems: 1, maxItems: 3,
           items: { type: 'object', properties: { date: DATE_ISO, heure: HEURE }, required: ['date', 'heure'], additionalProperties: false },
@@ -466,6 +482,7 @@ export const OUTILS_D_OPALE = [
         prenom: { type: 'string', description: 'Pour une nouvelle : le prénom qu’elle a donné.' },
         civilite: { type: 'string', enum: ['madame', 'mademoiselle', 'monsieur'], description: 'Pour une nouvelle : la civilité qu’elle a dite.' },
         locks: { type: 'integer', minimum: 1, maximum: 3000, description: 'Le nombre de locks qu’elle a dit, ou que tu as estimé sur sa photo.' },
+        depuis_quand: DEPUIS_QUAND,
       },
       required: ['gestes', 'date', 'heure'],
       additionalProperties: false,
@@ -485,6 +502,7 @@ export const OUTILS_D_OPALE = [
         heure: HEURE,
         locks: { type: 'integer', minimum: 1, maximum: 3000, description: 'Le nombre de locks qu’elle a dit, ou que tu as estimé sur sa photo, pour le prix du récapitulatif.' },
         longueur: { type: 'string', enum: ['court', 'mi-long', 'long'], description: 'Sa longueur, dite ou estimée sur sa photo.' },
+        depuis_quand: DEPUIS_QUAND,
       },
       required: ['pour', 'gestes', 'date', 'heure'],
       additionalProperties: false,

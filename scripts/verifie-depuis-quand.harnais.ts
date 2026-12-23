@@ -114,7 +114,7 @@ const DS = lf('supabase/functions/demande-submit/index.ts');
 const original = entre(PUR, 'depuis-quand');
 dit('C1 le bloc existe, sans import ni magasin', [true, false], [!!original, /^\s*import |from '\.|localStorage|supabase/m.test(original ?? 'import ')]);
 dit('C2 la copie de demande-submit est identique a l original', true, !!original && entre(DS, 'depuis-quand') === original);
-dit('C3 le script des copies connait le bloc', true, lf('scripts/terminer-copie-serveur.mjs').includes("{ bloc: 'depuis-quand', source: 'src/shared/depuis-quand-pur.ts', cibles: ['supabase/functions/demande-submit/index.ts'] }"));
+dit('C3 le script des copies connait le bloc, vers demande-submit et whatsapp-automate', true, lf('scripts/terminer-copie-serveur.mjs').includes("{ bloc: 'depuis-quand', source: 'src/shared/depuis-quand-pur.ts', cibles: ['supabase/functions/demande-submit/index.ts', 'supabase/functions/whatsapp-automate/index.ts'] }"));
 
 /* ── ③ LE SERVEUR ───────────────────────────────────────────────────────── */
 const DSC = sansCommentaires(DS);
@@ -139,7 +139,7 @@ dit('S4 les reponses vont au Trone dans « reponses » de la demande, et la phra
   DSC.includes('...(lignesDuTemps.length ? { reponses: lignesDuTemps } : {}),'), (DSC.match(/\n\s+noteDuTemps\(lignesDuTemps\),\n/g) ?? []).length,
 ]);
 dit('S5 le detox pris se lit sur les gestes poses', true, DSC.includes("detoxPris: serviceIds.some((sid) => estUnDetox({ id: sid, name: catalogueLu.find((x) => x.id === sid)?.data?.name }))"));
-dit('S6 la version le dit', true, /^const VERSION = '2026-12-23-a · depuis quand \? /m.test(DS));
+dit('S6 la version le dit, le site puis Ma Couronne', true, /^const VERSION = '2026-12-23-b · depuis quand \? dans Ma Couronne : .*2026-12-23-a · depuis quand \? /m.test(DS));
 
 /* ── ④ LA PAGE ──────────────────────────────────────────────────────────── */
 const RES = lf('src/apps/revelateur/ilots/Reserver.tsx');
@@ -188,6 +188,80 @@ const nomSql = /'name', '([^']+)'/.exec(SQL)?.[1] ?? '';
 dit('Q2 son nom est celui du module, sans SINSIN, et le code SUP·41', [SUPPLEMENT.name, false, true], [nomSql, estUnSinsin(nomSql), SQL.includes("'code', 'SUP·41',")]);
 dit('Q3 l identifiant du SQL est celui du module', true, SQL.includes(`'${SUPPLEMENT_REPRISE_ID}'`) && SUPPLEMENT_REPRISE_ID === 'sv-reprise-apres-8-semaines');
 
+/* ── ⑦ MA COURONNE (« Ajoute les mêmes questions sur Ma Couronne et WhatsApp »,
+   Yéman, 23 décembre 2026) : la page, puis la porte { couronne: 'reserver' }
+   de demande-submit ───────────────────────────────────────────────────────── */
+const BK = lf('src/apps/couronne/Booking.tsx');
+const BKC = sansCommentaires(BK);
+dit('M1 Ma Couronne lit les regles du module pur, jamais les siennes', [true, false], [
+  BK.includes("} from '../../shared/depuis-quand-pur';"), /plus-de-8|plus-de-6/.test(BKC.replace(/'ne-sait-plus'/g, '')),
+]);
+dit('M2 le calendrier et l heure attendent les reponses ; le bouton aussi ; l express aussi', [true, true, true, true], [
+  BKC.includes('{leTempsRepondu && (<>'), BKC.includes('disabled={!momentComplet || paying || !leTempsRepondu}'),
+  BKC.includes('if (!occupesCharges || !horairesDescendus() || selected.length === 0 || !leTempsRepondu) return;'),
+  BKC.includes("{!leTempsRepondu && <span className=\"mc-recapcard__meta\" style={{ width: '100%' }}>{t('Répondez, et les jours libres s’affichent.')}</span>}"),
+]);
+dit('M3 la repousse : une ligne fermee, sans remise, au prix du catalogue (repli 10 000 F), dans le chiffre du panier seulement quand une reprise y est', [true, true], [
+  BKC.includes('lignes: [...lignesDe(panier), ...(majore && panier.some((s) => estUneReprise(s)) ? [{ id: SUPPLEMENT_REPRISE_ID, prixXof: repousseXof, ferme: true, sansRemise: true }] : [])],'),
+  BKC.includes('const repousseXof = Math.max(0, Math.round(Number(ficheDeLaRepousse?.priceXof) || 0)) || SUPPLEMENT_REPRISE_XOF;'),
+]);
+dit('M4 la demande a la Maison porte depuisQuand quand une question se pose ; le repli direct pose la ligne lui-meme et la note', [true, true, true], [
+  BKC.includes('...(questionsDuTemps.lavage || questionsDuTemps.reprise ? { depuisQuand } : {}),'),
+  BKC.includes('serviceIds: majore ? [...selectedIds, SUPPLEMENT_REPRISE_ID] : [...selectedIds],'),
+  BKC.includes("note: [...notes, noteDuTemps(lignesDuTemps)].filter(Boolean).join(' · ') || undefined"),
+]);
+dit('M5 les trois questions en pastilles, le detox d un toucher et « retirer », la repousse dite dans le recapitulatif, la remise a zero avec le panier', [true, true, true, true, true, true, true], [
+  BKC.includes('CHOIX_DU_LAVAGE.map(([v, lib]) =>'), BKC.includes('CHOIX_DES_RESIDUS.map(([v, lib]) =>'), BKC.includes('CHOIX_DE_LA_REPRISE.map(([v, lib]) =>'),
+  (BKC.match(/onClick=\{\(\) => toggleService\(leDetox\.id\)\}/g) ?? []).length === 2,
+  BKC.includes("{majore && estUneReprise(s) ? ` · ${t('repousse de plus de {n} semaines', { n: SEMAINES_AVANT_LA_MAJORATION })}` : ''}"),
+  BKC.includes('setDepuisQuand({});'), BK.includes("<p className=\"mc-pourqui__sur\">{t('Depuis quand ?')}</p>") || BK.includes("{t('Depuis quand ?')}"),
+]);
+const BKC_TEXTES = BKC.replace(/SUPPLEMENT_REPRISE_(ID|XOF)/g, '');
+dit('M6 la cliente de Ma Couronne ne lit jamais « supplement »', false, /suppl[ée]ment/i.test(BKC_TEXTES));
+dit('M7 la charge de reservation-serveur porte depuisQuand', true, lf('src/apps/couronne/reservation-serveur.ts').includes('depuisQuand?: DepuisQuand;'));
+dit('M8 les styles de Ma Couronne : le conseil en filet cuivre pointille, l avis en filet cuivre', [true, true], [
+  lf('src/apps/couronne/couronne.css').includes('.mc-conseil { display: grid;'), lf('src/apps/couronne/couronne.css').includes('.mc-depuis-quand__avis {'),
+]);
+const EN = lf('src/apps/couronne/i18n/en-booking.ts');
+dit('M9 chaque phrase du temps a son anglais', true, ['Depuis quand ?', 'Votre dernier lavage', 'Des résidus dans vos locks ?', 'Votre dernière reprise de racines', 'Un détox d’abord', 'retirer', 'repousse de plus de {n} semaines', 'Répondez, et les jours libres s’affichent.'].every((p) => EN.includes(`'${p}': '`)));
+dit('M10 la porte Ma Couronne du serveur : la ligne retiree a l entree, lue, posee apres les maitres et avant la note, la note dite', [true, true, true, true, true], [
+  (DSC.match(/\.map\(\(x\) => texte\(x, 60\)\)\.filter\(Boolean\)\.filter\(\(x\) => x !== SUPPLEMENT_REPRISE_ID\)/g) ?? []).length === 2,
+  DSC.includes('const depuisQuandCouronne = lectureDuDepuisQuand(d.depuisQuand);'),
+  ordre(DSC, ['const candidats = maitresDuRituel(agenda, serviceIds);', 'if (majoreCouronne) serviceIds.push(SUPPLEMENT_REPRISE_ID);', 'noteDuTemps(lignesDuTempsCouronne),']),
+  DSC.includes('const majoreCouronne = majorationDeLaReprise(questionsDuTempsCouronne.reprise, depuisQuandCouronne) && supplementAuCatalogue(lignes);'),
+  DSC.includes('const lignesDuTempsCouronne = ceQuElleADit({ questions: questionsDuTempsCouronne, dit: depuisQuandCouronne, majore: majoreCouronne, detoxPris: connus.some(estUnDetox) });'),
+]);
+
+/* ── ⑧ OPALE (WhatsApp) : le bloc recopié, le schéma, la porte des questions,
+   la pose avec la ligne, le juge sans elle, les montants permis ──────────── */
+const WA = lf('supabase/functions/whatsapp-automate/index.ts');
+const WAC = sansCommentaires(WA);
+const OP = lf('src/shared/opale-pur.ts');
+dit('W1 la copie du bloc dans whatsapp-automate est identique a l original', true, !!original && entre(WA, 'depuis-quand') === original);
+dit('W2 le schema depuis_quand est dans le module pur d Opale, sur les quatre outils (prix, proposer_les_places, accommoder, proposer_le_rendez_vous), et recopie', [true, 4, true], [
+  OP.includes('const DEPUIS_QUAND = {') && OP.includes("lavage: { type: 'string', enum: ['moins-de-6', 'plus-de-6', 'ne-sait-plus']") && OP.includes("reprise: { type: 'string', enum: ['moins-de-6', '6-a-8', 'plus-de-8', 'ne-sait-plus']") && OP.includes("detox: { type: 'string', enum: ['oui', 'non']"),
+  (OP.match(/depuis_quand: DEPUIS_QUAND,/g) ?? []).length, entre(WA, 'opale') === entre(OP, 'opale'),
+]);
+dit('W3 la porte des questions garde les trois outils qui tiennent une place', [true, true, true, true], [
+  WAC.includes('const tempsDOpale = (ids: string[], e: any)'), WAC.includes('const temps = tempsDOpale(g.ids, e);') && (WAC.match(/const temps = tempsDOpale\(g\.ids, e\);/g) ?? []).length === 2,
+  WAC.includes('const temps = tempsDOpale(p0.gestes, e);'), WAC.includes("const manque = questionsEnMots(questions, dit);"),
+]);
+dit('W4 le detox se propose en mots, sans s imposer, et « oui » l ajoute aux gestes', [true, true], [
+  WAC.includes("if (dit.detox === 'oui') { gestes.push(detox.id); detoxPris = true; }"), WAC.includes('const detox = detoxAProposer((vue?.agenda.prestations ?? []).filter((p) => p.reservable));'),
+]);
+dit('W5 la pose porte la ligne et la note, par les deux chemins (confirmer, poseDOpale) ; le juge de la place lit la venue sans la ligne', [2, 2, true], [
+  (WAC.match(/serviceIds: gestesAvecLeSupplement\(a\.gestes, !!a\.temps\?\.majore\)/g) ?? []).length,
+  (WAC.match(/noteDuTemps\(a\.temps\?\.lignes \?\? \[\]\)/g) ?? []).length,
+  WAC.includes('serviceIds: rdv.serviceIds.filter((id) => id !== SUPPLEMENT_REPRISE_ID), derniereVenue,'),
+]);
+dit('W6 les montants que dit Opale sont permis : la ligne, chaque reprise majoree, l ensemble', [true, true, true], [
+  WAC.includes('if (majore) { permis.add(prixDeLaRepousse()); permetsLaRepriseMajoree(ids, e); }'),
+  WAC.includes('if (v && v > 0) permis.add(v + enPlus);'),
+  WAC.includes('if (enPlus > 0 && prix.total) permis.add(prix.total + enPlus);'),
+]);
+dit('W7 la consigne d Opale en parle, la version aussi', [true, true], [WA.includes('DEPUIS QUAND ? '), /^const VERSION = '2026-12-23-a · depuis quand \? /m.test(WA)]);
+dit('W8 le prix d une reprise sans sa reponse dit a Opale de demander la date', true, WAC.includes('demande-lui de quand date sa dernière reprise de racines, puis rappelle \\`prix\\` avec \\`depuis_quand\\`'));
+
 /* ── ⑥ LES PANNES PLANTÉES ──────────────────────────────────────────────── */
 let pannes = 0;
 let criees = 0;
@@ -198,8 +272,16 @@ const panne = (nom: string, texte: string, plante: (s: string) => string, juge: 
   if (vue) criees++; else { ko++; process.exitCode = 1; }
   console.log(`${vue ? 'OK   ' : 'ECHEC'} panne ${nom}${vue ? '' : ' : pas criee'}`);
 };
-panne('le supplement envoye par la page passerait', DSC, (s) => s.replace(".filter(Boolean).filter((x) => x !== SUPPLEMENT_REPRISE_ID)", '.filter(Boolean)'),
-  (s) => s.includes(".map((x) => texte(x, 60)).filter(Boolean).filter((x) => x !== SUPPLEMENT_REPRISE_ID)"));
+panne('le supplement envoye par la page ou par Ma Couronne passerait', DSC, (s) => s.split(".filter(Boolean).filter((x) => x !== SUPPLEMENT_REPRISE_ID)").join('.filter(Boolean)'),
+  (s) => s.split(".map((x) => texte(x, 60)).filter(Boolean).filter((x) => x !== SUPPLEMENT_REPRISE_ID)").length === 3);
+panne('Ma Couronne : la ligne posee avant les maitres', DSC,
+  (s) => s.replace('if (majoreCouronne) serviceIds.push(SUPPLEMENT_REPRISE_ID);\n', '').replace('const candidats = maitresDuRituel(agenda, serviceIds);', 'if (majoreCouronne) serviceIds.push(SUPPLEMENT_REPRISE_ID);\n  const candidats = maitresDuRituel(agenda, serviceIds);'),
+  (s) => ordre(s, ['const candidats = maitresDuRituel(agenda, serviceIds);', 'if (majoreCouronne) serviceIds.push(SUPPLEMENT_REPRISE_ID);', 'noteDuTemps(lignesDuTempsCouronne),']));
+panne('Opale : le juge de la place lirait la ligne', WAC, (s) => s.replace('serviceIds: rdv.serviceIds.filter((id) => id !== SUPPLEMENT_REPRISE_ID), derniereVenue,', 'serviceIds: rdv.serviceIds, derniereVenue,'),
+  (s) => s.includes('serviceIds: rdv.serviceIds.filter((id) => id !== SUPPLEMENT_REPRISE_ID), derniereVenue,'));
+panne('Opale : la pose oublierait la ligne', WAC, (s) => s.split('serviceIds: gestesAvecLeSupplement(a.gestes, !!a.temps?.majore)').join('serviceIds: [...a.gestes]'),
+  (s) => (s.match(/serviceIds: gestesAvecLeSupplement\(a\.gestes, !!a\.temps\?\.majore\)/g) ?? []).length === 2);
+panne('Ma Couronne : le calendrier s ouvrirait sans les reponses', BKC, (s) => s.replace('{leTempsRepondu && (<>', '{(<>'), (s) => s.includes('{leTempsRepondu && (<>'));
 panne('le supplement pose apres les noms des gestes', DSC,
   (s) => s.replace('if (majore) serviceIds.push(SUPPLEMENT_REPRISE_ID);\n', '').replace('duCode = remiseDuCode({ code: codeEcrit, serviceIds,', 'if (majore) serviceIds.push(SUPPLEMENT_REPRISE_ID);\n    duCode = remiseDuCode({ code: codeEcrit, serviceIds,'),
   (s) => s.includes('if (majore) serviceIds.push(SUPPLEMENT_REPRISE_ID);') && s.indexOf('if (majore) serviceIds.push(SUPPLEMENT_REPRISE_ID);') < s.indexOf('nomsDesGestes = serviceIds.map('));

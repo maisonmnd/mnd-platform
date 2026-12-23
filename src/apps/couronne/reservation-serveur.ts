@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Appointment } from '../../shared/agenda';
+import type { DepuisQuand } from '../../shared/depuis-quand-pur';
 
 /* ══ MA COURONNE PASSE PAR LE SERVEUR · 17 novembre 2026 ═════════════════
    Ma Couronne ne pose plus son rendez-vous elle-même (Yéman, « La
@@ -34,6 +35,8 @@ export type DemandeALaMaison = {
   /** Ce qu'elle a vu, pour la note du comptoir : jamais un prix qui fait foi. */
   vu: { totalXof: number; remiseXof: number; dureeMin: number };
   transactionId?: string;
+  /** DEPUIS QUAND ? (23 décembre 2026) : ses réponses ; le serveur en déduit le détox dit et la repousse. */
+  depuisQuand?: DepuisQuand;
 };
 
 export type ReponseDeLaMaison =

@@ -283,6 +283,10 @@ const jourOuvert = (apres: number): string => {
 const J1 = jourOuvert(1);
 const J2 = jourOuvert(2);
 /** Un jour ouvert dans trois semaines et plus : au-delà des quatorze jours des listes. */
+/** DEPUIS QUAND ? (23 décembre 2026) : les réponses déjà données dans les scénarios
+    du banc, pour que la porte des questions ne retienne pas les places : lavage de
+    moins de six semaines, pas de résidus, reprise de six à huit semaines. */
+const DQ = { lavage: 'moins-de-6', residus: 'non', reprise: '6-a-8' };
 const LOIN = jourOuvert(16);
 function decor(qui: 'opale' | 'automate' | null = 'opale') {
   for (const k of Object.keys(TABLES)) delete TABLES[k];
@@ -380,7 +384,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   decor();
   const w1 = elleEcrit(NUM, `${J1} à 9 h c est parfait`, 60_000);
   FILE = [
-    { outils: [{ name: 'proposer_le_rendez_vous', input: { pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c', 'sv-atl-ii-e'], date: J1, heure: '09:00' } }] },
+    { outils: [{ name: 'proposer_le_rendez_vous', input: { depuis_quand: DQ, pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c', 'sv-atl-ii-e'], date: J1, heure: '09:00' } }] },
     { outils: [{ name: 'confirmer', input: {} }] },
     { texte: 'Voici votre rendez-vous, Mme Akouele : lavage et reprise, 28 000 F. Nous le posons ?' },
   ];
@@ -411,7 +415,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   decor();
   const w = elleEcrit(INCONNUE, `Un shampoing ${J2} à 10 h svp`, 60_000);
   FILE = [
-    { outils: [{ name: 'proposer_le_rendez_vous', input: { pour: 'nouvelle', gestes: ['sv-plt-05-ess-c'], date: J2, heure: '10:00' } }] },
+    { outils: [{ name: 'proposer_le_rendez_vous', input: { depuis_quand: DQ, pour: 'nouvelle', gestes: ['sv-plt-05-ess-c'], date: J2, heure: '10:00' } }] },
     { texte: `Je vous garde le ${J2} à 10 h pour votre lavage. Pour l’inscrire, quel prénom, et devons-nous écrire Madame ou Monsieur ?` },
   ];
   await tour(INCONNUE, [w]);
@@ -586,7 +590,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   const w = elleEcrit(NUM, `Je serai là le ${LOIN}, pour un shampoing`);
   FILE = [
     { outils: [{ name: 'chercher_des_places', input: { gestes: ['sv-plt-05-ess-c'], jour: LOIN } }] },
-    { outils: [{ name: 'proposer_le_rendez_vous', input: { pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c'], date: LOIN, heure: '10:00' } }] },
+    { outils: [{ name: 'proposer_le_rendez_vous', input: { depuis_quand: DQ, pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c'], date: LOIN, heure: '10:00' } }] },
     { texte: `Avec plaisir, Mme Akouele : le ${LOIN} à 10 h, cela vous convient ?` },
   ];
   await tour(NUM, [w]);
@@ -1127,8 +1131,8 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   const wj = elleEcrit(NUM, 'Avez-vous de la place aujourd hui pour un shampoing ?');
   FILE = [
     { outils: [{ name: 'chercher_des_places', input: { gestes: ['sv-plt-05-ess-c'], jour: auj } }] },
-    { outils: [{ name: 'proposer_le_rendez_vous', input: { pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c'], date: auj, heure: '09:15' } }] },
-    { outils: [{ name: 'proposer_le_rendez_vous', input: { pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c'], date: auj, heure: '10:00' } }] },
+    { outils: [{ name: 'proposer_le_rendez_vous', input: { depuis_quand: DQ, pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c'], date: auj, heure: '09:15' } }] },
+    { outils: [{ name: 'proposer_le_rendez_vous', input: { depuis_quand: DQ, pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c'], date: auj, heure: '10:00' } }] },
     { texte: 'Avec plaisir, Mme Akouele : aujourd’hui à 10 h pour votre lavage. Je vous la garde ?' },
   ];
   await tour(NUM, [wj]);
@@ -1189,7 +1193,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   const wl = elleEcrit(NUM, `Un shampoing le ${LOIN} à 10 h ?`);
   FILE = [
     { outils: [{ name: 'chercher_des_places', input: { gestes: ['sv-plt-05-ess-c'], jour: LOIN } }] },
-    { outils: [{ name: 'proposer_le_rendez_vous', input: { pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c'], date: LOIN, heure: '10:00' } }] },
+    { outils: [{ name: 'proposer_le_rendez_vous', input: { depuis_quand: DQ, pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c'], date: LOIN, heure: '10:00' } }] },
     { texte: `Le ${LOIN} à 10 h est pris, Mme Akouele : je peux vous recevoir à 11 h. Je vous la garde ?` },
   ];
   await tour(NUM, [wl]);
@@ -1368,13 +1372,13 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
 
   /* Sa date écrite, pour une première réservation. */
   decor();
-  FILE = [{ outils: [{ name: 'accommoder', input: { gestes: ['sv-plt-05-ess-c'], date: J1, heure: '15:00', pour: 'cl-banc-a' } }] }, { texte: 'C’est confirmé, Mme Akouele.' }];
+  FILE = [{ outils: [{ name: 'accommoder', input: { depuis_quand: DQ, gestes: ['sv-plt-05-ess-c'], date: J1, heure: '15:00', pour: 'cl-banc-a' } }] }, { texte: 'C’est confirmé, Mme Akouele.' }];
   await tour(NUM, [elleEcrit(NUM, `Un shampoing le ${J1} à 15 h`)]);
   dit('elle ecrit son heure, libre : posee aussitot, son oui', [1, '15:00', true, undefined], [POSES.length, POSES[0]?.time, (resultatsDe(1)[0] ?? '').startsWith('C’est posé'), POSES[0]?.auDelaDesPlaces]);
 
   decor();
   OCCUPES.push({ jour: J1, maitre: 'm-banc', debut: '15:00', duree: 60 });
-  FILE = [{ outils: [{ name: 'accommoder', input: { gestes: ['sv-plt-05-ess-c'], date: J1, heure: '15:00', pour: 'cl-banc-a' } }] }, { texte: 'Quinze heures est pris ; la plus proche est à seize heures.' }];
+  FILE = [{ outils: [{ name: 'accommoder', input: { depuis_quand: DQ, gestes: ['sv-plt-05-ess-c'], date: J1, heure: '15:00', pour: 'cl-banc-a' } }] }, { texte: 'Quinze heures est pris ; la plus proche est à seize heures.' }];
   await tour(NUM, [elleEcrit(NUM, `Un shampoing le ${J1} à 15 h`)]);
   dit('son heure prise, 16 h libre : la plus proche dans l heure en premier bouton (14 h a egale distance passe apres), rien de pose, la raison dite', [0, true, true], [
     POSES.length, (boutonsEnvoyes()[0]?.id ?? '').endsWith(`|${J1}|16:00`), (resultatsDe(1)[0] ?? '').startsWith('Son heure ne tient pas : la Maison reçoit déjà à cette heure')]);
@@ -1382,7 +1386,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   decor();
   /* Rien de libre une heure avant non plus (les voisines se cherchent avant et apres depuis le 3 decembre 2026). */
   OCCUPES.push({ jour: J1, maitre: 'm-banc', debut: '13:00', duree: 120 }, { jour: J1, maitre: 'm-banc', debut: '15:00', duree: 120 });
-  FILE = [{ outils: [{ name: 'accommoder', input: { gestes: ['sv-plt-05-ess-c'], date: J1, heure: '15:00', pour: 'cl-banc-a' } }] }, { texte: 'C’est confirmé.' }];
+  FILE = [{ outils: [{ name: 'accommoder', input: { depuis_quand: DQ, gestes: ['sv-plt-05-ess-c'], date: J1, heure: '15:00', pour: 'cl-banc-a' } }] }, { texte: 'C’est confirmé.' }];
   const rPleine = await tour(NUM, [elleEcrit(NUM, `Un shampoing le ${J1} à 15 h`)]);
   dit('rien de libre dans l heure : posee quand meme a son heure, au-dela des fauteuils, la note et l equipe', [1, true, '15:00', true, true, 'Posé au-delà des fauteuils'], [
     POSES.length, POSES[0]?.auDelaDesPlaces, POSES[0]?.time, String(POSES[0]?.note ?? '').includes('au-delà des fauteuils'),
@@ -1390,7 +1394,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
 
   /* Trois dates en boutons pour une première réservation, puis son toucher. */
   decor();
-  FILE = [{ outils: [{ name: 'proposer_les_places', input: { gestes: ['sv-plt-05-ess-c'], pour: 'cl-banc-a', places: [{ date: J1, heure: '10:00' }, { date: J1, heure: '11:00' }, { date: J2, heure: '10:00' }] } }] }, { texte: 'Touchez la place qui vous convient.' }];
+  FILE = [{ outils: [{ name: 'proposer_les_places', input: { depuis_quand: DQ, gestes: ['sv-plt-05-ess-c'], pour: 'cl-banc-a', places: [{ date: J1, heure: '10:00' }, { date: J1, heure: '11:00' }, { date: J2, heure: '10:00' }] } }] }, { texte: 'Touchez la place qui vous convient.' }];
   await tour(NUM, [elleEcrit(NUM, 'Je voudrais un shampoing cette semaine')]);
   const b2 = boutonsEnvoyes();
   dit('proposer_les_places : trois boutons « place|n: », l offre gardee dans le fil', [3, true, ['sv-plt-05-ess-c']], [
@@ -1542,7 +1546,7 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
   scene();
   table('appointments').length = 0;
   (OCCUPES as any[]).splice(0, 1);
-  FILE = [{ outils: [{ name: 'accommoder', input: { gestes: ['sv-plt-05-ess-c', 'sv-atl-ii-e'], date: leJour(mardiA(14, 47)), heure: '16:00', pour: 'cl-banc-a', locks: 358 } }] }, { texte: 'C’est confirmé.' }];
+  FILE = [{ outils: [{ name: 'accommoder', input: { depuis_quand: DQ, gestes: ['sv-plt-05-ess-c', 'sv-atl-ii-e'], date: leJour(mardiA(14, 47)), heure: '16:00', pour: 'cl-banc-a', locks: 358 } }] }, { texte: 'C’est confirmé.' }];
   await tour(NUM, [elleEcrit(NUM, 'Je voudrais un lavage et une reprise aujourd’hui à 16 h')]);
   dit('PETIT SERVICE : 16 h se pose aussitot a son heure, a cote du lavage-coiffure de 17 h, sans passer au-dela des fauteuils', [1, '16:00', undefined, true], [
     POSES.length, POSES[0]?.time, POSES[0]?.auDelaDesPlaces, (resultatsDe(1)[0] ?? '').startsWith('C’est posé')]);
@@ -1553,6 +1557,103 @@ await import('../supabase/functions/whatsapp-automate/index.ts');
     consigneT.includes('Appelle `noter_un_retard`'), consigneT.includes('jamais un simple retard'),
     consigneT.includes('Ta boussole : la Maison veut des rendez-vous'), consigneT.includes('sauf deux têtes de plus de 300 locks')]);
   aHeure(null);
+}
+
+/* ══ 16. DEPUIS QUAND ? LE DÉTOX CONSEILLÉ ET LA REPOUSSE DE PLUS DE 8 SEMAINES (23 décembre 2026) ══
+   Les mêmes questions que sur /reserver/ et Ma Couronne. Un lavage ou une
+   reprise dans les gestes : l'outil attend ses réponses (`depuis_quand`)
+   avant de tenir une place ; plus de six semaines sans lavage, ou des
+   résidus, le détox se propose sans s'imposer ; plus de huit semaines de
+   repousse, la ligne « Repousse de plus de 8 semaines » rejoint le
+   rendez-vous À LA POSE et le prix de la reprise monte de 10 000 F. La
+   cliente ne lit jamais « supplément ». */
+{
+  const boutons = (): number => META.filter((m) => m.type === 'interactive' && m.interactive?.type === 'button').flatMap((m) => m.interactive.action.buttons).length;
+  const dernier = (): string => resultatsDe(DEMANDES.length - 1)[0] ?? '';
+  const catalogueDuTemps = () => table('catalog_services').push(
+    { id: 'sv-plt-20-c', data: { name: 'WÈWÈ™ Le Détox · Purification', categoryId: 'cat-lavages', priceXof: 15000, priceMode: 'fixe', durationMin: 45 } },
+    { id: 'sv-reprise-apres-8-semaines', data: { name: 'Repousse de plus de 8 semaines', categoryId: 'sup', priceXof: 10000, priceMode: 'fixe', durationMin: 0 } },
+  );
+  const PLACES = [{ date: J1, heure: '10:00' }, { date: J1, heure: '11:00' }, { date: J2, heure: '10:00' }];
+
+  /* Sans ses réponses : rien ne se tient, l'outil dit les questions à poser. */
+  decor(); catalogueDuTemps();
+  FILE = [
+    { outils: [{ name: 'proposer_les_places', input: { gestes: ['sv-plt-05-ess-c'], pour: 'cl-banc-a', places: PLACES } }] },
+    { texte: 'Avec plaisir, Mme Akouele. De quand date votre dernier lavage, et sentez-vous des résidus dans vos locks ?' },
+  ];
+  await tour(NUM, [elleEcrit(NUM, 'Un shampoing cette semaine')]);
+  const r1 = resultatsDe(1)[0] ?? '';
+  dit('DEPUIS QUAND : un lavage sans ses reponses, l outil demande les deux questions et ne tient aucune place', [true, true, true, 0, undefined, 0], [
+    r1.includes('demande-lui'), r1.includes('dernier lavage'), r1.includes('résidus'), boutons(), fil(NUM)?.opale?.offre, POSES.length]);
+
+  /* Plus de six semaines : le détox se propose, sans s'imposer ; son « oui » l'ajoute aux gestes des boutons. */
+  FILE = [
+    { outils: [{ name: 'proposer_les_places', input: { depuis_quand: { lavage: 'plus-de-6', residus: 'non' }, gestes: ['sv-plt-05-ess-c'], pour: 'cl-banc-a', places: PLACES } }] },
+    { texte: 'Plus de six semaines : la Maison vous conseille un détox avant le lavage, 15 000 F et 45 min de plus. Le souhaitez-vous ?' },
+  ];
+  await tour(NUM, [elleEcrit(NUM, 'Plus de six semaines, pas de résidus')]);
+  const r2 = dernier();
+  dit('DEPUIS QUAND : plus de six semaines sans lavage, le detox se propose en mots (nom, prix, duree), rien ne se tient encore', [true, true, true, true, 0, undefined], [
+    r2.includes('détox est conseillé'), r2.includes('WÈWÈ'), r2.includes('15 000 F'), r2.includes('sans l\'imposer'), boutons(), fil(NUM)?.opale?.offre]);
+  dit('DEPUIS QUAND : le prix du detox dit par Opale est permis (15 000 F part)', true, textesEnvoyes().some((t) => t.includes('15 000 F')));
+  FILE = [
+    { outils: [{ name: 'proposer_les_places', input: { depuis_quand: { lavage: 'plus-de-6', residus: 'non', detox: 'oui' }, gestes: ['sv-plt-05-ess-c'], pour: 'cl-banc-a', places: PLACES } }] },
+    { texte: 'Très bien : détox et lavage. Touchez la place qui vous convient.' },
+  ];
+  await tour(NUM, [elleEcrit(NUM, 'Oui, ajoutez le détox')]);
+  dit('DEPUIS QUAND : son oui au detox, trois boutons, l offre porte le detox avec le lavage', [3, ['sv-plt-05-ess-c', 'sv-plt-20-c'], 'plus-de-6'], [
+    boutons(), fil(NUM)?.opale?.offre?.gestes, fil(NUM)?.opale?.offre?.temps?.dit?.lavage]);
+
+  /* Plus de huit semaines de repousse : le récapitulatif dit le prix de la reprise majoré, la pose porte la ligne du catalogue et la note. */
+  decor(); catalogueDuTemps();
+  FILE = [
+    { outils: [{ name: 'proposer_le_rendez_vous', input: { depuis_quand: { lavage: 'moins-de-6', residus: 'non', reprise: 'plus-de-8' }, pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c', 'sv-atl-ii-e'], date: J1, heure: '09:00' } }] },
+    { texte: `Voici votre rendez-vous, Mme Akouele : lavage et reprise, 38 000 F (la reprise à 30 000 F, plus de huit semaines de repousse). Nous le posons ?` },
+  ];
+  await tour(NUM, [elleEcrit(NUM, `${J1} à 9 h, lavage et reprise ; ma dernière reprise date de trois mois`, 60_000)]);
+  const r3 = resultatsDe(1)[0] ?? '';
+  dit('DEPUIS QUAND : plus de huit semaines de repousse, la place est tenue et le recapitulatif dit 38 000 F, la raison, jamais « supplément » a la cliente', [true, true, true, false, true], [
+    r3.startsWith('Place tenue'), r3.includes('38 000 F'), r3.includes(`plus de 8 semaines de repousse`), textesEnvoyes().some((t) => /suppl[ée]ment/i.test(t)), textesEnvoyes().some((t) => t.includes('38 000 F'))]);
+  FILE = [
+    { outils: [{ name: 'confirmer', input: {} }] },
+    { texte: `C’est confirmé, Mme Akouele : nous vous attendons ${J1} à 9 h.` },
+  ];
+  await tour(NUM, [elleEcrit(NUM, 'Oui je confirme')]);
+  dit('DEPUIS QUAND : a son oui, le rendez-vous porte la ligne « Repousse de plus de 8 semaines » et la note dit ce qu elle a repondu', [1, ['sv-plt-05-ess-c', 'sv-atl-ii-e', 'sv-reprise-apres-8-semaines'], true, true], [
+    POSES.length, POSES[0]?.serviceIds, String(POSES[0]?.note ?? '').includes('Dernière reprise : plus de 8 semaines · reprise majorée'), String(POSES[0]?.note ?? '').includes('Dernier lavage : moins de 6 semaines')]);
+
+  /* Six à huit semaines : le prix de base, rien d'ajouté. */
+  decor(); catalogueDuTemps();
+  FILE = [
+    { outils: [{ name: 'proposer_le_rendez_vous', input: { depuis_quand: { lavage: 'moins-de-6', residus: 'non', reprise: '6-a-8' }, pour: 'cl-banc-a', gestes: ['sv-plt-05-ess-c', 'sv-atl-ii-e'], date: J1, heure: '09:00' } }] },
+    { outils: [{ name: 'confirmer', input: {} }] },
+    { texte: 'Voici votre rendez-vous, Mme Akouele : lavage et reprise, 28 000 F. Nous le posons ?' },
+  ];
+  await tour(NUM, [elleEcrit(NUM, `${J1} à 9 h`, 60_000)]);
+  FILE = [{ outils: [{ name: 'confirmer', input: {} }] }, { texte: 'C’est confirmé.' }];
+  await tour(NUM, [elleEcrit(NUM, 'Oui')]);
+  dit('DEPUIS QUAND : six a huit semaines, le prix de base et aucune ligne ajoutee', [true, ['sv-plt-05-ess-c', 'sv-atl-ii-e'], false], [
+    (resultatsDe(1)[0] ?? '').includes('28 000 F'), POSES[0]?.serviceIds, String(POSES[0]?.note ?? '').includes('majorée')]);
+
+  /* L'outil `prix` : la reprise sans sa réponse, l'outil dit de demander ; avec plus de huit semaines, la ligne et l'ensemble. */
+  decor(); catalogueDuTemps();
+  FILE = [{ outils: [{ name: 'prix', input: { gestes: ['sv-atl-ii-e'] } }] }, { texte: 'La reprise est à 20 000 F. De quand date votre dernière reprise de racines ?' }];
+  await tour(NUM, [elleEcrit(NUM, 'Combien la reprise ?')]);
+  const p1 = resultatsDe(1)[0] ?? '';
+  FILE = [{ outils: [{ name: 'prix', input: { gestes: ['sv-atl-ii-e'], depuis_quand: { reprise: 'plus-de-8' } } }] }, { texte: 'Plus de huit semaines de repousse : la reprise est à 30 000 F.' }];
+  await tour(NUM, [elleEcrit(NUM, 'Trois mois')]);
+  const p2 = dernier();
+  dit('DEPUIS QUAND : prix sans sa reponse demande la date de la reprise ; avec plus de huit semaines, 10 000 F de plus et l ensemble a 30 000 F, permis', [true, true, true, true], [
+    p1.includes('demande-lui de quand date sa dernière reprise'), p2.includes('10 000 F de plus'), p2.includes('Ensemble : 30 000 F'), textesEnvoyes().some((t) => t.includes('30 000 F'))]);
+
+  /* Le bloc pur est recopié tel quel dans la fonction. */
+  const { readFileSync: lisBrut } = await import('node:fs');
+  const entreLesReperes = (t: string) => t.replace(/\r\n/g, '\n').split('/* ⟨depuis-quand⟩ */')[1]?.split('/* ⟨/depuis-quand⟩ */')[0] ?? '';
+  const pur = entreLesReperes(lisBrut('src/shared/depuis-quand-pur.ts', 'utf8'));
+  const auto = lisBrut('supabase/functions/whatsapp-automate/index.ts', 'utf8');
+  dit('DEPUIS QUAND : le bloc pur est recopie tel quel dans whatsapp-automate, et la consigne en parle', [true, true, true], [
+    pur.length > 1000 && pur === entreLesReperes(auto), auto.includes('DEPUIS QUAND ?'), auto.includes('depuis_quand: DEPUIS_QUAND')]);
 }
 
 /* ══ 12. LE PRIX DE L'IA : LE PLAFOND DU MOIS, LE FREIN, LE CACHE, LE COMPTE (1er décembre 2026, audit A8) ══ */

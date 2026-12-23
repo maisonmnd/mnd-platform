@@ -50,8 +50,11 @@
 export type DernierLavage = 'moins-de-6' | 'plus-de-6' | 'ne-sait-plus';
 export type Residus = 'oui' | 'non' | 'ne-sait-pas';
 export type DerniereReprise = 'moins-de-6' | '6-a-8' | 'plus-de-8' | 'ne-sait-plus';
-/** Ce qu'elle a répondu ; une question qui ne se posait pas reste absente. */
-export type DepuisQuand = { lavage?: DernierLavage; residus?: Residus; reprise?: DerniereReprise };
+/** Sur WhatsApp, Opale propose le détox en mots : sa réponse. */
+export type ChoixDuDetox = 'oui' | 'non';
+/** Ce qu'elle a répondu ; une question qui ne se posait pas reste absente.
+    `detox` : seulement là où le détox se propose en mots (Opale). */
+export type DepuisQuand = { lavage?: DernierLavage; residus?: Residus; reprise?: DerniereReprise; detox?: ChoixDuDetox };
 /** Les questions qu'appellent ses gestes. */
 export type QuestionsDuTemps = { lavage: boolean; reprise: boolean };
 
@@ -141,6 +144,18 @@ export function lectureDuDepuisQuand(x: unknown): DepuisQuand {
   if (lavage) out.lavage = lavage;
   if (residus) out.residus = residus;
   if (reprise) out.reprise = reprise;
+  if (d.detox === 'oui' || d.detox === 'non') out.detox = d.detox;
+  return out;
+}
+
+/** LES QUESTIONS EN MOTS, pour qui les pose dans une conversation (Opale) :
+    seulement celles qui manquent encore, dans l'ordre où la Maison les pose.
+    Vide quand tout est répondu. */
+export function questionsEnMots(q: QuestionsDuTemps, d: DepuisQuand): string[] {
+  const out: string[] = [];
+  if (q.lavage && !d.lavage) out.push(`de quand date son dernier lavage (moins ou plus de ${SEMAINES_AVANT_LE_DETOX} semaines)`);
+  if (q.lavage && !d.residus) out.push('si elle sent des résidus dans ses locks');
+  if (q.reprise && !d.reprise) out.push(`de quand date sa dernière reprise de racines (moins de ${SEMAINES_AVANT_LE_DETOX} semaines, ${SEMAINES_AVANT_LE_DETOX} à ${SEMAINES_AVANT_LA_MAJORATION}, ou plus de ${SEMAINES_AVANT_LA_MAJORATION})`);
   return out;
 }
 

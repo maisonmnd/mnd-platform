@@ -153,7 +153,7 @@ export const COPIES = [
   /* Depuis quand ? (23 décembre 2026) : le dernier lavage, les résidus, la
      dernière reprise de racines ; le détox conseillé ; la reprise majorée
      au-delà de huit semaines par la fiche du catalogue, dans demande-submit. */
-  { bloc: 'depuis-quand', source: 'src/shared/depuis-quand-pur.ts', cibles: ['supabase/functions/demande-submit/index.ts'] },
+  { bloc: 'depuis-quand', source: 'src/shared/depuis-quand-pur.ts', cibles: ['supabase/functions/demande-submit/index.ts', 'supabase/functions/whatsapp-automate/index.ts'] },
   { bloc: 'opale', source: 'src/shared/opale-pur.ts', cibles: ['supabase/functions/whatsapp-automate/index.ts'] },
   { bloc: 'plan-apres-la-reservation', source: 'src/shared/plan-apres-la-reservation-pur.ts', cibles: ['supabase/functions/confirmation-rdv/index.ts'] },
 ];
