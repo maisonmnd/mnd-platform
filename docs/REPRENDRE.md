@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LA REMISE PAR LIGNE DE LA CONSULTATION — 23 décembre 2026, CONSTRUITE, PAS ENCORE EN LIGNE (branche `claude/remise-par-ligne` ; aucun SQL, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta ; le Trône seul à publier)
+## LA REMISE PAR LIGNE DE LA CONSULTATION — 23 décembre 2026, EN LIGNE (Trône build 20261223123546, @ 15dd1f947 = origin/main, 12:39:23Z, gh-pages trone d72972e12d5c1aaabb120313febb56acced42e24, servi avant : build 20261223093511 @ 830e09563, gh-pages 82ace670b ; aucun SQL, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
 
 « Si je veux donner une remise de 50 % au WÈWÈ Détox, je fais comment ? » puis « construis la vraie remise par ligne » (Yéman, 23 décembre 2026). Jusque-là, la consultation ne portait qu'une remise sur tout le devis (la case « Remise ou code ») et un prix « pour elle seule » sur les seules lignes appelées par une question à prix (défaisage, tiges, création) : rien pour le Détox.
 
@@ -14,6 +14,8 @@
 - **La page « Les règles »** le dit sous « La remise ».
 - **Vérification** : `verifie-rubis` 211/211 (section 9 : 50 % par la direction, 50 % refusé sans elle, 10 % au 500 F supérieur, 5 000 F, la pièce et le téléphone au même franc, la reprise remisée dans chaque voie, le brouillon, l'écran et la page) ; typecheck 0 ; verifie-consultation-reglement, verifie-le-carnet-des-consultations, verifie-la-consultation-dit-vrai verts ; verifie-la-consultation-ouverte rouge à l'identique sur `origin/main` (25/26, hors de ce lot). Aucun essai sur la vraie base.
 - **Pas couvert** : une remise nommée autrement que « remise » sur la pièce ; une remise qui ne vaudrait que pour une proposition et pas les autres (elle suit la prestation, par choix).
+
+**Mise en ligne (23 décembre, 12:39:23Z, agent mise-en-ligne, copie propre détachée à 15dd1f947, sommet d'origin/main après l'avance simple 830e09563 → 15dd1f947).** Bancs dans la copie : `verifie-rubis` 211/211, tsc 0. Le Trône seul, par `node scripts/publie.mjs trone` (main porte le code : pas de `MND_SANS_CODE`), contournement esbuild du poste (préchargement Node hors dépôt). Build 20261223123546 @ 15dd1f947, gh-pages trone d72972e12d5c1aaabb120313febb56acced42e24, `verifie-le-servi` 660/660 identiques (31 au seul CRLF près). Ma Couronne, le portail, LOKAA et le site public n'ont pas bougé. Rien essayé à l'écran sur la vraie base. **Retour arrière** : republier le Trône depuis une copie détachée à 830e09563 (le servi d'avant, build 20261223093511) ; aucune base ni fonction à remettre.
 
 ## L'ARCHIVE DES CONSULTATIONS : RETROUVER ET ROUVRIR — 23 décembre 2026, EN LIGNE (le Trône seul, build 20261223083404 @ 085473ee9, publié le 23 décembre vers 08:36Z depuis une copie détachée, `verifie-le-servi` 660/660 identiques, 31 au seul CRLF près ; aucun SQL de dépôt, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta ; un SQL hors dépôt a rattaché un devis à une consultation, voir plus bas. Retour arrière : republier le Trône depuis une copie détachée à 5a21b6b95)
 
