@@ -261,7 +261,7 @@ const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: 
 /** La version de ce fichier : ouvrir l'adresse de la fonction la dit (405),
     pour ne jamais chercher une panne dans un fichier qui n'est pas celui
     qu'on croit déployé. */
-const VERSION = '2026-12-18-c · Ma Couronne apprend pourquoi la remise tombe : hors de la plage, le serveur rend hors_plage (le jour garde ses places, Choisir une autre heure), sinon places_limitees ; une offre retiree ne fige plus l heure d un deplacement, seule une lecture des offres en panne la fige ; 2026-12-18-b · les heures de la venue, apres relecture : une place tenue ne survit pas a une heure sortie de sa plage, meme prise avant la plage (l exception de 2026-12-18-a est retiree) ; une offre introuvable que le rendez-vous porte ne laisse changer ni de jour ni d heure ; la remise au deplacement juge l heure (remiseGardeeAuDeplacement, lieeALHeure) ; la copie de offres-pur suit la regle commune (toute plage posee compte, illisible elle est vide) ; 2026-12-18-a · les heures de la venue : une offre bornee en heures (heuresDeLaVenue, de comprise, a exclue) ne vaut que pour un rendez-vous qui commence dans sa plage ; le code tape, la place limitee (site et Ma Couronne) et le deplacement depuis le site jugent l heure du rendez-vous (lHeureTombeBien, copie de offres-pur), une place prise avant la plage garde la regle d avant ; 2026-12-03-a · la derniere minute : le juge du serveur laisse un rituel finir jusqu a 1 h apres la fermeture le jour meme et en decembre (depassementDeLaFermeture, agenda-pur), une tete lourde a plus de 300 locks (teteLourde, 0283) ; 2026-12-01-s · l offre transmise au Trône (la prochaine action, C06 et C07) : toute demande porte l une des six offres (offre, envoyée par la page, sinon tirée du besoin et de la famille), la famille ouverte, la page d origine (pageDOrigine) ; un rituel réservé depuis la consultation garde ses réponses (sesReponses), le rendez-vous recommandé (rendezVousRecommande) et sa consultation (consultationId) ; le fil dit l offre par son nom ; 2026-11-29-b · le retour au pays : une place prise par la page /retour-au-pays/ (parcours) pour un jour de la saison porte l acompte de la saison quand la direction l a pose (mnd_settings.saisonDuRetour, retour-au-pays-pur), sinon la regle de la Maison ; la demande et la note du rendez-vous disent « Le retour au pays » ; 2026-11-29-a · la saison des fêtes : une journée de la Maison posée « Ouvert » ouvre un jour que la semaine ferme (les lundis de décembre) ; 2026-11-26-a · la liste d attente d un jour plein ({ prevenir: place }, du site et de Ma Couronne, table liste_d_attente 0252, bloc ⟨liste-d-attente⟩) ; 2026-11-25-a · les prestations en clair dans rdv_a_confirmer (« Rituel Sówà™ (traitement anti-poux) ») ; 2026-11-20-b · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) : plus jamais trois clientes dans deux fauteuils ; 2026-11-20-a · le petit service partage l heure : un rendez-vous d une heure ou moins se pose chez Team a cote de n importe quelle tete, et un petit service et son voisin ne prennent qu une place en ligne (petitService, partagentLaPlace, 0240) ; 2026-11-18-d · deux têtes chez Team : le juge du site, de Ma Couronne et du déplacement lit la tête (le calibre annoncé, la fiche) ; Team reçoit une seconde cliente à la même heure quand l’une des deux a moins de 150 locks, jamais deux lourdes ; le compte annoncé s’écrit sur le rendez-vous (locksAnnonces) ; 2026-11-18-c · une note de « Ses modèles chez Meta » n’éteint plus l’attente : la bascule lit la liste relue chez Meta et les notes de la direction ensemble (⟨modeles-meta⟩) ; 2026-11-18-b · Ma Couronne reconnaît la fiche que la Maison a inscrite avant son compte (la règle d’est_ma_tete : la fiche qui porte son compte, le payeur désigné par sa fiche) ; « Je confirme » écrit confirme toutes les places de ce numéro qui attendent son oui, et la réponse les dit ; un message de l’attente qui ne part pas (échec, plafond) ou que Meta dit non remis confirme la place sans attente, comme un refus du modèle ; 2026-11-18-a · la décoloration se réserve en ligne comme la coloration (son atelier, La Transformation) ; la clé du serveur comparée à temps constant (⟨cle-du-cron⟩) ; l’heure d’un rendez-vous déplacé tenue sur la grille ; le rituel GBÀTÀ™ (le défaisage) se réserve en ligne ; le rendez-vous en attente (la place tenue deux heures, « Je confirme » sur WhatsApp, l’acompte quand un geste en porte un ; tant que le modèle n’est pas approuvé, la place naît confirmée comme avant) ; un plafond par numéro et par adresse ; l’heure tenue sur la grille ; la durée au calibre annoncé ; les codes comptés par la clé du numéro ; déplacer deux fois au plus, sous le verrou des places ; Ma Couronne passe par le serveur ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous déplacé) : une page en cache ou un envoi direct ne passe plus ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 (PREMIER_RENDEZ_VOUS_MIN, la place du serveur le sait) ; 2026-11-12-a · le jour même sur le site (ses heures pas encore commencées à Cotonou, place-du-serveur et pose_si_libre 0203) ; 2026-11-07-a · déplacer son rendez-vous depuis le site (les places de la personne qui la reçoit, aussitôt déplacé, 24 h avant au plus tard) ; la réservation jusqu’au dernier jour du troisième mois qui suit (place-du-serveur) ; dans le doute, pas de remise ; les places limitées (jour vide, places décomptées, une seule remise) ; le second fauteuil en semaine ; la référence, la confirmation à liens, la page du rendez-vous, la cliente qui revient';
+const VERSION = '2026-12-23-a · depuis quand ? : la page demande le dernier lavage, les residus et la derniere reprise (depuisQuand, relu par lectureDuDepuisQuand) ; une reprise choisie et plus de 8 semaines : le supplement du catalogue sv-reprise-apres-8-semaines rejoint serviceIds ICI, avant les noms, le code, l acompte et la pose, jamais depuis la page (retire a l entree) ; sans la fiche au catalogue rien ne se pose ; les reponses en mots dans reponses de la demande (Ses reponses sur le site), dans la note du rendez-vous et dans le fil (bloc depuis-quand, copie de shared/depuis-quand-pur) ; 2026-12-18-c · Ma Couronne apprend pourquoi la remise tombe : hors de la plage, le serveur rend hors_plage (le jour garde ses places, Choisir une autre heure), sinon places_limitees ; une offre retiree ne fige plus l heure d un deplacement, seule une lecture des offres en panne la fige ; 2026-12-18-b · les heures de la venue, apres relecture : une place tenue ne survit pas a une heure sortie de sa plage, meme prise avant la plage (l exception de 2026-12-18-a est retiree) ; une offre introuvable que le rendez-vous porte ne laisse changer ni de jour ni d heure ; la remise au deplacement juge l heure (remiseGardeeAuDeplacement, lieeALHeure) ; la copie de offres-pur suit la regle commune (toute plage posee compte, illisible elle est vide) ; 2026-12-18-a · les heures de la venue : une offre bornee en heures (heuresDeLaVenue, de comprise, a exclue) ne vaut que pour un rendez-vous qui commence dans sa plage ; le code tape, la place limitee (site et Ma Couronne) et le deplacement depuis le site jugent l heure du rendez-vous (lHeureTombeBien, copie de offres-pur), une place prise avant la plage garde la regle d avant ; 2026-12-03-a · la derniere minute : le juge du serveur laisse un rituel finir jusqu a 1 h apres la fermeture le jour meme et en decembre (depassementDeLaFermeture, agenda-pur), une tete lourde a plus de 300 locks (teteLourde, 0283) ; 2026-12-01-s · l offre transmise au Trône (la prochaine action, C06 et C07) : toute demande porte l une des six offres (offre, envoyée par la page, sinon tirée du besoin et de la famille), la famille ouverte, la page d origine (pageDOrigine) ; un rituel réservé depuis la consultation garde ses réponses (sesReponses), le rendez-vous recommandé (rendezVousRecommande) et sa consultation (consultationId) ; le fil dit l offre par son nom ; 2026-11-29-b · le retour au pays : une place prise par la page /retour-au-pays/ (parcours) pour un jour de la saison porte l acompte de la saison quand la direction l a pose (mnd_settings.saisonDuRetour, retour-au-pays-pur), sinon la regle de la Maison ; la demande et la note du rendez-vous disent « Le retour au pays » ; 2026-11-29-a · la saison des fêtes : une journée de la Maison posée « Ouvert » ouvre un jour que la semaine ferme (les lundis de décembre) ; 2026-11-26-a · la liste d attente d un jour plein ({ prevenir: place }, du site et de Ma Couronne, table liste_d_attente 0252, bloc ⟨liste-d-attente⟩) ; 2026-11-25-a · les prestations en clair dans rdv_a_confirmer (« Rituel Sówà™ (traitement anti-poux) ») ; 2026-11-20-b · un petit service partage UNE place avec un seul voisin (placesPrises, places_prises 0242) : plus jamais trois clientes dans deux fauteuils ; 2026-11-20-a · le petit service partage l heure : un rendez-vous d une heure ou moins se pose chez Team a cote de n importe quelle tete, et un petit service et son voisin ne prennent qu une place en ligne (petitService, partagentLaPlace, 0240) ; 2026-11-18-d · deux têtes chez Team : le juge du site, de Ma Couronne et du déplacement lit la tête (le calibre annoncé, la fiche) ; Team reçoit une seconde cliente à la même heure quand l’une des deux a moins de 150 locks, jamais deux lourdes ; le compte annoncé s’écrit sur le rendez-vous (locksAnnonces) ; 2026-11-18-c · une note de « Ses modèles chez Meta » n’éteint plus l’attente : la bascule lit la liste relue chez Meta et les notes de la direction ensemble (⟨modeles-meta⟩) ; 2026-11-18-b · Ma Couronne reconnaît la fiche que la Maison a inscrite avant son compte (la règle d’est_ma_tete : la fiche qui porte son compte, le payeur désigné par sa fiche) ; « Je confirme » écrit confirme toutes les places de ce numéro qui attendent son oui, et la réponse les dit ; un message de l’attente qui ne part pas (échec, plafond) ou que Meta dit non remis confirme la place sans attente, comme un refus du modèle ; 2026-11-18-a · la décoloration se réserve en ligne comme la coloration (son atelier, La Transformation) ; la clé du serveur comparée à temps constant (⟨cle-du-cron⟩) ; l’heure d’un rendez-vous déplacé tenue sur la grille ; le rituel GBÀTÀ™ (le défaisage) se réserve en ligne ; le rendez-vous en attente (la place tenue deux heures, « Je confirme » sur WhatsApp, l’acompte quand un geste en porte un ; tant que le modèle n’est pas approuvé, la place naît confirmée comme avant) ; un plafond par numéro et par adresse ; l’heure tenue sur la grille ; la durée au calibre annoncé ; les codes comptés par la clé du numéro ; déplacer deux fois au plus, sous le verrou des places ; Ma Couronne passe par le serveur ; 2026-11-17-a · le juge du serveur refuse lui aussi avant 08:30 (laPlaceTient, le rendez-vous déplacé) : une page en cache ou un envoi direct ne passe plus ; 2026-11-16-a · plus aucun rendez-vous avant 08:30 (PREMIER_RENDEZ_VOUS_MIN, la place du serveur le sait) ; 2026-11-12-a · le jour même sur le site (ses heures pas encore commencées à Cotonou, place-du-serveur et pose_si_libre 0203) ; 2026-11-07-a · déplacer son rendez-vous depuis le site (les places de la personne qui la reçoit, aussitôt déplacé, 24 h avant au plus tard) ; la réservation jusqu’au dernier jour du troisième mois qui suit (place-du-serveur) ; dans le doute, pas de remise ; les places limitées (jour vide, places décomptées, une seule remise) ; le second fauteuil en semaine ; la référence, la confirmation à liens, la page du rendez-vous, la cliente qui revient';
 
 /** LE SECOND FAUTEUIL, PAS DAVANTAGE (2 novembre 2026, 0152) : la copie de
     `PLACES_EN_LIGNE_AU_PLUS` (src/shared/agenda-pur.ts), hors des repères. */
@@ -394,6 +394,161 @@ export function reponsesDuSite(x: unknown): Record<string, unknown> | null {
   }
   return Object.keys(out).length ? out : null;
 }
+/* ══ DEPUIS QUAND ? — 23 décembre 2026. COPIE de `src/shared/depuis-quand-pur.ts`
+   entre ses repères : le dernier lavage, les résidus, la dernière reprise de
+   racines ; le détox conseillé ; la reprise majorée au-delà de huit semaines,
+   par la fiche `sv-reprise-apres-8-semaines` du catalogue, posée ICI dans
+   `serviceIds` (jamais par la page). `node scripts/terminer-copie-serveur.mjs`
+   réécrit le bloc ; `verifie-depuis-quand` confronte les copies. NE RIEN
+   RETOUCHER ENTRE LES REPÈRES. */
+/* ⟨depuis-quand⟩ */
+export type DernierLavage = 'moins-de-6' | 'plus-de-6' | 'ne-sait-plus';
+export type Residus = 'oui' | 'non' | 'ne-sait-pas';
+export type DerniereReprise = 'moins-de-6' | '6-a-8' | 'plus-de-8' | 'ne-sait-plus';
+/** Ce qu'elle a répondu ; une question qui ne se posait pas reste absente. */
+export type DepuisQuand = { lavage?: DernierLavage; residus?: Residus; reprise?: DerniereReprise };
+/** Les questions qu'appellent ses gestes. */
+export type QuestionsDuTemps = { lavage: boolean; reprise: boolean };
+
+/** Au-delà de six semaines sans lavage, le détox se propose. */
+export const SEMAINES_AVANT_LE_DETOX = 6;
+/** Au-delà de huit semaines sans reprise, la reprise est majorée. */
+export const SEMAINES_AVANT_LA_MAJORATION = 8;
+/** La fiche du supplément au Catalogue (SUP·41), posée par le SQL du 23 décembre 2026. */
+export const SUPPLEMENT_REPRISE_ID = 'sv-reprise-apres-8-semaines';
+/** Le repli quand le catalogue n'est pas là. Le prix VIENT du catalogue. */
+export const SUPPLEMENT_REPRISE_XOF = 10000;
+/** Le détox de la Maison (PLT·20·C), celui que la page propose d'abord. */
+export const DETOX_ID = 'sv-plt-20-c';
+
+export const CHOIX_DU_LAVAGE: readonly (readonly [DernierLavage, string])[] = [
+  ['moins-de-6', 'Moins de 6 semaines'],
+  ['plus-de-6', 'Plus de 6 semaines'],
+  ['ne-sait-plus', 'Je ne sais plus'],
+];
+export const CHOIX_DES_RESIDUS: readonly (readonly [Residus, string])[] = [
+  ['oui', 'Oui'],
+  ['non', 'Non'],
+  ['ne-sait-pas', 'Je ne sais pas'],
+];
+export const CHOIX_DE_LA_REPRISE: readonly (readonly [DerniereReprise, string])[] = [
+  ['moins-de-6', 'Moins de 6 semaines'],
+  ['6-a-8', '6 à 8 semaines'],
+  ['plus-de-8', 'Plus de 8 semaines'],
+  ['ne-sait-plus', 'Je ne sais plus'],
+];
+
+/** Un geste tel que la page ou le serveur le tient : son identifiant, son nom. */
+export type GesteNomme = { id: string; name?: string | null };
+
+/** Le nom à plat : sans accent, en minuscules, ɔ lu comme o, pour que
+    « KLƆKLƆ™ » et « SÍNSIN™ » se reconnaissent d'un clavier à l'autre. */
+const nomAPlat = (nom: unknown): string =>
+  String(nom ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[ɔƆ]/g, 'o').replace(/[ɛƐ]/g, 'e').toLowerCase();
+
+const estPourLesEnfants = (n: string): boolean => /\bkids?\b/.test(n);
+
+/** Un lavage : KLƆKLƆ™, ou « lavage » dans le nom (le Rituel Express en porte un). Jamais Kids. */
+export function estUnLavage(s: GesteNomme): boolean {
+  const n = nomAPlat(s.name);
+  return !estPourLesEnfants(n) && /kloklo|lavage/.test(n);
+}
+/** Une reprise : SÍNSIN™, ou « reprise » dans le nom. Jamais Kids, jamais le supplément lui-même. */
+export function estUneReprise(s: GesteNomme): boolean {
+  if (s.id === SUPPLEMENT_REPRISE_ID) return false;
+  const n = nomAPlat(s.name);
+  return !estPourLesEnfants(n) && /sinsin|reprise/.test(n);
+}
+/** Un détox : WÈWÈ™, ou « détox » dans le nom. */
+export function estUnDetox(s: GesteNomme): boolean {
+  return /wewe|detox/.test(nomAPlat(s.name));
+}
+
+/** LE DÉTOX À PROPOSER parmi les gestes que cette porte offre : celui de la
+    Maison (PLT·20·C) s'il s'y réserve ; sinon un détox de la Maison, seul
+    d'abord, avec un autre soin ensuite (le 2 en 1) ; en dernier celui qui
+    demande d'apporter son produit ; sinon rien, et la page dit que la Maison
+    le proposera au fauteuil. */
+export function detoxAProposer<S extends GesteNomme>(offerts: readonly S[]): S | null {
+  const sien = offerts.find((s) => s.id === DETOX_ID);
+  if (sien) return sien;
+  const tous = offerts.filter(estUnDetox);
+  const sansProduit = tous.filter((s) => !/produit|apport/.test(nomAPlat(s.name)));
+  const seul = sansProduit.find((s) => !/2 en 1|\+/.test(nomAPlat(s.name)));
+  return seul ?? sansProduit[0] ?? tous[0] ?? null;
+}
+
+/** Les questions qu'appellent les gestes choisis. */
+export const questionsAPoser = (choisis: readonly GesteNomme[]): QuestionsDuTemps => ({
+  lavage: choisis.some(estUnLavage),
+  reprise: choisis.some(estUneReprise),
+});
+
+/** Ce que la page a envoyé, relu sans rien croire : trois mots parmi les
+    valeurs connues, rien d'autre. */
+export function lectureDuDepuisQuand(x: unknown): DepuisQuand {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return {};
+  const d = x as Record<string, unknown>;
+  const out: DepuisQuand = {};
+  const lavage = CHOIX_DU_LAVAGE.find(([v]) => v === d.lavage)?.[0];
+  const residus = CHOIX_DES_RESIDUS.find(([v]) => v === d.residus)?.[0];
+  const reprise = CHOIX_DE_LA_REPRISE.find(([v]) => v === d.reprise)?.[0];
+  if (lavage) out.lavage = lavage;
+  if (residus) out.residus = residus;
+  if (reprise) out.reprise = reprise;
+  return out;
+}
+
+/** Les questions posées ont-elles toutes leur réponse ? Sans question, oui. */
+export const depuisQuandRepondu = (q: QuestionsDuTemps, d: DepuisQuand): boolean =>
+  (!q.lavage || (!!d.lavage && !!d.residus)) && (!q.reprise || !!d.reprise);
+
+/** Le détox se conseille : plus de six semaines sans lavage, ou des résidus. */
+export const detoxConseille = (d: DepuisQuand): boolean => d.lavage === 'plus-de-6' || d.residus === 'oui';
+
+/** La reprise se majore : une reprise choisie, et plus de huit semaines depuis la dernière. */
+export const majorationDeLaReprise = (avecReprise: boolean, d: DepuisQuand): boolean =>
+  avecReprise && d.reprise === 'plus-de-8';
+
+/** Le supplément est-il au catalogue, vivant, avec un prix ? Sans lui, rien ne se pose. */
+export function supplementAuCatalogue(catalogue: readonly { id: string; data?: { archived?: boolean; enabled?: boolean; priceXof?: number } | null }[]): boolean {
+  const s = catalogue.find((x) => x.id === SUPPLEMENT_REPRISE_ID)?.data;
+  return !!s && s.archived !== true && Number(s.priceXof ?? 0) > 0;
+}
+
+/** Les gestes SANS le supplément (ce que la page envoie ne compte jamais),
+    puis AVEC lui, une seule fois, à la fin, quand la reprise se majore. */
+export function gestesAvecLeSupplement(serviceIds: readonly string[], majore: boolean): string[] {
+  const sans = serviceIds.filter((id) => id !== SUPPLEMENT_REPRISE_ID);
+  return majore ? [...sans, SUPPLEMENT_REPRISE_ID] : sans;
+}
+
+/** Ce qu'elle a dit, en lignes [question, réponse] pour le Trône (« Ses
+    réponses sur le site »). Une question qui ne se posait pas n'écrit rien ;
+    le détox se dit quand il était conseillé ; la reprise majorée le dit. */
+export function ceQuElleADit(o: { questions: QuestionsDuTemps; dit: DepuisQuand; detoxPris: boolean; majore: boolean }): [string, string][] {
+  const out: [string, string][] = [];
+  const mot = <V extends string>(choix: readonly (readonly [V, string])[], v: V | undefined): string => choix.find(([x]) => x === v)?.[1] ?? '';
+  if (o.questions.lavage) {
+    const lavage = mot(CHOIX_DU_LAVAGE, o.dit.lavage);
+    const residus = mot(CHOIX_DES_RESIDUS, o.dit.residus);
+    if (lavage) out.push(['Dernier lavage', lavage]);
+    if (residus) out.push(['Résidus', residus]);
+    if (detoxConseille(o.dit)) out.push(['Détox', o.detoxPris ? 'Conseillé, ajouté' : 'Conseillé, pas ajouté']);
+  }
+  if (o.questions.reprise) {
+    const reprise = mot(CHOIX_DE_LA_REPRISE, o.dit.reprise);
+    if (reprise) out.push(['Dernière reprise', `${reprise}${o.majore ? ' · reprise majorée' : ''}`]);
+  }
+  return out;
+}
+
+/** Les mêmes lignes en une phrase, pour la note du rendez-vous et le fil :
+    « Dernier lavage : plus de 6 semaines · Résidus : oui · Détox : conseillé,
+    ajouté ». Vide sans réponse. */
+export const noteDuTemps = (lignes: readonly (readonly [string, string])[]): string =>
+  lignes.map(([q, r]) => `${q} : ${r.charAt(0).toLowerCase()}${r.slice(1)}`).join(' · ');
+/* ⟨/depuis-quand⟩ */
 /* L'ACCUSÉ, SES MODÈLES ET SES MOTS — 15 octobre 2026. Bloc RECOPIÉ tel quel
    de `src/shared/accuse-du-site.ts` (pourquoi, et la règle des trois
    accusés, y sont écrits) ; `verifie-l-accuse-du-site` confronte les deux.
@@ -5368,8 +5523,13 @@ Deno.serve(async (req) => {
 
   /* La place demandée, s'il y en a une. */
   const serviceIds = Array.isArray(d.serviceIds)
-    ? (d.serviceIds as unknown[]).slice(0, 6).map((x) => texte(x, 60)).filter(Boolean)
+    /* DEPUIS QUAND ? (23 décembre 2026) : le supplément de la reprise ne vient
+       jamais de la page ; le serveur le pose lui-même, plus bas. */
+    ? (d.serviceIds as unknown[]).slice(0, 6).map((x) => texte(x, 60)).filter(Boolean).filter((x) => x !== SUPPLEMENT_REPRISE_ID)
     : [];
+  /* Ses réponses sur le temps (le dernier lavage, les résidus, la dernière
+     reprise), relues sans rien croire : trois mots connus, rien d'autre. */
+  const depuisQuand = lectureDuDepuisQuand(d.depuisQuand);
   const date = texte(d.date, 10);
   const time = texte(d.time, 5);
   const avecPlace = serviceIds.length > 0 && !!date && !!time;
@@ -5456,6 +5616,9 @@ Deno.serve(async (req) => {
       limitée de ce rendez-vous, dite à la note et à la page. */
   let uneSeuleRemise: RaisonDUneSeuleRemise | '' = '';
   let nomsDesGestes: string[] = [];
+  /** DEPUIS QUAND ? (23 décembre 2026) : les questions qu'appellent ses gestes, et la reprise majorée. */
+  let questionsDuTemps: QuestionsDuTemps = { lavage: false, reprise: false };
+  let majore = false;
   /** LE MODÈLE DE L'ATTENTE (17 novembre 2026) : nommé et approuvé, la place
       naît en attente ; vide, elle naît confirmée comme avant. */
   let modeleAttente = '';
@@ -5483,6 +5646,16 @@ Deno.serve(async (req) => {
     maitresLibres = verdict.maitres;
     dureeMin = verdict.dureeMin;
     master = verdict.maitres[0] ?? '';
+    /* DEPUIS QUAND ? — 23 décembre 2026. Une reprise choisie et « plus de 8
+       semaines » depuis la dernière : le supplément du catalogue
+       (sv-reprise-apres-8-semaines, 10 000 F) rejoint les gestes ICI, avant
+       les noms, le code, l'acompte et la pose. La page ne l'envoie jamais
+       (retiré plus haut) ; sans sa fiche au catalogue, rien ne se pose et la
+       réponse se lit quand même au Trône. Zéro minute : la place jugée ne
+       change pas. */
+    questionsDuTemps = questionsAPoser(serviceIds.map((sid) => ({ id: sid, name: verdict.catalogue.find((x) => x.id === sid)?.data?.name })));
+    majore = majorationDeLaReprise(questionsDuTemps.reprise, depuisQuand) && supplementAuCatalogue(verdict.catalogue);
+    if (majore) serviceIds.push(SUPPLEMENT_REPRISE_ID);
     /* LA PRESTATION EN CLAIR (25 novembre 2026) : le modèle rdv_a_confirmer
        dit « Rituel Sówà™ (traitement anti-poux) », elle sait ce qu'elle a demandé. */
     nomsDesGestes = serviceIds.map((sid: string) => {
@@ -5559,6 +5732,12 @@ Deno.serve(async (req) => {
   const sesReponses = reponsesDuSite(d.sesReponses);
   const rendezVousRecommande = reponsesDuSite(d.rendezVousRecommande);
   const consultationId = typeof d.consultationId === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(d.consultationId) ? d.consultationId : '';
+  /* Ce qu'elle a dit du temps (23 décembre 2026) : en lignes pour « Ses
+     réponses sur le site » au Trône, en une phrase pour la note et le fil. */
+  const lignesDuTemps = ceQuElleADit({
+    questions: questionsDuTemps, dit: depuisQuand, majore,
+    detoxPris: serviceIds.some((sid) => estUnDetox({ id: sid, name: catalogueLu.find((x) => x.id === sid)?.data?.name })),
+  });
 
   const demande = {
     id,
@@ -5584,6 +5763,7 @@ Deno.serve(async (req) => {
     ...(famille ? { famille } : {}),
     ...(pageDOrigine ? { pageDOrigine } : {}),
     ...(sesReponses ? { sesReponses } : {}),
+    ...(lignesDuTemps.length ? { reponses: lignesDuTemps } : {}),
     ...(rendezVousRecommande ? { rendezVousRecommande } : {}),
     ...(consultationId ? { consultationId } : {}),
     ...(avecPlace ? { serviceIds, date, time, master } : {}),
@@ -5621,6 +5801,7 @@ Deno.serve(async (req) => {
       `${offre ? NOM_DE_L_OFFRE_DU_SITE[offre] : BESOIN_DIT[besoin] ?? besoin}${d.profil ? ` · ${texte(d.profil, 80)}` : ''}`,
       pourQui === 'enfant' ? 'Pour son enfant' : pourQui === 'autre' ? 'Pour quelqu’un d’autre' : '',
       lockCount ? `Calibre annoncé : ${calibre || `${lockCount} locks`}` : '',
+      noteDuTemps(lignesDuTemps),
       avecPlace ? `${nomsDesGestes.join(', ')} · le ${jourEnClair(date)} à ${heureLisible(time)}` : '',
       d.mot ? `« ${texte(d.mot, 1000)} »` : '',
     ].filter(Boolean).join('\n');
@@ -5668,6 +5849,7 @@ Deno.serve(async (req) => {
       d.parcours === PARCOURS_DU_RETOUR ? 'Le retour au pays' : '',
       pourQui === 'enfant' ? 'Pour son enfant' : pourQui === 'autre' ? 'Pour quelqu’un d’autre' : '',
       lockCount ? `Calibre annoncé : ${calibre || `${lockCount} locks`}` : '',
+      noteDuTemps(lignesDuTemps),
       raisonEnClair(duCode),
       uneSeuleRemiseEnClair(uneSeuleRemise),
       d.mot ? texte(d.mot, 1000) : '',

@@ -2916,3 +2916,16 @@ footer ul { gap: 12px; }
 .merci__recap dt { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--accent-profond); padding-top: 3px; }
 .merci__recap dd { margin: 0; font-size: 15.5px; line-height: 1.45; color: var(--titre); }
 .merci__recap dd small { display: block; font-size: 12.5px; color: var(--texte-doux); }
+
+/* DEPUIS QUAND ? — 23 décembre 2026 : le dernier lavage, les résidus, la
+   dernière reprise, en pastilles comme le calibre ; le conseil du détox sur le
+   modèle de la porte de la couleur (un filet cuivre en pointillé, rayon 6) ;
+   le supplément de la reprise, une ligne du panier sans croix. */
+.depuis-quand .calibres { margin-top: 14px; }
+.depuis-quand .calibres:first-of-type { margin-top: 2px; }
+.conseil-du-site { display: grid; gap: 6px; margin-top: 16px; padding: 12px 16px; border: 1px dashed var(--accent); border-radius: 6px; }
+.conseil-du-site b { font-family: var(--serif); font-weight: 400; font-size: 21px; line-height: 1.1; }
+.conseil-du-site small { font-size: 13px; color: var(--texte-doux); line-height: 1.35; }
+.conseil-du-site .btn { justify-self: start; margin-top: 4px; }
+.panier__ligne--supplement .panier__quoi { color: var(--texte-doux); }
+.panier__ligne--supplement .panier__espace { flex: 0 0 auto; width: 22px; }

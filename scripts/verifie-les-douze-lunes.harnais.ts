@@ -718,6 +718,8 @@ const regles: Regle[] = [
         'encaissement-de-l-equipe': { fichier: 'src/shared/encaissement-de-l-equipe-pur.ts', extrait: (s) => entre(s, 'encaissement-de-l-equipe') },
         /* Maison MND at your home (8 décembre 2026) : chez elle ou à la Maison, le déplacement, le lieu dit, recopiés dans confirmation-rdv, whatsapp-automate et equipe-du-matin. */
         'at-your-home': { fichier: 'src/shared/at-your-home-pur.ts', extrait: (s) => entre(s, 'at-your-home') },
+        /* Depuis quand ? (23 decembre 2026) : le dernier lavage, les residus, la derniere reprise, le supplement de la reprise, dans demande-submit. */
+        'depuis-quand': { fichier: 'src/shared/depuis-quand-pur.ts', extrait: (s) => entre(s, 'depuis-quand') },
         /* L'accord des nouvelles, d'un bouton (26 novembre 2026, l'audit B1) : quand la question se pose et ce qui s'écrit, recopiés dans regler-la-seance. */
         'accord-des-nouvelles': { fichier: 'src/shared/accord-des-nouvelles-pur.ts', extrait: (s) => entre(s, 'accord-des-nouvelles') },
         /* La liste d'attente d'un jour plein (26 novembre 2026, audit B3) : la relecture de la demande, recopiée dans demande-submit. */

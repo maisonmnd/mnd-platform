@@ -49,6 +49,10 @@ import {
   CLE_MEMOIRE_DU_SITE, memoireAEcrire, memoireLue, prochainesPlaces, type MemoireDuSite,
 } from '../../../shared/reservation-express';
 import { bandesTriees, etendueDeLaBande, representantDeLaBande, prixSelonLeCalibre, seCompteAuLock, type ContexteDuCalibre } from '../prix-calibre';
+import {
+  CHOIX_DE_LA_REPRISE, CHOIX_DES_RESIDUS, CHOIX_DU_LAVAGE, SEMAINES_AVANT_LA_MAJORATION, SEMAINES_AVANT_LE_DETOX, SUPPLEMENT_REPRISE_ID, SUPPLEMENT_REPRISE_XOF,
+  depuisQuandRepondu, detoxAProposer, detoxConseille, majorationDeLaReprise, questionsAPoser, type DepuisQuand,
+} from '../../../shared/depuis-quand-pur';
 import { dureeAuCalibre, gestesAuCalibre, heureDeCotonouDite, type ContexteDeDuree } from '../../../shared/rendez-vous-en-attente-pur';
 import { ceQueLaCouleurOffre } from '../couleur-pure';
 
@@ -373,6 +377,9 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
   /* `null` tant que la visiteuse n'a rien plié ni déplié : l'ouverture par
      défaut se calcule alors depuis la porte, sans effet ni synchronisation. */
   const [plies, setPlies] = useState<Record<string, boolean> | null>(null);
+  /* DEPUIS QUAND ? — 23 décembre 2026 : le dernier lavage, les résidus, la
+     dernière reprise de racines. Rien de pré-marqué. */
+  const [depuisQuand, setDepuisQuand] = useState<DepuisQuand>({});
   /* LE CALIBRE, PREMIER PAS — 28 septembre 2026. « Pour une nouvelle cliente
      qui vient sur le site, elle doit choisir son palier de nombre de locks
      pour que son prix soit ajusté » (Yéman). '' = pas encore dit,
@@ -693,6 +700,25 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
     () => serviceIds.map((id) => offerts.find((s) => s.id === id)).filter(Boolean) as PrestationPublique[],
     [serviceIds, offerts],
   );
+  /* DEPUIS QUAND ? — 23 décembre 2026 (Yéman : « rajouter deux rubriques dans
+     les questions »). Un lavage coché appelle « Votre dernier lavage » et
+     « Des résidus ? » : plus de six semaines, ou des résidus, la page PROPOSE
+     le détox WÈWÈ™ d'un toucher. Une reprise cochée appelle « Votre dernière
+     reprise » : plus de huit semaines, la reprise coûte le supplément du
+     catalogue (sv-reprise-apres-8-semaines, 10 000 F) de plus, quel que soit
+     son modèle. La page le DIT dans son total ; c'est le SERVEUR qui pose la
+     ligne (demande-submit), jamais la page. Le jour ne se montre qu'une fois
+     les questions posées répondues. Règles : shared/depuis-quand-pur. */
+  const questionsDuTemps = useMemo(() => questionsAPoser(choisies), [choisies]);
+  const leDetox = useMemo(() => detoxAProposer(offerts), [offerts]);
+  const detoxPris = !!leDetox && serviceIds.includes(leDetox.id);
+  const conseilleLeDetox = questionsDuTemps.lavage && detoxConseille(depuisQuand);
+  const majore = majorationDeLaReprise(questionsDuTemps.reprise, depuisQuand);
+  /* Le prix du supplément VIENT du catalogue (la fiche est active, le site la lit) ; le repli sans lui. */
+  const ficheDuSupplement = agenda?.services.find((s) => s.id === SUPPLEMENT_REPRISE_ID);
+  const supplementXof = (ficheDuSupplement ? prixFerme(ficheDuSupplement) : 0) || SUPPLEMENT_REPRISE_XOF;
+  const nomDuSupplement = ficheDuSupplement?.name ?? 'Reprise après 8 semaines · supplément';
+  const leTempsRepondu = depuisQuandRepondu(questionsDuTemps, depuisQuand);
   /* LE GESTE DE L'ADRESSE SE PRÉCOCHE — 3 novembre 2026. Une fois, le
      catalogue arrivé ; sa famille s'ouvre ; un identifiant inconnu, ou hors
      de cette porte, ne fait rien. La consultation cochée d'office reste. */
@@ -849,19 +875,22 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
   const offreDesPlaces = offreAppliquee && estAPlaces(offreAppliquee) ? offreAppliquee : null;
   /* LE RITUEL SÓWÀ™ NE PREND AUCUNE REMISE (4 novembre 2026) : sa ligne garde
      son prix sous tout code et toute place. */
+  /* LE SUPPLÉMENT DE LA REPRISE EST UNE LIGNE DE PLUS (23 décembre 2026) : le
+     total et le prix confirmé le comptent, au prix du catalogue ; aucune offre
+     ne le nomme, il garde son prix sous tout code. */
   const lignesAPrix = useMemo(
-    () => choisies.map((s) => ({ id: s.id, prixXof: prixFerme(s, ctx), ferme: prixFerme(s, ctx) > 0 && !gesteSansRemise(s) })),
-    [choisies, ctx],
+    () => [
+      ...choisies.map((s) => ({ id: s.id, prixXof: prixFerme(s, ctx), ferme: prixFerme(s, ctx) > 0 && !gesteSansRemise(s) })),
+      ...(majore ? [{ id: SUPPLEMENT_REPRISE_ID, prixXof: supplementXof, ferme: true }] : []),
+    ],
+    [choisies, ctx, majore, supplementXof],
   );
   const lignes = useMemo(
-    () => lignesDuCode(
-      choisies.map((s) => ({ id: s.id, prixXof: prixFerme(s, ctx), ferme: prixFerme(s, ctx) > 0 && !gesteSansRemise(s) })),
-      offreAppliquee,
-    ),
+    () => lignesDuCode(lignesAPrix, offreAppliquee),
     /* `ctx` AUSSI (10 octobre 2026) : une formule choisie, puis un calibre,
        et le total restait au prix de la carte alors que chaque ligne disait
-       déjà le prix du calibre. */
-    [choisies, offreAppliquee, ctx],
+       déjà le prix du calibre. `lignesAPrix` le porte. */
+    [lignesAPrix, offreAppliquee],
   );
   const compte = useMemo(() => ceQueLeCodeRetire(lignes), [lignes]);
   const netDe = (id: string): number => lignes.find((l) => l.id === id)?.net ?? 0;
@@ -1134,6 +1163,15 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
             ...(tarifDeLaMaison ? { tarifDeLaMaison: true } : {}),
             serviceIds, date: jour, time: heure.heure, master: heure.maitre,
             ...(bandeChoisie ? { lockCount: lockCountAnnonce, calibre: bandeChoisie.name } : {}),
+            /* DEPUIS QUAND ? (23 décembre 2026) : ses réponses, celles des
+               questions posées seulement. Le serveur pose le supplément
+               lui-même ; la page ne l'envoie jamais dans `serviceIds`. */
+            ...(questionsDuTemps.lavage || questionsDuTemps.reprise ? {
+              depuisQuand: {
+                ...(questionsDuTemps.lavage ? { lavage: depuisQuand.lavage, residus: depuisQuand.residus } : {}),
+                ...(questionsDuTemps.reprise ? { reprise: depuisQuand.reprise } : {}),
+              },
+            } : {}),
             /* L'INDICATIF ET POUR QUI voyagent (11 octobre 2026) : le serveur
                lit `dial` depuis le 9 octobre, la page ne l'envoyait pas, et un
                numéro français devenait un numéro béninois. */
@@ -1226,7 +1264,7 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
       const prixConfirme = duServeur.net + arrondiDuNet(duServeur.net, duServeur.retire);
       const uneSeuleRemise = phraseDUneSeuleRemise(r.uneSeuleRemise);
       setRecu({
-        date: jour, heure: heure.heure, gestes: choisies.map((s) => s.name),
+        date: jour, heure: heure.heure, gestes: [...choisies.map((s) => s.name), ...(majore ? [nomDuSupplement] : [])],
         code: r.code, codeApplique: r.codeApplique, codeRaison: r.codeRaison,
         marraine: r.marraine, cadeau: r.cadeau, confirme: r.confirme === true,
         accuse: typeof r.accuse === 'string' ? r.accuse : undefined,
@@ -1455,7 +1493,8 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
   /* La couleur seule ne le demande pas (30 octobre 2026) : son prix suit la
      longueur, jamais le nombre de locks ; ses gestes viennent tout de suite. */
   const demandeLeCalibre = !consultation && !(laCouleur && groupeDeLaCouleur) && bandes.length > 0 && calibreId === '';
-  const pret = choisi && (!assistant || repondu);
+  /* DEPUIS QUAND ? (23 décembre 2026) : le jour attend aussi les réponses des questions posées. */
+  const pret = choisi && (!assistant || repondu) && leTempsRepondu;
   const familleEnCours = familles[Math.min(rang, Math.max(0, familles.length - 1))];
   const suivant = () => {
     if (rang + 1 >= familles.length) setRepondu(true); else setRang(rang + 1);
@@ -1637,7 +1676,7 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
     && jours.some((j) => !!offreDuJourSurSesHeures([lesPlacesOuvertes], remisesParJour, venueDuJour(j.iso, false), j.heures.map((x) => x.heure)));
   const desPlacesOuvertes = lesPlacesOuvertes && leBandeauTient(lesPlacesOuvertes, unJourPorteLesPlaces) ? lesPlacesOuvertes : null;
   const etatDesPlaces = etatDuChargeur(occupesEtat, lent ? DELAI_DU_CHARGEUR_MS : 0);
-  const recapitulatif = `${choisies.map((x) => nomEnFrancaisWa(x.name).francais).join(' · ')}${dureeTotale ? ` · ${dit(dureeTotale)}` : ''}${prixTotal > 0 ? ` · ${prixFlou ? 'à partir de ' : ''}${fmtMoney(prixTotal, devise)}` : ''}`;
+  const recapitulatif = `${[...choisies.map((x) => nomEnFrancaisWa(x.name).francais), ...(majore ? ['reprise majorée'] : [])].join(' · ')}${dureeTotale ? ` · ${dit(dureeTotale)}` : ''}${prixTotal > 0 ? ` · ${prixFlou ? 'à partir de ' : ''}${fmtMoney(prixTotal, devise)}` : ''}`;
   const lesCalibres = (!consultation || ajoutsOuverts || ajoutsPris) && bandes.length > 0 ? (
     <div className="calibres" role="group" aria-label="Vos locks">
       <span className="calibres__titre">Vos locks</span>
@@ -1926,6 +1965,62 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
         )}
       </div>
       )}
+      {/* DEPUIS QUAND ? — 23 décembre 2026. Deux rubriques de plus, dès qu'un
+          geste les appelle : le dernier lavage (et les résidus), la dernière
+          reprise de racines. En pastilles, comme le calibre ; le détox se
+          propose d'un toucher, le supplément se dit avant le jour. */}
+      {choisi && !demandeLeCalibre && (!assistant || repondu) && (questionsDuTemps.lavage || questionsDuTemps.reprise) && (
+        <div className="bloc-reservation depuis-quand venir">
+          <p className="sur">Depuis quand ?</p>
+          <h3>{questionsDuTemps.lavage && questionsDuTemps.reprise ? 'Votre dernier lavage, votre dernière reprise' : questionsDuTemps.lavage ? 'Votre dernier lavage' : 'Votre dernière reprise de racines'}</h3>
+          {questionsDuTemps.lavage && (
+            <>
+              <div className="calibres" role="group" aria-labelledby="dq-lavage">
+                <span className="calibres__titre" id="dq-lavage">Votre dernier lavage</span>
+                <div className="calibres__choix">
+                  {CHOIX_DU_LAVAGE.map(([v, t]) => (
+                    <button type="button" key={v} className={`calibre${depuisQuand.lavage === v ? ' est-choisi' : ''}`} aria-pressed={depuisQuand.lavage === v} onClick={() => setDepuisQuand((d) => ({ ...d, lavage: v }))}>{t}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="calibres" role="group" aria-labelledby="dq-residus">
+                <span className="calibres__titre" id="dq-residus">Des résidus dans vos locks ?</span>
+                <div className="calibres__choix">
+                  {CHOIX_DES_RESIDUS.map(([v, t]) => (
+                    <button type="button" key={v} className={`calibre${depuisQuand.residus === v ? ' est-choisi' : ''}`} aria-pressed={depuisQuand.residus === v} onClick={() => setDepuisQuand((d) => ({ ...d, residus: v }))}>{t}</button>
+                  ))}
+                </div>
+              </div>
+              {conseilleLeDetox && (leDetox ? (
+                <div className="conseil-du-site" role="note">
+                  <b>Un détox d’abord</b>
+                  <small>Plus de {SEMAINES_AVANT_LE_DETOX} semaines sans lavage, ou des résidus : la Maison purifie avant de laver.</small>
+                  {detoxPris
+                    ? <p className="legende" style={{ margin: 0 }}>Détox ajouté à votre venue · <button type="button" className="btn btn--lien" onClick={() => basculerLeGeste(leDetox.id)}>retirer</button></p>
+                    : <button type="button" className="btn btn--fort" disabled={plein} onClick={() => basculerLeGeste(leDetox.id)}>{`Ajouter ${nomEnFrancaisWa(leDetox.name).francais}${prixDit(leDetox, devise, ctx) ? ` · ${prixDit(leDetox, devise, ctx)}` : ''}`}</button>}
+                </div>
+              ) : (
+                <p className="legende avertit">Un détox est conseillé : la Maison vous le proposera au fauteuil.</p>
+              ))}
+            </>
+          )}
+          {questionsDuTemps.reprise && (
+            <>
+              <div className="calibres" role="group" aria-labelledby="dq-reprise">
+                <span className="calibres__titre" id="dq-reprise">Votre dernière reprise de racines</span>
+                <div className="calibres__choix">
+                  {CHOIX_DE_LA_REPRISE.map(([v, t]) => (
+                    <button type="button" key={v} className={`calibre${depuisQuand.reprise === v ? ' est-choisi' : ''}`} aria-pressed={depuisQuand.reprise === v} onClick={() => setDepuisQuand((d) => ({ ...d, reprise: v }))}>{t}</button>
+                  ))}
+                </div>
+              </div>
+              {majore && <p className="legende avertit">Plus de {SEMAINES_AVANT_LA_MAJORATION} semaines : les racines demandent plus de travail. La reprise coûte {fmtMoney(supplementXof, devise)} de plus.</p>}
+              {depuisQuand.reprise === 'ne-sait-plus' && <p className="legende" style={{ marginTop: 10 }}>La Maison regarde vos racines au fauteuil : au-delà de {SEMAINES_AVANT_LA_MAJORATION} semaines, la reprise coûte {fmtMoney(supplementXof, devise)} de plus.</p>}
+            </>
+          )}
+          {!leTempsRepondu && <p className="legende" style={{ marginTop: 12 }}>Répondez, et les jours libres s’affichent.</p>}
+        </div>
+      )}
       {pret && !court && (
         <div className="bloc-reservation venir">
           <p className="sur">Votre venue</p>
@@ -1962,6 +2057,13 @@ function Calendrier({ besoin: besoinInitial, initiales, surLaPorte }: Props) {
                 </button>
               </li>
             ))}
+            {majore && (
+              <li className="panier__ligne panier__ligne--supplement">
+                <span className="panier__quoi">{nomDuSupplement}</span>
+                <span className="panier__combien">{fmtMoney(supplementXof, devise)}</span>
+                <span className="panier__espace" aria-hidden="true" />
+              </li>
+            )}
           </ul>
           <div className="totaux">
             <p className="total"><span>Durée</span><b>{dit(dureeTotale) || 'à voir ensemble'}</b></p>
