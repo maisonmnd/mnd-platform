@@ -125,6 +125,7 @@ import { refusAvantDEffacer } from '../../../../shared/effacement-de-la-directio
 import { ConnueParDUnToucher, reponseDuComptoir } from './ConnueParDUnToucher';
 import type { ConnuePar } from '../../../../shared/connue-par-pur';
 import { NOM_DE_L_OFFRE, SERVICE_DEPLACEMENT_ID, adresseDuDomicile, avecLeDeplacement, estADomicile, raisonHorsDomicile, sansLeDeplacement } from '../../../../shared/at-your-home-pur';
+import { CHOIX_DE_LA_REPRISE, SEMAINES_AVANT_LA_MAJORATION, SUPPLEMENT_REPRISE_ID, estUneReprise, gestesAvecLeSupplement, type DerniereReprise } from '../../../../shared/depuis-quand-pur';
 
 export { ChampDeDate };
 /* Les mots en clair à l'écran (1er décembre 2026), pour les écrans voisins. */
@@ -2241,6 +2242,23 @@ function RdvModalCorps({
   };
   /* Ce qui s'écrit sur le rendez-vous : l'adresse quand il y en a une, un objet vide sinon (le drapeau suffit). */
   const domicileAEcrire = chezElle ? { ...(adresseDomicile.trim() ? { adresse: adresseDomicile.trim() } : {}) } : undefined;
+  /* ══ LA DERNIÈRE REPRISE — 23 décembre 2026 ══════════════════════════════
+     « Ajoute la ligne au RDV automatiquement au Trône aussi » (Yéman). Le
+     site, Ma Couronne et Opale posent la question et le serveur pose la ligne
+     « Repousse de plus de 8 semaines » (SUP·41) ; au Trône, l'équipe l'ajoutait
+     à la main depuis le catalogue. La fenêtre pose désormais la même question
+     dès qu'une reprise est choisie : « plus de 8 semaines » ajoute la ligne du
+     catalogue À LA FIN des prestations (comme le déplacement : ni les mains ni
+     les remises de ligne ne bougent), toute autre réponse la retire par
+     `bougeLaLigne`, qui emporte sa rangée dans les tableaux parallèles. La
+     ligne est la vérité : un rendez-vous relu qui la porte dit « plus de 8 » ;
+     sans elle, la pastille reste éteinte (la réponse « 6 à 8 » d'une cliente
+     du site n'est pas gardée ici, elle est dans sa note). Rien ne se pose si
+     la fiche manque au catalogue : la reprise reste à son prix, et on le dit. */
+  const [derniereReprise, setDerniereReprise] = useState<DerniereReprise | undefined>(
+    () => ((appt?.serviceIds ?? initial?.serviceIds ?? []).includes(SUPPLEMENT_REPRISE_ID) ? 'plus-de-8' : undefined),
+  );
+  const repousseAuCatalogue = byId.has(SUPPLEMENT_REPRISE_ID);
   const [noteOuverte, setNoteOuverte] = useState(!!appt?.note?.trim());
   const [equipe] = useStaff();
   const mainsDe = (i: number) => mains[i] ?? [];
@@ -2803,6 +2821,30 @@ function RdvModalCorps({
     setChercheSv('');
     svInputRef.current?.focus();
   };
+
+  /* LA QUESTION DE LA DERNIÈRE REPRISE se pose dès qu'une reprise est là ;
+     la ligne de la repousse suit la réponse, et suit la reprise : retirée, la
+     ligne s'en va ; la ligne ôtée à la main, la pastille s'éteint. */
+  const avecUneReprise = chosen.some(estUneReprise);
+  const disLaDerniereReprise = (v: DerniereReprise) => {
+    setDerniereReprise(v);
+    if (v === 'plus-de-8') {
+      if (repousseAuCatalogue) setServiceIds((prev) => gestesAvecLeSupplement(prev, true));
+      return;
+    }
+    const pos = serviceIds.indexOf(SUPPLEMENT_REPRISE_ID);
+    if (pos >= 0) bougeLaLigne(pos, null);
+  };
+  /* Sur le CHANGEMENT des prestations seulement, jamais à l'ouverture : un
+     rendez-vous relu ne se retouche pas dans le dos de l'équipe. */
+  const prestationsLues = useRef(false);
+  useEffect(() => {
+    if (!prestationsLues.current) { prestationsLues.current = true; return; }
+    const pos = serviceIds.indexOf(SUPPLEMENT_REPRISE_ID);
+    if (!avecUneReprise && pos >= 0) { bougeLaLigne(pos, null); return; }
+    if (derniereReprise === 'plus-de-8' && pos < 0 && repousseAuCatalogue) setDerniereReprise(undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serviceIds]);
 
   const rdvPersonalized = isPersonalized(pricing) && chosen.length > 0;
   /* LE GESTE OFFERT entre dans le total (15 août) : une prestation offerte
@@ -5633,6 +5675,36 @@ function RdvModalCorps({
               </div>
             </div>
           )}
+          {/* LA DERNIÈRE REPRISE DE RACINES — 23 décembre 2026. Même question
+              qu'au site, à Ma Couronne et chez Opale ; « plus de 8 semaines »
+              ajoute d'elle-même la ligne « Repousse de plus de 8 semaines » du
+              catalogue. Pas sur une séance incluse ni sur un rendez-vous figé :
+              la ligne, si elle y est, se lit dans les prestations. */}
+          {avecUneReprise && !estSuite && !rdvFige && (() => {
+            const repousse = byId.get(SUPPLEMENT_REPRISE_ID);
+            const dit = derniereReprise === 'plus-de-8'
+              ? (repousse
+                ? `Repousse de plus de ${SEMAINES_AVANT_LA_MAJORATION} semaines · ${argent(personalPriceXof(repousse, pricing, services, produitsGamme))} de plus sur la reprise, en ligne du rendez-vous.`
+                : `La ligne « Repousse de plus de ${SEMAINES_AVANT_LA_MAJORATION} semaines » manque au catalogue : la reprise reste à son prix.`)
+              : derniereReprise
+                ? 'La reprise reste à son prix.'
+                : `Plus de ${SEMAINES_AVANT_LA_MAJORATION} semaines : la ligne « Repousse de plus de ${SEMAINES_AVANT_LA_MAJORATION} semaines » s’ajoute d’elle-même.`;
+            return (
+              <div style={{ border: '1px solid var(--copper-300)', borderLeft: '3px solid var(--color-copper)', borderRadius: 'var(--radius-md)', background: 'var(--copper-50)', padding: '11px 13px' }}>
+                <div style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--copper-700)', marginBottom: 8 }}>
+                  Dernière reprise de racines
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {CHOIX_DE_LA_REPRISE.map(([v, lib]) => (
+                    <ChipChoix key={v} actif={derniereReprise === v} petit onClick={() => disLaDerniereReprise(v)}>
+                      {lib}
+                    </ChipChoix>
+                  ))}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--copper-700)', marginTop: 9, lineHeight: 1.55 }}>{dit}</div>
+              </div>
+            );
+          })()}
           {/* ══ ELLE EST ABONNÉE, ET RIEN NE LE DIT — 1er septembre 2026 ═════
               « Comment j'utilise un rituel en abonnement ? J'ai pris un RDV qui
               n'a pas montré que les services sortent d'un abonnement » (Yéman).

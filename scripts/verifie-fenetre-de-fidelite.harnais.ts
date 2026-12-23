@@ -207,7 +207,8 @@ dit('E3 demande-submit lit la derniere venue du numero avant de juger, et la don
 dit('E4 demande-submit : le refus du juge part en 409 (la fenetre comprise)', true, /json\(\{ error: verdict\.erreur \}, verdict\.erreur === 'agenda_illisible' \? 503 : 409\)/.test(DS));
 dit('E5 whatsapp-automate : la pose sous verrou lit la derniere venue de la fiche et la donne au juge', true,
   /\.eq\('data->>clientId', rdv\.clientId\)\.eq\('data->>status', 'honoré'\)/.test(WA)
-  && /laPlaceTient\(neuf, \{ date: rdv\.date, time: rdv\.time, serviceIds: rdv\.serviceIds, derniereVenue(, \.\.\.\(lourde \? \{ lourde: true \} : \{\}\))? \}, Date\.now\(\)(, jourMeme)?\)/.test(WA));
+  /* Depuis le 23 décembre 2026 (« depuis quand ? »), le juge lit la venue SANS la ligne « Repousse de plus de 8 semaines » (catégorie `sup`, qui ne se réserve pas). */
+  && /laPlaceTient\(neuf, \{ date: rdv\.date, time: rdv\.time, serviceIds: rdv\.serviceIds(\.filter\(\(id\) => id !== SUPPLEMENT_REPRISE_ID\))?, derniereVenue(, \.\.\.\(lourde \? \{ lourde: true \} : \{\}\))? \}, Date\.now\(\)(, jourMeme)?\)/.test(WA));
 dit('E6 whatsapp-automate : le dialogue ne propose pas un pack a fenetre', true,
   /reservable: reservableSurLeSite\(s, a\.categories, a\.masques\) && !s\.fenetreApresVenue,/.test(WA));
 const BK = lit('src/apps/couronne/Booking.tsx');

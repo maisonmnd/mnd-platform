@@ -262,6 +262,35 @@ dit('W6 les montants que dit Opale sont permis : la ligne, chaque reprise majore
 dit('W7 la consigne d Opale en parle, la version aussi', [true, true], [WA.includes('DEPUIS QUAND ? '), /^const VERSION = '2026-12-23-a · depuis quand \? /m.test(WA)]);
 dit('W8 le prix d une reprise sans sa reponse dit a Opale de demander la date', true, WAC.includes('demande-lui de quand date sa dernière reprise de racines, puis rappelle \\`prix\\` avec \\`depuis_quand\\`'));
 
+/* ── ⑨ LE TRÔNE (« Ajoute la ligne au RDV automatiquement au Trône aussi »,
+   Yéman, 23 décembre 2026) : la fenêtre du rendez-vous pose la question de la
+   dernière reprise, la ligne du catalogue suit la réponse et la reprise ──── */
+const TR = lf('src/apps/trone/routes/clients/_shared.tsx');
+const TRC = sansCommentaires(TR);
+dit('T1 la fenetre lit les regles du module pur (la reprise a son nom, la ligne a la fin, les quatre reponses)', [true, false], [
+  TR.includes("import { CHOIX_DE_LA_REPRISE, SEMAINES_AVANT_LA_MAJORATION, SUPPLEMENT_REPRISE_ID, estUneReprise, gestesAvecLeSupplement, type DerniereReprise } from '../../../../shared/depuis-quand-pur';"),
+  /'sv-reprise-apres-8-semaines'/.test(TRC),
+]);
+dit('T2 la question se pose des qu une reprise est la, pas sur une seance incluse ni un rendez-vous fige ; les quatre pastilles', [true, true], [
+  TRC.includes('{avecUneReprise && !estSuite && !rdvFige && (() => {'), TRC.includes('{CHOIX_DE_LA_REPRISE.map(([v, lib]) => ('),
+]);
+dit('T3 « plus de 8 » pose la ligne du catalogue a la fin, seulement si la fiche y est ; toute autre reponse la retire par bougeLaLigne', [true, true, true], [
+  TRC.includes("if (repousseAuCatalogue) setServiceIds((prev) => gestesAvecLeSupplement(prev, true));"),
+  TRC.includes('const repousseAuCatalogue = byId.has(SUPPLEMENT_REPRISE_ID);'),
+  TRC.includes('const pos = serviceIds.indexOf(SUPPLEMENT_REPRISE_ID);\n    if (pos >= 0) bougeLaLigne(pos, null);\n  };'),
+]);
+dit('T4 un rendez-vous relu qui porte la ligne dit « plus de 8 » ; la reprise retiree emporte la ligne, la ligne otee eteint la pastille, jamais a l ouverture', [true, true, true, true], [
+  TRC.includes("(appt?.serviceIds ?? initial?.serviceIds ?? []).includes(SUPPLEMENT_REPRISE_ID) ? 'plus-de-8' : undefined"),
+  TRC.includes('if (!avecUneReprise && pos >= 0) { bougeLaLigne(pos, null); return; }'),
+  TRC.includes("if (derniereReprise === 'plus-de-8' && pos < 0 && repousseAuCatalogue) setDerniereReprise(undefined);"),
+  TRC.includes('if (!prestationsLues.current) { prestationsLues.current = true; return; }'),
+]);
+dit('T5 la fenetre dit le prix de la ligne par le catalogue, et dit quand la fiche manque ; jamais « supplement » a l ecran', [true, true, false], [
+  TRC.includes('argent(personalPriceXof(repousse, pricing, services, produitsGamme))'),
+  TRC.includes('manque au catalogue : la reprise reste à son prix.'),
+  /suppl[ée]ment/i.test(TRC.slice(TRC.indexOf('Dernière reprise de racines'), TRC.indexOf('Dernière reprise de racines') + 2500).replace(/SUPPLEMENT_REPRISE_ID/g, '')),
+]);
+
 /* ── ⑥ LES PANNES PLANTÉES ──────────────────────────────────────────────── */
 let pannes = 0;
 let criees = 0;
@@ -291,6 +320,10 @@ panne('le jour s ouvre sans les reponses', RESC, (s) => s.replace('const pret = 
 panne('le total oublie le supplement', RESC, (s) => s.replace('...(majore ? [{ id: SUPPLEMENT_REPRISE_ID, prixXof: supplementXof, ferme: true }] : []),\n', ''),
   (s) => s.includes('...(majore ? [{ id: SUPPLEMENT_REPRISE_ID, prixXof: supplementXof, ferme: true }] : []),'));
 panne('la copie du bloc derive', DS, (s) => s.replace("export const SEMAINES_AVANT_LA_MAJORATION = 8;", "export const SEMAINES_AVANT_LA_MAJORATION = 7;"), (s) => entre(s, 'depuis-quand') === original);
+panne('le Trone : « plus de 8 » n ajouterait plus la ligne', TRC, (s) => s.replace('if (repousseAuCatalogue) setServiceIds((prev) => gestesAvecLeSupplement(prev, true));', ''),
+  (s) => s.includes('if (repousseAuCatalogue) setServiceIds((prev) => gestesAvecLeSupplement(prev, true));'));
+panne('le Trone : la ligne retiree a la main, hors de bougeLaLigne', TRC, (s) => s.replace('if (pos >= 0) bougeLaLigne(pos, null);\n  };', 'setServiceIds((prev) => prev.filter((id) => id !== SUPPLEMENT_REPRISE_ID));\n  };'),
+  (s) => s.includes('const pos = serviceIds.indexOf(SUPPLEMENT_REPRISE_ID);\n    if (pos >= 0) bougeLaLigne(pos, null);\n  };'));
 panne('la fiche du SQL change de prix', SQL, (s) => s.replace("'priceXof', 10000,", "'priceXof', 12000,"), (s) => s.includes("'priceXof', 10000,"));
 panne('la fiche du SQL se nomme SINSIN', SQL, (s) => s.replace("'name', 'Repousse de plus de 8 semaines'", "'name', 'SÍNSIN™ · repousse 8 semaines'"), (s) => !estUnSinsin(/'name', '([^']+)'/.exec(s)?.[1] ?? ''));
 
