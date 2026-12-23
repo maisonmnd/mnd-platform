@@ -21,7 +21,7 @@ import { HEURE_DE_LA_RELANCE_DU_DEVIS, JOURS_AVANT_LA_RELANCE } from './relance-
 /** Ce que la page lit d'une fiche du Catalogue. */
 export type FicheDesRegles = {
   id: string; code?: string; name: string; archived?: boolean;
-  priceXof: number; prixParLongueur?: Partial<Record<'court' | 'mi-long' | 'long', number>>;
+  priceXof: number; ratePerLock?: number; prixParLongueur?: Partial<Record<'court' | 'mi-long' | 'long', number>>;
 };
 export type SourcesDesRegles = {
   fiches: readonly FicheDesRegles[];
@@ -60,6 +60,13 @@ export function reglesDuDevis(s: SourcesDesRegles): SectionDesRegles[] {
     if (f?.archived) return { quoi, prix: 'retiré du Catalogue', source: 'absent' };
     return { quoi, prix: argent(PRIX_PROPRES_DE_RUBIS[cle].xof), source: 'propre' };
   };
+  /* Un prix par tige : zéro veut dire qu'il reste à poser. */
+  const laTige = (cle: string, quoi: string): PrixDesRegles => {
+    const f = ficheDeLaCle(cle, s.fiches);
+    if (f?.archived) return { quoi, prix: 'retiré du Catalogue', source: 'absent' };
+    const xof = f?.ratePerLock ?? f?.priceXof ?? 0;
+    return xof > 0 ? { quoi, prix: argent(xof), source: 'fiche' } : { quoi, prix: 'prix à poser', source: 'absent' };
+  };
   const paquet = s.produits.find((p) => p.id === PAQUET_DE_CHEVEUX_NATURELS);
   const rythmes = rythmesProposes();
   const [conf, sig] = [CIBLES_DE_RUBIS.confort, CIBLES_DE_RUBIS.signature];
@@ -95,6 +102,10 @@ export function reglesDuDevis(s: SourcesDesRegles): SectionDesRegles[] {
           ? { quoi: `Cheveux naturels, le paquet de ${LOCKS_PAR_PAQUET} locks`, prix: argent(paquet.priceXof), source: 'gamme' }
           : { quoi: `Cheveux naturels, le paquet de ${LOCKS_PAR_PAQUET} locks`, prix: 'absent de la Gamme', source: 'absent' },
         leCheveu('NAT·FOR', 'Cheveux naturels, moins d’un paquet'),
+        laTige('OPT·UNI', 'Uniformisation d’une tige qu’elle apporte, fixation offerte'),
+        laTige('OPT·TIG·C', 'Création d’une tige par la Maison, court'),
+        laTige('OPT·TIG·M', 'Création d’une tige par la Maison, mi-long'),
+        laTige('OPT·TIG·L', 'Création d’une tige par la Maison, long'),
       ],
     },
     {

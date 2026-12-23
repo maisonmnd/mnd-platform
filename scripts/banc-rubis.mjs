@@ -993,6 +993,35 @@ dit('« Revenir a la reparation »', await touche('Revenir à la réparation'));
 const c15 = await lu('mnd_rubis_brouillon');
 dit('… sa reparation est la, rien n est perdu', c15?.bilan === 3 && c15?.locks === 78 && c15?.rep?.f4_cible === 100 && c15?.rep?.f4_trace === 'Écailles', JSON.stringify(c15?.rep));
 
+/* ── 16. LES EXTENSIONS (23 décembre 2026) : ses tiges, un prix par tige ── */
+const FICHE_UNI = { ...SV('sv-opt-uni', 'OPT·UNI', 'Uniformisation des tiges', 0, 0), categoryId: 'sup', enClair: 'uniformisation de vos tiges', priceMode: 'fixe', tarifMode: 'lock', ratePerLock: 0, consultationAvant: true };
+await evalue(`(() => {
+  localStorage.setItem('trone::mnd_catalog_services', ${JSON.stringify(JSON.stringify([...DONNEES['trone::mnd_catalog_services'], FICHE_UNI]))});
+  localStorage.setItem('trone::mnd_rubis_prix', '{}');
+  localStorage.setItem('trone::mnd_rubis_brouillon', ${JSON.stringify(JSON.stringify({ ...VIDE, client: 'cl-k', bilan: 0, locks: 100, longueur: 1, temps: 1, bloc: 3, rep: { f1_deja: 'À défaire' } }))});
+  return true;
+})()`);
+await evalue('location.reload()');
+await attend(6000);
+await ouvre('#/la-consultation');
+await attendQue(`!!document.querySelector('.rubis')`, 12000);
+dit('« Ses extensions » a sa rubrique', /Ses extensions/.test(await ecran()));
+dit('« Elle les apporte »', await touche('Elle les apporte'));
+dit('… 100 tiges, et le prix a poser', /Nombre de tiges/.test(await ecran()) && /Posez le prix par tige/.test(await ecran()));
+await photo('rubis-30-les-extensions');
+await evalue(`(() => { const b = JSON.parse(localStorage.getItem('trone::mnd_rubis_brouillon')); b.prixO = { 'OPT·UNI': 700 }; localStorage.setItem('trone::mnd_rubis_brouillon', JSON.stringify(b)); return true; })()`);
+await evalue('location.reload()');
+await attend(6000);
+await ouvre('#/la-consultation');
+await attendQue(`!!document.querySelector('.rubis')`, 12000);
+dit('… au prix de 700 F : 70 000 F, fixation offerte', new RegExp(`100 × ${montant(700)} = ${montant(70000)}`).test(plat(await ecran())) && /Fixation/.test(await ecran()) && /Offerte/.test(await ecran()));
+await photo('rubis-31-les-extensions-chiffrees');
+await photo('rubis-32-les-extensions-telephone', 390, 844, true);
+await clique('Garder pour toutes');
+await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_catalog_services') || '[]').find((s) => s.id === 'sv-opt-uni') || {}).ratePerLock === 700`, 6000);
+const ficheUni = ((await lu('mnd_catalog_services')) ?? []).find((s) => s.id === 'sv-opt-uni');
+dit('« Garder pour toutes » pose le prix par tige sur la fiche', ficheUni?.ratePerLock === 700 && ficheUni?.tarifMode === 'lock', JSON.stringify([ficheUni?.ratePerLock, ficheUni?.tarifMode]));
+
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
 console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, son telephone en direct, le bilan remis et ce qu il ecrit, son carnet, son programme, la Sur mesure a la main.' : `\n${ko} controle(s) en echec.`);
 

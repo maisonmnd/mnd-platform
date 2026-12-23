@@ -87,6 +87,11 @@ export const LIGNES_DE_RUBIS: Record<string, [emplacement: string, nom: string, 
   "OPT·VOL": ["Cheveux volumineux","Cheveux volumineux","acte"],
   "OPT·FIN": ["Cheveux fins","Cheveux fins","acte"],
   "NAT·FOR": ["Cheveux naturels","Cheveux naturels","acte"],
+  "OPT·UNI": ["Uniformisation","Uniformisation des tiges","acte"],
+  "OPT·TIG·C": ["Tiges","Création des tiges courtes","acte"],
+  "OPT·TIG·M": ["Tiges","Création des tiges mi-longues","acte"],
+  "OPT·TIG·L": ["Tiges","Création des tiges longues","acte"],
+  "OPT·FIX": ["Fixation","Fixation des tiges","acte"],
 };
 
 /** Les programmes datés du Catalogue : ils prennent la place des venues ou de l'acte. */
@@ -136,6 +141,11 @@ export const PRIX_PROPRES_DE_RUBIS: Record<string, { xof: number; clair: string 
   'OPT·VOL': { xof: 15000, clair: 'travail des cheveux volumineux' },
   'OPT·FIN': { xof: 10000, clair: 'travail adapté aux cheveux fins' },
   'NAT·FOR': { xof: 13500, clair: 'Cheveux naturels' },
+  'OPT·UNI': { xof: 0, clair: 'uniformisation de vos tiges' },
+  'OPT·TIG·C': { xof: 0, clair: 'création de vos tiges courtes' },
+  'OPT·TIG·M': { xof: 0, clair: 'création de vos tiges mi-longues' },
+  'OPT·TIG·L': { xof: 0, clair: 'création de vos tiges longues' },
+  'OPT·FIX': { xof: 0, clair: 'fixation de vos tiges' },
 };
 
 /** Leurs fiches au Catalogue, par clé du moteur (lot 4b). */
@@ -143,7 +153,22 @@ export const FICHES_DES_PRIX_PROPRES: Record<string, string> = {
   'OPT·VOL': 'sv-opt-vol',
   'OPT·FIN': 'sv-opt-fin',
   'NAT·FOR': 'sv-nat-for',
+  'OPT·UNI': 'sv-opt-uni',
+  'OPT·TIG·C': 'sv-opt-tig-c',
+  'OPT·TIG·M': 'sv-opt-tig-m',
+  'OPT·TIG·L': 'sv-opt-tig-l',
+  'OPT·FIX': 'sv-opt-fix',
 };
+
+/** LES TIGES (Yéman, 23 décembre 2026) : uniformiser celles qu'elle apporte,
+    ou les créer, en trois tailles (court, mi-long, long). Un prix PAR TIGE, que la direction pose : zéro veut dire
+    « pas encore posé », jamais « gratuit », et la consultation s'arrête avant
+    les propositions tant qu'il manque. Au Catalogue la fiche est au tarif au
+    lock (`ratePerLock`) : une tige par lock, le Carnet compte alors juste. */
+export const PRIX_PAR_TIGE: readonly string[] = ['OPT·UNI', 'OPT·TIG·C', 'OPT·TIG·M', 'OPT·TIG·L'];
+
+/** Leur durée compte dans la journée dès que la fiche en porte une. */
+const DUREES_DES_TIGES: Record<string, true> = { 'OPT·UNI': true, 'OPT·TIG·C': true, 'OPT·TIG·M': true, 'OPT·TIG·L': true, 'OPT·FIX': true };
 
 export type LongueurDeRubis = 'court' | 'mi-long' | 'long';
 export const LONGUEURS_DE_RUBIS: readonly LongueurDeRubis[] = ['court', 'mi-long', 'long'];
@@ -151,7 +176,7 @@ export const LONGUEURS_DE_RUBIS: readonly LongueurDeRubis[] = ['court', 'mi-long
 /** Ce que Rubis lit d'une fiche du Catalogue. */
 export type FicheLue = {
   id: string; code?: string; name: string; categoryId?: string; enClair?: string; archived?: boolean;
-  sessions?: number; forfaitRemisePct?: number;
+  sessions?: number; forfaitRemisePct?: number; priceXof?: number; ratePerLock?: number; durationMin?: number;
   includes?: readonly { serviceId: string; categoryId?: string; productId?: string; afterWeeks?: number; offert?: boolean }[];
 };
 export type ProduitLu = { id: string; name: string; priceXof: number };
@@ -200,13 +225,14 @@ export function lignesDeRubis<F extends FicheLue, P extends ProduitLu>(s: Source
          reste un nombre ; posé par longueur au Catalogue, il suit la longueur. */
       const fp = ficheDeLaCle(cle, s.fiches);
       if (fp?.archived) continue;
-      const xs = fp ? LONGUEURS_DE_RUBIS.map((l) => s.prix(fp, l)) : [];
+      const parTige = PRIX_PAR_TIGE.includes(cle);
+      const xs = !fp ? [] : LONGUEURS_DE_RUBIS.map((l) => (parTige ? fp.ratePerLock ?? fp.priceXof ?? 0 : s.prix(fp, l)));
       const p: number | number[] = !fp ? propre.xof : xs.every((x) => x === xs[0]) ? xs[0] : xs;
       const cl = (fp && (EN_CLAIR_DE_RUBIS[cle] || fp.enClair)) || propre.clair;
       /* Le forfait de cheveux naturels se sert dans le même stock que le paquet */
       L[cle] = cle === 'NAT·FOR'
         ? { e, n, th, cl, t: 'p', p: Array.isArray(p) ? p[0] : p, st: paquet ? Math.max(0, s.stock(paquet)) : 0 }
-        : { e, n, th, cl, p };
+        : { e, n, th, cl, p, ...(fp && cle in DUREES_DES_TIGES && (fp.durationMin ?? 0) > 0 ? { m: fp.durationMin } : {}) };
       continue;
     }
     const produit = s.produits.find((p) => p.id === cle);

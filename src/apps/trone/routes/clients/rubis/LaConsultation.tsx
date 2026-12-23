@@ -349,12 +349,13 @@ export default function LaConsultation() {
         for (const [cle, xof] of Object.entries(voulus)) {
           const f = ficheDeLaCle(cle, services);
           if (f && !f.archived && typeof xof === 'number') {
-            if (f.priceXof !== xof || f.prixParLongueur) { aLaFiche[f.id] = xof; dits.push(`${f.name} à ${argent(xof)}`); }
+            if (f.priceXof !== xof || f.prixParLongueur || (f.tarifMode === 'lock' && f.ratePerLock !== xof)) { aLaFiche[f.id] = xof; dits.push(`${f.name} à ${argent(xof)}`); }
           } else sansFiche[cle] = xof;
         }
         if (Object.keys(aLaFiche).length) {
           setServices((prev) => prev.map((x) => {
             if (!(x.id in aLaFiche)) return x;
+            if (x.tarifMode === 'lock') return { ...x, priceXof: aLaFiche[x.id], ratePerLock: aLaFiche[x.id] };
             const { prixParLongueur: _l, ...fixe } = x;
             return { ...fixe, priceXof: aLaFiche[x.id] };
           }));

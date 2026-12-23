@@ -74,6 +74,12 @@ export const FICHES_RUBIS: any[] = [
       {"id":"f1_nat","l":"Cheveux naturels","y":"c","o":["Paquet entier","Forfait"],"so":{"Paquet entier":"75 locks · 25 000 F"},"d":[{"s":["in",["Forfait"]],"l":"NAT·FOR","g":"s","r":"A","p":""}],"px":{"Forfait":"NAT·FOR"},"pxDit":"moins d’un paquet · "},
       {"id":"f1_meches","l":"Combien de paquets","y":"n","u":"paquets","b":"Cheveux naturels : {valeur}","d":[{"s":[">=",1],"l":"pr-cheveux-naturels","g":"s","r":"A","p":"","q":"f1_meches"}]},
     ] },
+    /* LES EXTENSIONS (23 décembre 2026) : ses tiges à uniformiser (fixation offerte), ou créées par la Maison. */
+    { id: "f1_extensions", t: "Les extensions", ch: [
+      {"id":"f1_apporte","l":"Ses extensions","y":"c","o":["Aucune","Elle les apporte","La Maison les crée"],"so":{"Elle les apporte":"tiges à uniformiser","La Maison les crée":"création de la tige"},"pxDit":"par tige · ","px":{"Elle les apporte":"OPT·UNI"},"d":[{"s":["in",["Elle les apporte"]],"l":"OPT·UNI","g":"s","r":"A","p":"","q":"f1_tiges"},{"s":["in",["Elle les apporte"]],"l":"OPT·FIX","g":"s","r":"A","p":"","q":"f1_tiges"}]},
+      {"id":"f1_tige_taille","l":"Taille des tiges","y":"c","o":["Court","Mi-long","Long"],"so":{"Court":"prix à poser","Mi-long":"prix à poser","Long":"prix à poser"},"pxDit":"par tige · ","px":{"Court":"OPT·TIG·C","Mi-long":"OPT·TIG·M","Long":"OPT·TIG·L"},"d":[{"s":["in",["Court"]],"l":"OPT·TIG·C","g":"s","r":"A","p":"","q":"f1_tiges"},{"s":["in",["Mi-long"]],"l":"OPT·TIG·M","g":"s","r":"A","p":"","q":"f1_tiges"},{"s":["in",["Long"]],"l":"OPT·TIG·L","g":"s","r":"A","p":"","q":"f1_tiges"}]},
+      {"id":"f1_tiges","l":"Nombre de tiges","y":"n","u":"tiges"},
+    ] },
     { id: "f1_demarrage", t: "Le démarrage", ch: [
       {"id":"f1_echeance","l":"Échéance","y":"c","o":["Aucune","Mariage","Voyage","Autre date"],"b":"Échéance : {valeur}, dans {f1_semaines} semaines","d":[{"s":["in",["Mariage"]],"l":"STU·C·SIK·1·C","g":"p","r":"B","p":"Coiffée pour son mariage","w":8},{"s":["in",["Mariage"]],"l":"STU·C·SIK·2·C","g":"p","r":"C","p":"Grand jour, avec essai","w":8,"x":"STU·C·SIK·1·C"},{"s":["in",["Autre date"]],"l":"STU·C·EVE·C","g":"p","r":"C","p":"Coiffée pour sa date","w":8}]},
       {"id":"f1_semaines","l":"Dans combien de semaines","y":"n","u":"semaines"},
@@ -122,6 +128,10 @@ export const FICHES_RUBIS: any[] = [
       {"id":"f4_trace_actuel","l":"Tracé actuel","y":"c","o":["Net","Irrégulier","Inexistant"],"b":"Tracé actuel : {valeur}"},
       {"id":"f4_trace","l":"Tracé voulu","y":"c","o":["Écailles","Carrés","Triangles","Libre"],"b":"Tracé voulu : {valeur}"},
       {"id":"f4_chemin","l":"Le chemin","y":"c","o":["Réparer","Comparer","Recommencer"],"so":{"Réparer":"garder ses locks","Comparer":"réparer ou recommencer","Recommencer":"ouvre la Création, rien à ressaisir"}},
+      /* Les mêmes questions que la Création : « Recommencer » les emporte. */
+      {"id":"f1_apporte","l":"Ses extensions","y":"c","o":["Aucune","Elle les apporte","La Maison les crée"],"so":{"Elle les apporte":"tiges à uniformiser","La Maison les crée":"création de la tige"},"pxDit":"par tige · ","px":{"Elle les apporte":"OPT·UNI"},"d":[{"s":["in",["Elle les apporte"]],"l":"OPT·UNI","g":"s","r":"A","p":"","q":"f1_tiges"},{"s":["in",["Elle les apporte"]],"l":"OPT·FIX","g":"s","r":"A","p":"","q":"f1_tiges"}]},
+      {"id":"f1_tige_taille","l":"Taille des tiges","y":"c","o":["Court","Mi-long","Long"],"so":{"Court":"prix à poser","Mi-long":"prix à poser","Long":"prix à poser"},"pxDit":"par tige · ","px":{"Court":"OPT·TIG·C","Mi-long":"OPT·TIG·M","Long":"OPT·TIG·L"},"d":[{"s":["in",["Court"]],"l":"OPT·TIG·C","g":"s","r":"A","p":"","q":"f1_tiges"},{"s":["in",["Mi-long"]],"l":"OPT·TIG·M","g":"s","r":"A","p":"","q":"f1_tiges"},{"s":["in",["Long"]],"l":"OPT·TIG·L","g":"s","r":"A","p":"","q":"f1_tiges"}]},
+      {"id":"f1_tiges","l":"Nombre de tiges","y":"n","u":"tiges"},
     ] },
     { id: "f4_degats", t: "Les dégâts", ch: [
       {"id":"f4_tailles","l":"Tailles des locks","y":"c","o":["Régulières","Un peu inégales","Très inégales"],"b":"Tailles des locks : {valeur}"},

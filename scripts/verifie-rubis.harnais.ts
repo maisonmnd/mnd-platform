@@ -613,6 +613,8 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
   dit('6a2 le cheveu : la fiche (fixe ou par longueur), le paquet de la Gamme, le prix propre sans fiche', [
     ['Cheveux volumineux', '17 000 F', 'fiche'], ['Cheveux fins', 'de 8 000 F à 12 000 F', 'fiche'],
     ['Cheveux naturels, le paquet de 75 locks', '25 000 F', 'gamme'], ['Cheveux naturels, moins d’un paquet', '13 500 F', 'propre'],
+    ['Uniformisation d’une tige qu’elle apporte, fixation offerte', 'prix à poser', 'absent'],
+    ...['court', 'mi-long', 'long'].map((t) => [`Création d’une tige par la Maison, ${t}`, 'prix à poser', 'absent']),
   ], (par('cheveu')?.prix ?? []).map((p) => [p.quoi, p.prix, p.source]));
   dit('6a3 une fiche archivée se dit retirée', 'retiré du Catalogue',
     reglesDuDevis({ fiches: [{ ...vol, archived: true }], produits: [paquet], frais, argent }).find((x) => x.id === 'cheveu')?.prix?.[0].prix);
@@ -784,6 +786,33 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
       dit('8e1 l ordre des gestes : shampoing, réparation, reprise ; défaisage, shampoing, création, reprise', [REPA, REPA, REPA, NEUVE], f.propositions.map(suite));
       dit('8e2 … le même à l écran', true, v.marches.slice(0, 3).every((m: any) => { const t = m.groupes[0].lignes.map((l: any) => l.t).join(' '); return t.indexOf('KL') < t.indexOf('FÍNFÍN') && t.indexOf('FÍNFÍN') < t.indexOf('SÍNSIN'); }));
       dit('8e3 … en création directe aussi', true, g.propositions.every((p) => suite(p) === NEUVE));
+    }
+    /* 8f · LES TIGES (Yéman, 23 décembre 2026) : les siennes à uniformiser, fixation offerte ; ou créées par la Maison. */
+    {
+      const apporte = (rep2: any, plus: EtatRubis = {}) => ({ ...scene, ...plus, rep: { ...rep, f1_apporte: 'Elle les apporte', ...rep2 } });
+      const prixTige = { prixO: { 'OPT·UNI': 700, 'OPT·TIG·C': 800, 'OPT·TIG·M': 900, 'OPT·TIG·L': 1000 } };
+      const h = faitsDe(apporte({}, prixTige), DV);
+      const tiges = (p: any) => p.lignes.filter((l: any) => /^OPT·(UNI|TIG·[CML]|FIX)$/.test(l.id)).map((l: any) => [l.id, l.n, l.xof, l.w]);
+      dit('8f1 dans le nouveau départ seul : 100 tiges, fixation à 0 F, le jour de la création', [[], [], [], [['OPT·UNI', 100, 70000, 1], ['OPT·FIX', 1, 0, 1]]], h.propositions.map(tiges));
+      dit('8f2 … le total monte d autant, les réparations ne bougent pas', [0, 0, 0, 70000], h.propositions.map((p, i) => p.total - f.propositions[i].total));
+      dit('8f3 … dans l ordre : création, uniformisation, fixation, reprise', ['ATL·I·MED', 'OPT·UNI', 'OPT·FIX', 'ATL·II·L'], h.propositions[3].lignes.filter((l) => l.w === 1).map((l) => l.id).slice(0, 4));
+      const lus = lignesDuDevis(h.propositions[3], { cible, id: () => 'l' });
+      dit('8f4 … la pièce : 100 × 700, et la fixation dite offerte', [[100, 700], [1, 0, true]], [lus.filter((l) => /tiges/i.test(l.label) && l.unitXof > 0).map((l) => [l.qty, l.unitXof])[0], lus.filter((l) => /offerte/.test(l.enClair ?? '')).map((l) => [l.qty, l.unitXof, true])[0]]);
+      dit('8f5 le nombre se change', 28000, faitsDe(apporte({ f1_tiges: 40 }, prixTige), DV).propositions[3].lignes.find((l) => l.id === 'OPT·UNI')?.xof);
+      const creees = (taille?: string): EtatRubis => ({ ...scene, ...prixTige, bilan: 0, locks: 100, choix: 0, rep: { f1_deja: 'Jamais', f1_apporte: 'La Maison les crée', ...(taille ? { f1_tige_taille: taille } : {}) } });
+      const c = faitsDe(creees('Mi-long'), DV);
+      dit('8f6 créées par la Maison : trois tailles, trois prix, sans ligne de fixation, le jour même', [80000, 90000, 100000], ['Court', 'Mi-long', 'Long'].map((t) => {
+        const ps = faitsDe(creees(t), DV).propositions.map(tiges);
+        return ps.length > 1 && ps.every((x) => x.length === 1 && x[0][1] === 100 && x[0][3] === 0) ? ps[0][0][2] : ps;
+      }));
+      dit('8f11 … sans taille choisie, la consultation s arrête', 'Il manque la taille ou le nombre de tiges.', (rend({ ...creees(), temps: 1, bloc: 9 }, DV) as any).suiteDit);
+      const bloque = rend(apporte({}, { temps: 1, bloc: 9 }), DV) as any;
+      dit('8f7 sans prix par tige, la consultation s arrête et le dit', ['Il manque le prix par tige.', false], [bloque.suiteDit, rend(apporte({}, { temps: 1, bloc: 9, ...prixTige }), DV).suiteDit === 'Il manque le prix par tige.']);
+      dit('8f8 aucun mot interdit pour elle', [], chainesDe({ doc: h.doc, m: h.messageDevis, p: h.propositions, c: c.propositions, d: c.doc }).filter((m) => INTERDITS.test(m)));
+      const sqlT = readFileSync('supabase/reglage_rubis_les_tiges_20261223.sql', 'utf8');
+      dit('8f9 le réglage pose les cinq fiches du moteur', true, ['OPT·UNI', 'OPT·TIG·C', 'OPT·TIG·M', 'OPT·TIG·L', 'OPT·FIX'].every((k) => sqlT.includes(`'id', '${FICHES_DES_PRIX_PROPRES[k]}', 'code', '${k}'`)));
+      const fiche = { id: 'sv-opt-uni', code: 'OPT·UNI', name: 'Uniformisation des tiges', categoryId: 'sup', prixInvente: 60000, minutes: 0, ratePerLock: 600 };
+      dit('8f10 la fiche au tarif au lock donne le prix d UNE tige', 600, (lignesDeRubis<any, any>({ fiches: [...fichesInventees, fiche], produits: produitsInventes, prix: (x) => x.prixInvente, duree: () => 0, stock: () => 0 })['OPT·UNI'] as any).p);
     }
     touche('Revenir à la réparation');
     dit('8b6 « Revenir » : 78 locks, ses quatre voies, rien de perdu', [3, 78, 4, true], [etat.bilan, etat.locks, faitsDe({ ...etat, temps: 2 }, DV).propositions.length, Object.entries(avant).every(([k, x]) => k === 'lavage_maison' || JSON.stringify((etat.rep as any)[k]) === JSON.stringify(x))]);

@@ -27,6 +27,7 @@
  *   d'abord sur la séance, puis chaque venue règle ce qu'on y fait ;
  * - côté cliente : jamais « extensions », toujours « cheveux naturels ».
  */
+import { PRIX_PAR_TIGE } from './rubis-catalogue-pur';
 
 /** L'état d'une consultation : ce que l'équipe a touché. Il se garde tel quel. */
 export type EtatRubis = Record<string, any>;
@@ -163,7 +164,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
 
     /* ── La fiche choisie : ses blocs, dans l'ordre de la conversation ── */
     const ORDRE: any = {
-      f1: ['tete', 'f1_projet', 'f1_cheveu', 'lavage', 'cuir', 'hydratation', 'f1_demarrage', 'frequence'],
+      f1: ['tete', 'f1_projet', 'f1_cheveu', 'f1_extensions', 'lavage', 'cuir', 'hydratation', 'f1_demarrage', 'frequence'],
       f2: ['tete', 'f2_objectif_bloc', 'lavage', 'cuir', 'hydratation', 'evolution', 'f2_vie', 'frequence'],
       f3: ['tete', 'cuir', 'hydratation', 'evolution', 'f3_locks', 'f3_alertes', 'f3_verdict_bloc'],
       f4: ['tete', 'f4_projet', 'f4_degats', 'f4_cause', 'f4_protocole_bloc', 'lavage', 'cuir', 'hydratation', 'evolution', 'frequence'],
@@ -232,6 +233,9 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const LOT = LOCKS_PAR_PAQUET;
     const plusLongues = R.f1_longueur_voulue === 'Plus longues';
     if (plusLongues && locks) { sug('f1_nat', locks < LOT ? 'Forfait' : 'Paquet entier'); sug('f1_meches', Math.ceil(locks / LOT)); }
+    /* Les tiges : une par lock voulue, sauf si on dit autrement. */
+    const desTiges = R.f1_apporte === 'Elle les apporte' || R.f1_apporte === 'La Maison les crée';
+    if (desTiges && locksVoulues) sug('f1_tiges', locksVoulues);
     if (R.f4_nat && touchees) sug('f4_meches', Math.ceil(touchees / LOT));
     /* Le rythme conseillé : six semaines, le mot du Catalogue ; quatre quand l'état le demande ; huit quand tout tient */
     const jr = R.jauge_racines; const jc = R.jauge_cuir;
@@ -262,6 +266,8 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       f4_lachees: () => R.f4_rallonges === 'Se défont',
       lavage_sait: () => seule,
       f1_semaines: () => !vide(R.f1_echeance) && R.f1_echeance !== 'Aucune',
+      f1_apporte: () => fid === 'f1' || depart, f1_tiges: () => desTiges && (fid === 'f1' || depart),
+      f1_tige_taille: () => R.f1_apporte === 'La Maison les crée' && (fid === 'f1' || depart),
       f1_nat: () => plusLongues, f1_meches: () => plusLongues && R.f1_nat === 'Paquet entier',
       f4_meches: () => R.f4_nat === 'Paquet entier',
     };
@@ -287,7 +293,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       if (!Number.isFinite(n)) return false;
       return s[0] === '<=' ? n <= s[1] : s[0] === '>=' ? n >= s[1] : n === s[1];
     };
-    const SOCLE = ['lavage_qui', 'lavage_maison', 'f1_taille', 'f1_hesite', 'f1_deja', 'f1_texture', 'f1_volume', 'f1_etat', 'f1_nat', 'f1_meches', 'f4_nat', 'f4_meches', 'f4_protocole', 'f4_reprise', 'f4_deja', 'f5_reprise', 'f5_style', 'f5_reassort', 'f2_objectif'];
+    const SOCLE = ['lavage_qui', 'lavage_maison', 'f1_taille', 'f1_hesite', 'f1_deja', 'f1_texture', 'f1_volume', 'f1_etat', 'f1_nat', 'f1_meches', 'f1_apporte', 'f1_tige_taille', 'f4_nat', 'f4_meches', 'f4_protocole', 'f4_reprise', 'f4_deja', 'f5_reprise', 'f5_style', 'f5_reassort', 'f2_objectif'];
     const GRAV: any = { A: 4, B: 3, C: 2 };
     const ligne = (id: any, x: any) => {
       const o = LG[id]; const w = x.w || 0; const n = x.n || 1; const u = prix(id);
@@ -301,11 +307,14 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         if (!ok(d.s, R[ch.id])) return;
         /* Une ligne que le Catalogue ne porte plus n'est pas proposée */
         if (!LG[d.l]) return;
-        const n = d.q ? Math.max(0, Math.min(99, Math.round(R[d.q]) || 0)) : 1;
+        const n = d.q ? Math.max(0, Math.min(d.q === 'f1_tiges' ? 900 : 99, Math.round(R[d.q]) || 0)) : 1;
         if (!n) return;
         const c: any = ligne(d.l, { w: d.w, g: d.g, r: d.r, p: d.p, src: ch.id, n });
         if (d.l === 'pr-cheveux-naturels') { c.nst = n; c.qd = n + ' paquet' + (n > 1 ? 's' : ''); c.p = c.qd; }
         if (d.l === 'NAT·FOR') { c.nst = 1; c.qd = 'Forfait'; c.p = 'Forfait · moins d’un paquet'; }
+        /* La tige : comptée une à une ; la fixation, offerte avec l'uniformisation (Yéman, 23 décembre 2026). */
+        if (PRIX_PAR_TIGE.indexOf(d.l) >= 0) { c.qd = n + ' tige' + (n > 1 ? 's' : ''); c.p = c.u ? fmt(c.u) + ' la tige' : 'Offerte'; }
+        if (d.l === 'OPT·FIX') { c.u = 0; c.xof = 0; c.n = 1; c.qd = 'offerte'; c.p = 'Avec l’uniformisation de ses tiges'; }
         c.socle = d.r === 'A' && !c.cy && (c.w === 0 || c.g === 'm') && (SOCLE.indexOf(ch.id) >= 0 || c.th === 'poux');
         if (!c.socle && c.th === 'acte') c.th = 'suite';
         cands.push(c);
@@ -348,6 +357,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
        seront défaits » : le nouveau départ n'en porte pas. Une remise s'accorde sur le devis. */
     const sansDetox = (c: any) => ({ ids: c.ids.filter((x: any) => x[0] !== 'PLT·20·C'), dit: c.dit.map((t: any) => (t === 'WÈWÈ™ puis GBÌGBÌ™' ? 'GBÌGBÌ™' : t)), prog: c.prog });
     /* Entre des voies, ce qui est compris dépend de la voie : la réparation ou la création qu'elle porte */
+    const DES_TIGES = ['Uniformisation', 'Tiges', 'Fixation'];
     const estLaVoie = (l: any) => l.e === 'Réparation' || l.e === 'Création';
     const cpsDe = (ls: any) => { if (!echelle) return cps; const a = ls.find(estLaVoie); return a ? sansDetox(COMPRIS[a.id] || RIEN_COMPRIS) : RIEN_COMPRIS; };
     const comprisDans = (ls: any, c: any) => echelle && cpsDe(ls).ids.some((x: any) => x[0] === c.id && (x[1] < 0 || x[1] === c.w));
@@ -481,7 +491,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         if (!has(voies, x[0]) || !x[2].every((g: any) => LG[g[0]])) return [];
         const gestes = x[2].map((g: any) => { const l: any = ligne(g[0], { g: 's', r: 'A', p: g[1], src: 'f4_voies' }); if (l.e === 'Création') l.qd = locksVoulues + ' locks'; l.socle = true; return l; });
         if (LG['PLT·20·C'] && !gestes.some((l: any) => l.e === 'Création') && !A.some((l) => l.w === 0 && (l.id === 'PLT·20·C' || l.id === 'PLT·60·WD·C'))) gestes.push(ligne('PLT·20·C', { g: 's', r: 'A', p: 'Nettoyage des locks', src: 'f4_voies' }));
-        return gestes.concat(A.filter((l) => !estLaVoie(l) && l.e !== 'Défaisage' && !comprisDans(gestes, l)).map((l) => Object.assign({}, l)));
+        return gestes.concat(A.filter((l) => !estLaVoie(l) && (DES_TIGES.indexOf(l.e) < 0 || gestes.some((g: any) => g.e === 'Création')) && l.e !== 'Défaisage' && !comprisDans(gestes, l)).map((l) => Object.assign({}, l)));
       });
     } else if (fam && pret && A.some((l) => !l.pdt)) {
       let B = compose(A, tA * CIBLES_DE_RUBIS.confort, tol);
@@ -529,7 +539,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
        `k` et `w0` gardent la place d'origine : « Ajuster » retrouve ses lignes. */
     /* L'ORDRE DES GESTES (Yéman, 23 décembre 2026) : « c'est toujours le shampoing d'abord, réparation et ensuite la reprise de
        racine ». Une nouvelle création : défaisage, shampoing, création, reprise. Le reste suit, à sa place. */
-    const ORDRE_DES_GESTES = ['Défaisage', 'Lavage', 'Détox', 'Détox et hydratation', 'Épure', 'Réparation', 'Création', 'Reprise'];
+    const ORDRE_DES_GESTES = ['Défaisage', 'Lavage', 'Détox', 'Détox et hydratation', 'Épure', 'Réparation', 'Création', 'Uniformisation', 'Tiges', 'Fixation', 'Reprise'];
     const dansLOrdre = (ls: any[]) => {
       if (!ls.some((l) => l.e === 'Réparation' || l.e === 'Défaisage')) return ls;
       const rang = (l: any) => { const n = ORDRE_DES_GESTES.indexOf(l.e); return n < 0 || l.g === 'm' || (l.w > 0 && !l.autreJour) ? 99 : n; };
@@ -625,7 +635,8 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     /* ── Dire une ligne ── */
     const semainesDe = (inc: any) => inc.map((x: any) => x[1]).filter((w: any, i: any, a: any) => a.indexOf(w) === i).length;
     const venuesDe = (inc: any) => { const r = inc.filter((x: any) => eDe(x[0]) === 'Reprise').length; return semainesDe(inc) + ' venues' + (r ? ', dont ' + r + ' reprise' + (r > 1 ? 's' : '') : ''); };
-    const prixDit = (l: any) => (l.ded ? 'Déduit' : nb(l.xof));
+    const prixDit = (l: any) => (l.ded ? 'Déduit' : tigeOfferte(l) ? 'Offerte' : nb(l.xof));
+    const tigeOfferte = (l: any) => !l.xof && DES_TIGES.indexOf(l.e) >= 0;
     const grp = (l: any) => (l.g === 'm' ? 2 : l.w > 0 ? 1 : 0);
     const GT = [hz === 'trimestre' && fam === 'racines' ? 'Les venues' : 'La séance', 'Ensuite', 'Chez vous'];
     const qDe = (l: any) => (l.qd ? ' · ' + l.qd : l.n > 1 ? ' × ' + l.n : ''); const nomDe = (l: any) => l.nom + (l.qd ? '' : qDe(l)); const bes = (l: any) => l.nst || l.n; const nomSt = (l: any, q: any) => (l.nst ? 'paquet' + (q > 1 ? 's' : '') + ' de cheveux naturels' : l.nom);
@@ -731,7 +742,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
 
     /* ── Temps 2 · La consultation, un bloc à la fois ── */
     const ECH: any = { jauge_cuir: ['Irrité', 'Apaisé'], jauge_racines: ['Fragiles', 'Solides'], jauge_densite: ['Clairsemée', 'Pleine'], jauge_hydratation: ['Cassantes', 'Hydratées'], f3_elasticite: ['Cassent', 'Souples'], f3_uniformite: ['Inégales', 'Régulières'], f4_solidite: ['Se cassent', 'Tiennent'], f4_engagement: ['Peu', 'Beaucoup'], f5_satisfaction: ['Déçue', 'Ravie'] };
-    const MAXN: any = { f4_touchees: locks || 900, f4_lachees: locks || 900, f4_cible: 900, f1_meches: 99, f4_meches: 99, rythme_reel: 52, meche_cm: 150, f1_semaines: 104 };
+    const MAXN: any = { f4_touchees: locks || 900, f4_lachees: locks || 900, f4_cible: 900, f1_tiges: 900, f1_meches: 99, f4_meches: 99, rythme_reel: 52, meche_cm: 150, f1_semaines: 104 };
     const TAG: any = { pre: ['Sa fiche', puce('#EDEEF4', '#131532')], sug: ['Suggéré', puce('#F1DDC9', '#7C4C2C')], lu: ['Lu au Trône', puce('#EDEEF4', '#131532')] };
     const faitsDe = (b: any) => { if (b.tete) return [locks > 0, aLg].filter(Boolean).length + ' ' + 2; const vs = b.ch.filter(visible); return vs.filter((ch: any) => !vide(R[ch.id])).length + ' ' + vs.length; };
     const bi = Math.max(0, Math.min(BL.length - 1, S.bloc || 0));
@@ -773,6 +784,10 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       const nx = Object.assign({}, rep, { f4_chemin: 'Comparer', f4_cible: locks || null }); delete nx.f4_passage; delete nx.f1_deja; delete nx.f1_venue; delete nx.f4_voies;
       ctx.pose(Object.assign({}, RAZ, NEUF, { bilan: 3, bloc: 1, locks: passage, rep: nx }));
     };
+    /* Le prix par tige se pose avant ses propositions : zéro au Catalogue veut dire « pas encore posé ». */
+    const laTige = desTiges && (fid === 'f1' || depart) && R.f1_tiges ? (R.f1_apporte === 'Elle les apporte' ? 'OPT·UNI' : ({ 'Court': 'OPT·TIG·C', 'Mi-long': 'OPT·TIG·M', 'Long': 'OPT·TIG·L' } as any)[R.f1_tige_taille] || '') : '';
+    const tigeSansTaille = !laTige && R.f1_apporte === 'La Maison les crée' && (fid === 'f1' || depart);
+    const tigeSansPrix = !!laTige && !!LG[laTige] && !prix(laTige) && typeof prixO[laTige] !== 'number';
     const champs = blocCourant.ch.filter(visible).map((ch: any) => {
       const v = R[ch.id]; const src = SRC[ch.id]; const tag = src && TAG[src] ? TAG[src] : ['', 'display:none'];
       const echo = echoDe(ch); const neuf = S.dernier === ch.id;
@@ -795,6 +810,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
           if (n) o.note = fmt(n * prix('pr-cheveux-naturels')) + (n > st ? ' · ' + (st ? st + ' en stock · ' : '') + (n - st) + ' à commander' : ' · ' + st + ' en stock');
         }
         else if (ch.id === 'f4_cible' && n && locks) { o.note = n > locks ? '+ ' + (n - locks) + ' locks' : n < locks ? '− ' + (locks - n) + ' locks' : 'Le même nombre'; if (depart) poseLePrix(o, creationVoulue, ch.id); }
+        else if (ch.id === 'f1_tiges' && n) { const u = prix(laTige); o.note = tigeSansTaille ? 'Choisissez la taille des tiges' : tigeSansPrix ? 'Posez le prix par tige' : n + ' × ' + fmt(u) + ' = ' + fmt(n * u); }
         else if (ch.id === 'f4_touchees' && n && locks) o.note = Math.round((n / locks) * 100) + ' % de la couronne';
         else if (ch.id === 'meche_cm' && H && H.comptages.length) { const d = H.comptages[H.comptages.length - 1]; o.note = d.cm + ' cm en ' + d.q.toLowerCase(); }
         return o;
@@ -805,7 +821,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       if (ch.y === 'e') { const m = ECH[ch.id] || ['Faible', 'Fort']; o.motG = gn(m[0]); o.motD = gn(m[1]); if (H && H.jauges && H.jauges[ch.id]) o.note = H.jauges[ch.id] + ' en ' + H.jaugesLe; }
       o.options = liste.map((x: any) => {
         const actif = ch.y === 'm' ? has(v, x) : v === x;
-        const so = ch.px && ch.px[x] ? (ch.pxDit || '+ ') + fmt(prix(ch.px[x])) : ch.so && ch.so[x] ? gn(ch.so[x]) : ''; return { t: gn(String(x)), sous: so, sSous: sousOpt(!!so), style: pile(actif, ch.y === 'e' ? ';min-width:48px;justify-content:center;font-variant-numeric:tabular-nums' : so ? ';display:flex;flex-direction:column;align-items:flex-start;gap:1px' : ''),
+        const so = ch.px && ch.px[x] ? (PRIX_PAR_TIGE.indexOf(ch.px[x]) >= 0 && !prix(ch.px[x]) ? gn(ch.so[x]) : (ch.pxDit || '+ ') + fmt(prix(ch.px[x]))) : ch.so && ch.so[x] ? gn(ch.so[x]) : ''; return { t: gn(String(x)), sous: so, sSous: sousOpt(!!so), style: pile(actif, ch.y === 'e' ? ';min-width:48px;justify-content:center;font-variant-numeric:tabular-nums' : so ? ';display:flex;flex-direction:column;align-items:flex-start;gap:1px' : ''),
           on: () => (ch.id === 'f4_chemin' ? prendsLeChemin(x) : ch.id === 'f1_venue' ? (x === 'Revenir à la réparation' ? revientReparer() : undefined) : ch.y === 'm' ? bascM(ch.id, x) : repondre(ch.id, actif && src === 'rep' ? null : x)) };
       });
       if (ch.id === 'f4_chemin' && src === 'sug') o.note = [R.f4_trace_actuel === 'Inexistant' || has(veut, 'Refaire le tracé') ? 'Tracé à refaire' : '', has(veut, 'Plus de volume') ? 'Plus de volume' : '', R.f4_tailles === 'Très inégales' ? 'Tailles inégales' : '', R.f4_rallonges === 'Se défont' ? 'Greffes à reprendre' : ''].filter(Boolean).join(' · ');
@@ -1052,7 +1068,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       .concat(seule && R.lavage_sait === 'Non' ? [Object.assign({ k: 'Apprendre' }, cours ? { t: cours.nom, e: etatDit(cours) } : { t: 'Un cours', p: fmt(prix('ACA·INI·DEC')), e: 'À réserver' })] : []));
     const docProps = choix != null ? [] : E.map((p) => ({ nom: p.nom, prix: fmt(p.net), resume: clairDe(p.ls), puce: cons === p.j ? 'Conseillée' : '', sPuce: cons === p.j ? puce('#F1DDC9', '#7C4C2C') : 'display:none',
       style: 'border:1px solid ' + (cons === p.j ? '#1E2150' : '#E3DACB') + ';border-radius:3px;padding:14px 16px;display:flex;flex-direction:column;gap:6px' }));
-    const docChoix = choix == null ? [] : [0, 1, 2].map((g) => ({ titre: GT[g], lignes: E[choix].ls.filter((l) => grp(l) === g).map((l) => ({ t: nomDe(l), cl: [maj(l.cl).toLowerCase() === l.nom.toLowerCase() ? '' : maj(l.cl), l.qd ? maj(l.p) : '', l.autreJour ? 'un autre jour' : l.w ? 'dans ' + l.w + ' semaines' : '', l.ex ? 'prix d’exemple' : ''].filter(Boolean).join(' · '), p: l.ded ? 'Déduit' : fmt(l.xof) })) })).filter((g) => g.lignes.length);
+    const docChoix = choix == null ? [] : [0, 1, 2].map((g) => ({ titre: GT[g], lignes: E[choix].ls.filter((l) => grp(l) === g).map((l) => ({ t: nomDe(l), cl: [maj(l.cl).toLowerCase() === l.nom.toLowerCase() ? '' : maj(l.cl), l.qd ? maj(l.p) : '', l.autreJour ? 'un autre jour' : l.w ? 'dans ' + l.w + ' semaines' : '', l.ex ? 'prix d’exemple' : ''].filter(Boolean).join(' · '), p: l.ded ? 'Déduit' : tigeOfferte(l) ? 'Offerte' : fmt(l.xof) })) })).filter((g) => g.lignes.length);
     const docComptes = comptes.filter((x) => !suivable || (x.k.indexOf('Acompte') !== 0 && x.k.indexOf('Reste') !== 0)).map((x, i) => ({ k: x.k, v: x.v, style: 'display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-top:1px solid ' + (i ? '#F0EADF' : '#1E2150') + ';font-size:' + (i ? '15px' : '17px') + ';font-weight:500' }));
     const prochaineW = (prog.find((x) => x.w > 0) || { w: ry }).w;
     const prochaineDit = autre(prochaineW) ? 'Un autre jour, pour la création' : place ? maj(jourDit(dans(7 * prochaineW, place))) : 'Dans ' + prochaineW + ' semaines';
@@ -1198,7 +1214,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
 
     /* ── Avancer ── */
     const TITRES = ['La cliente', 'La consultation', 'Son choix', 'Le bilan', 'Son suivi'];
-    const peutAller = [true, !!fiche, !!fiche && (fid === 'f3' || (aDevis && E.length >= 2)), !!fiche && issueFaite, !!fiche && suivable];
+    const peutAller = [true, !!fiche, !!fiche && !tigeSansPrix && !tigeSansTaille && (fid === 'f3' || (aDevis && E.length >= 2)), !!fiche && issueFaite, !!fiche && suivable];
     const fil = TITRES.map((nom, i) => { const ici = i === temps; const ouvert = peutAller[i];
       return { nom, n: String(i + 1), on: () => { if (ouvert) ctx.pose({ temps: i }); },
         style: 'display:flex;align-items:center;gap:8px;font:inherit;border-radius:3px;padding:6px 14px 6px 6px;min-height:44px;font-size:15px;font-weight:500;border:1px solid ' + (ici ? '#1E2150' : 'transparent') + ';background:' + (ici ? '#1E2150' : 'transparent') + ';color:' + (ici ? '#F6F1E7' : ouvert ? '#131532' : '#4A4D6B') + ';cursor:' + (ouvert ? 'pointer' : 'default'),
@@ -1215,7 +1231,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     };
     const retour = () => { if (temps === 1 && bi > 0) ctx.pose({ bloc: bi - 1 }); else if (temps > 0) ctx.pose({ temps: temps - 1 }); };
     const suiteLabel = temps === 0 ? (Object.keys(rep).length ? 'Reprendre' : 'Commencer') : temps === 1 ? (dernierBloc ? (fid === 'f3' ? 'Voir le verdict' : 'Voir ses propositions') : 'Suivant') : temps === 2 ? 'Remettre le bilan' : temps === 3 && suivable ? 'Voir son suivi' : 'Nouvelle consultation';
-    const suiteDit = peutSuite ? (temps === 1 ? pleins + ' sur ' + BL.length : '') : temps === 0 ? (cl ? 'Choisissez son bilan.' : 'Choisissez une cliente.') : temps === 1 ? (dv.vide || (fid === 'f3' ? 'Il manque le verdict.' : 'Il en faut deux : répondez encore.')) : fid === 'f3' ? 'Il manque le verdict.' : E.length < 2 ? 'Il en faut deux : ajoutez une ligne.' : 'Aucune fiche ne se ferme sans suite.';
+    const suiteDit = peutSuite ? (temps === 1 ? pleins + ' sur ' + BL.length : '') : temps === 0 ? (cl ? 'Choisissez son bilan.' : 'Choisissez une cliente.') : temps === 1 ? (tigeSansTaille ? 'Il manque la taille ou le nombre de tiges.' : tigeSansPrix ? 'Il manque le prix par tige.' : dv.vide || (fid === 'f3' ? 'Il manque le verdict.' : 'Il en faut deux : répondez encore.')) : fid === 'f3' ? 'Il manque le verdict.' : E.length < 2 ? 'Il en faut deux : ajoutez une ligne.' : 'Aucune fiche ne se ferme sans suite.';
     const suiteStyle = 'font:inherit;border-radius:3px;padding:12px 24px;min-height:52px;font-size:16px;font-weight:500;border:1px solid ' + (peutSuite ? '#B97A4A' : '#D3D5E5') + ';background:' + (peutSuite ? '#B97A4A' : '#EDEEF4') + ';color:' + (peutSuite ? '#131532' : '#4A4D6B') + ';cursor:' + (peutSuite ? 'pointer' : 'default');
     const retourStyle = 'font:inherit;border-radius:3px;padding:12px 18px;min-height:52px;font-size:15px;font-weight:500;border:1px solid #7B82AD;background:transparent;color:#131532;visibility:' + (temps > 0 ? 'visible' : 'hidden');
     const resume = [cl ? cl.nom : '', fiche ? COURT[S.bilan] : '', pret ? locks + ' locks · ' + LNOM[lgi] : '', locks ? calDit : ''].filter(Boolean).map((t) => ({ t }));

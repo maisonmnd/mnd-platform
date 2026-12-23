@@ -21,7 +21,7 @@
 - **Vérification** : typecheck 0 ; `verifie-les-prix-rapides`, dont la comparaison avec le moteur de la Caisse sur plus de 300 cas ; parcours au navigateur, base factice, en 390 et 1280 px. Des 66 bancs qui lisent les fichiers touchés, onze sont rouges, à l'identique sur `origin/main`. Aucun essai sur la vraie base.
 - **Pas couvert** : les abonnements et les produits de la Gamme.
 
-## RÉPARER OU RECOMMENCER, DANS LA CONSULTATION : 23 décembre 2026, PAS ENCORE EN LIGNE (branche `claude/reparation-en-consultation` ; aucun SQL, aucun secret, aucun réglage, aucun modèle Meta ; le Trône seul)
+## RÉPARER OU RECOMMENCER, DANS LA CONSULTATION : 23 décembre 2026, PAS ENCORE EN LIGNE (branche `claude/reparation-en-consultation` ; UN SQL à passer avant le Trône : `supabase/reglage_rubis_les_tiges_20261223.sql` ; aucun secret, aucune fonction, aucun modèle Meta ; le Trône seul)
 
 « Le client pense venir pour une réparation mais finalement switch pour une nouvelle création » (Yéman, 23 décembre 2026, après une vraie consultation : locks nées ailleurs, tracé à refaire, plus de volume).
 
@@ -34,7 +34,9 @@
 - **Le défaisage garde sa règle du 18 novembre** : 80 000 F × le coefficient du calibre, sur les locks à défaire (78 locks : 64 000 F). Le prorata, 800 F la lock, a été essayé puis écarté le jour même (Yéman : « je ne veux pas perdre de l'argent »).
 - **La consultation déduite.** « Dans le nouveau projet il ne faut pas oublier de déduire le prix de la consultation » (Yéman). La consultation trouvée à l'agenda (30 jours, pas encore déduite) se déduit d'elle-même d'une création ou d'un devis qui propose le nouveau départ, une seule fois ; un toucher la retire.
 - **Le bilan de réparation.** Zone, ce que nous avons vu, notre solution : à l'écran et dans les points du bilan remis. Si elle recommence, il ne promet plus de réparation.
-- **Bancs.** `verifie-rubis`, sections 8a et 8b ; `banc-rubis`, sections 14 et 15 (`BANC_CHROME` donne le chemin de Chrome sur un autre poste).
+- **Les extensions.** Dans la nouvelle création, « Ses extensions » : *Elle les apporte* (« une forme d'uniformisation de la tige que nous devons calculer sur le prix », puis la fixation, « gratuite pour elle », Yéman) ou *La Maison les crée* (« 3 tailles : court, mi-long et long »). Cinq fiches au Catalogue (Suppléments), un prix PAR TIGE, une tige par lock souhaitée sauf nombre changé. La fixation est offerte à toute cliente qui paie l'uniformisation (Yéman). Créées par la Maison, aucune ligne de fixation : à confirmer.
+- **Les prix par tige ne sont pas encore donnés** : les fiches naissent à 0, qui veut dire « à poser ». La consultation refuse d'aller aux propositions tant que le prix manque. Il se pose sur la question, puis « Garder pour toutes ». Au tarif au lock, le Carnet compte une tige par lock : si le nombre de tiges diffère des locks, le prix du rendez-vous se corrige à la main. Durée 0 tant que la fiche n'en porte pas.
+- **Bancs.** `verifie-rubis`, sections 8a à 8f ; `banc-rubis`, sections 14 et 15 (`BANC_CHROME` donne le chemin de Chrome sur un autre poste).
 
 ## LA FACTURE SÉPARE LE RENDEZ-VOUS, LE REPAS ET LES PRODUITS — 22 décembre 2026, EN LIGNE (aucun SQL, aucun secret, aucun réglage, aucun modèle Meta ; `src/shared/groupes-de-facture-pur.ts`, `src/shared/pdf.ts`, `src/shared/pdf-de-la-piece-pur.ts`, `src/shared/billet-regle-pur.ts` et `src/apps/trone/routes/vente/pdf-de-la-piece.ts` @ 77bcd0416 ; `terminer-et-regler` v36, version `2026-12-22-a` ; Trône et site public (`revelateur`) publiés, build 20261222010505, servis)
 
