@@ -218,8 +218,11 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     if (aRefaire) sug('f4_chemin', 'Comparer');
     else if (R.f4_tailles === 'Très inégales' || R.f4_rallonges === 'Se défont') sug('f4_chemin', 'Réparer');
     /* Venue réparer, passée en création : ses réponses la suivent, et ses locks d'aujourd'hui sont gardées ici */
-    const passage = fid === 'f1' ? Math.max(0, Math.round(rep.f4_passage) || 0) : 0;
-    if (passage) sug('f1_venue', 'Garder la création');
+    /* Le passage se reconnaît à sa clé, pas au compte (revue du 23 décembre 2026) : sans nombre de locks posé,
+       « Revenir à la réparation » et le bilan de réparation sont là quand même. */
+    const venueReparer = fid === 'f1' && typeof rep.f4_passage === 'number';
+    const passage = venueReparer ? Math.max(0, Math.round(rep.f4_passage) || 0) : 0;
+    if (venueReparer) sug('f1_venue', 'Garder la création');
     if (R.f4_chemin === 'Comparer') sug('f4_voies', ['Réparation douce', 'Réparation complète', 'Reconstruction intensive', 'Nouveau départ']);
     else if (R.f4_chemin === 'Réparer') sug('f4_voies', ['Réparation douce', 'Réparation complète', 'Reconstruction intensive']);
     const voies: any[] = fid === 'f4' && Array.isArray(R.f4_voies) ? R.f4_voies.filter((x: any) => x !== 'Aucune') : [];
@@ -260,7 +263,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const seule = R.lavage_qui === 'Elle-même' || R.lavage_qui === 'Les deux';
     const VIS: any = {
       lavage_maison: () => maison || echelle,
-      f1_venue: () => passage > 0,
+      f1_venue: () => venueReparer,
       f4_protocole: () => !echelle, f4_defaisage: () => depart, f4_cible: () => depart || has(veut, 'Plus de volume'),
       f4_trace: () => has(veut, 'Refaire le tracé') || R.f4_trace_actuel === 'Irrégulier' || R.f4_trace_actuel === 'Inexistant',
       f4_lachees: () => R.f4_rallonges === 'Se défont',
@@ -712,7 +715,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     /* ── Temps 1 · La cliente ── */
     /* Le suivi n'existe qu'une fois la proposition acceptée et la place choisie */
     const suivable = aDevis && E.length >= 2 && issue === 'choisit' && choix != null && !!place;
-    const dabord = S.exp && fid !== 'f3' ? 'Expertise, puis ' : passage ? 'Réparation, puis ' : '';
+    const dabord = S.exp && fid !== 'f3' ? 'Expertise, puis ' : venueReparer ? 'Réparation, puis ' : '';
     const temps = fiche ? Math.max(0, Math.min(suivable ? 4 : 3, S.temps || 0)) : 0;
     const q = (S.recherche || '').trim().toLowerCase();
     const clients = CLIENTS.map((c) => ({ c, i: c.cle })).filter((x) => !q || !x.c.heure || x.c.nom.toLowerCase().indexOf(q) >= 0).map((x) => ({
@@ -775,14 +778,17 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       if (x !== 'Recommencer') { ctx.pose(Object.assign({}, RAZ, { rep: nx, edits: {}, dernier: 'f4_chemin', avant: null })); return; }
       delete nx.f4_chemin;
       /* La création se compte sur les locks souhaitées ; sans ce nombre, on commence par le demander. Les locks actuelles restent à défaire. */
-      if (locks) nx.f4_passage = locks;
-      if (locks) nx.f1_deja = 'À défaire';
+      nx.f4_passage = locks || 0;
+      nx.f1_deja = 'À défaire';
+      /* Ce que disait sa fiche avant le passage : « Revenir » le rend tel quel, un aller-retour ne compte rien. */
+      nx.f4_recompte = S.recompte ? 1 : 0;
       const cible = Math.max(0, Math.round(R.f4_cible) || 0);
       ctx.pose(Object.assign({}, RAZ, NEUF, { bilan: 0, bloc: cible ? 1 : 0, locks: cible || S.locks, recompte: true, rep: nx }));
     };
     const revientReparer = () => {
-      const nx = Object.assign({}, rep, { f4_chemin: 'Comparer', f4_cible: locks || null }); delete nx.f4_passage; delete nx.f1_deja; delete nx.f1_venue; delete nx.f4_voies;
-      ctx.pose(Object.assign({}, RAZ, NEUF, { bilan: 3, bloc: 1, locks: passage, rep: nx }));
+      const nx = Object.assign({}, rep, { f4_chemin: 'Comparer', f4_cible: locks || null }); const recompte = !!nx.f4_recompte;
+      delete nx.f4_passage; delete nx.f4_recompte; delete nx.f1_deja; delete nx.f1_venue; delete nx.f4_voies;
+      ctx.pose(Object.assign({}, RAZ, NEUF, { bilan: 3, bloc: 1, locks: passage || null, recompte, rep: nx }));
     };
     /* Le prix par tige se pose avant ses propositions : zéro au Catalogue veut dire « pas encore posé ». */
     const laTige = desTiges && (fid === 'f1' || depart) && R.f1_tiges ? (R.f1_apporte === 'Elle les apporte' ? 'OPT·UNI' : ({ 'Court': 'OPT·TIG·C', 'Mi-long': 'OPT·TIG·M', 'Long': 'OPT·TIG·L' } as any)[R.f1_tige_taille] || '') : '';
@@ -827,7 +833,8 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       if (ch.id === 'f4_chemin' && src === 'sug') o.note = [R.f4_trace_actuel === 'Inexistant' || has(veut, 'Refaire le tracé') ? 'Tracé à refaire' : '', has(veut, 'Plus de volume') ? 'Plus de volume' : '', R.f4_tailles === 'Très inégales' ? 'Tailles inégales' : '', R.f4_rallonges === 'Se défont' ? 'Greffes à reprendre' : ''].filter(Boolean).join(' · ');
       return o;
     }).map((o: any) => Object.assign(o, { sMotG: o.motG ? 'font-size:13px;color:#4A4D6B' : 'display:none', sMotD: o.motD ? 'font-size:13px;color:#4A4D6B' : 'display:none', sNote: o.note ? 'font-size:14px;color:#4A4D6B' : 'display:none' }));
-    const sourceDit = !cl ? '' : cl.vise && !S.recompte ? 'Son dépôt · à confirmer' : vieux ? 'À recompter · il y a ' + cl.ageMois + ' mois' : S.recompte || !cl.locks ? 'Compté aujourd’hui' : 'Sa fiche · il y a ' + cl.ageMois + ' mois';
+    /* Venue réparer, passée en création : le nombre est celui qu'elle veut ; ce qu'elle porte reste à défaire, rien n'est « compté ». */
+    const sourceDit = venueReparer ? (passage ? passage + ' locks aujourd’hui, à défaire' : 'Ses locks d’aujourd’hui, à défaire') : !cl ? '' : cl.vise && !S.recompte ? 'Son dépôt · à confirmer' : vieux ? 'À recompter · il y a ' + cl.ageMois + ' mois' : S.recompte || !cl.locks ? 'Compté aujourd’hui' : 'Sa fiche · il y a ' + cl.ageMois + ' mois';
     const longueurs = LTIT.map((t, i) => ({ t, style: pile(S.longueur === i, ';min-width:112px'), on: () => ctx.pose(Object.assign({}, RAZ, { longueur: i, dernier: 'longueur', avant: aDevis ? E.map((p) => p.t) : null })) }));
 
     /* ── Le panneau : le devis se construit, le bilan s'écrit, son écran ── */
@@ -973,20 +980,20 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const docConstat = (exp ? [{ t: 'Notre expertise : ' + exp.t.toLowerCase() + (exp.r.length ? ' · ' + exp.r.join(', ').toLowerCase() : '') }] : []).concat(constatTous.filter((x: any) => appelant(x.id)).concat(constatTous.filter((x: any) => !appelant(x.id))).slice(0, exp ? 3 : 4).map((x: any) => ({ t: x.t })));
     /* LE BILAN DE RÉPARATION : où, ce que nous avons vu, ce que nous proposons. Une ligne par constat, rien sans réponse. */
     /* Passée en création, elle repart avec le même bilan : ce que nous avons vu n'a pas changé. */
-    const RP: any = passage ? rep : R; const veutR = Array.isArray(RP.f4_souhaits) ? RP.f4_souhaits : []; const aujLocks = passage || locks; const voulu = passage ? locks : RP.f4_cible;
+    const RP: any = venueReparer ? rep : R; const veutR = Array.isArray(RP.f4_souhaits) ? RP.f4_souhaits : []; const aujLocks = venueReparer ? passage : locks; const voulu = venueReparer ? locks : RP.f4_cible;
     /* Un défaisage ne se répare pas : dès qu'elle recommence, rien ne promet plus une réparation. */
-    const recree = passage > 0 || (echelle && choix != null && !!E[choix] && E[choix].i === 3);
-    const auDepart = passage ? ' : dans votre création' : depart ? ' : avec le nouveau départ' : ' : avec une nouvelle création';
+    const recree = venueReparer || (echelle && choix != null && !!E[choix] && E[choix].i === 3);
+    const auDepart = venueReparer ? ' : dans votre création' : depart ? ' : avec le nouveau départ' : ' : avec une nouvelle création';
     const zonesDe = (v: any) => (Array.isArray(v) ? v.filter((x: any) => NUL.indexOf(x) < 0) : []);
     const residusOu = zonesDe(RP.f4_residus); const fragilesOu = zonesDe(RP.f4_fragiles);
     const enTrace = RP.f4_trace && RP.f4_trace !== 'Libre' ? ' en ' + String(RP.f4_trace).toLowerCase() : '';
-    const docReparation: { ou: string; vu: string; fait: string }[] = fid !== 'f4' && !passage ? [] : [
+    const docReparation: { ou: string; vu: string; fait: string }[] = fid !== 'f4' && !venueReparer ? [] : [
       residusOu.length ? { ou: residusOu.indexOf('Partout') >= 0 ? 'Toute la couronne' : residusOu.join(', '), vu: 'Des résidus dans les locks', fait: recree ? 'Locks défaites, puis shampoing, avant la création' : 'Shampoing décapant et nettoyage détox de ces locks' } : null,
       RP.f4_rallonges === 'Se défont' ? { ou: 'Cheveux ajoutés', vu: 'La greffe se défait' + (RP.f4_lachees ? ' : ' + RP.f4_lachees + ' lock' + (RP.f4_lachees > 1 ? 's relâchées' : ' relâchée') : ''), fait: recree ? 'Défaites, puis recréées' : 'Reprendre la greffe de ces locks' } : null,
       RP.f4_tailles && RP.f4_tailles !== 'Régulières' ? { ou: 'Tailles', vu: 'Des locks ' + (RP.f4_tailles === 'Très inégales' ? 'très' : 'un peu') + ' inégales', fait: recree ? 'Des locks de même taille dans la création' : 'Uniformiser les locks' + (RP.f4_rallonges && RP.f4_rallonges !== 'Aucun' ? ' avec les cheveux ajoutés' : '') } : null,
       fragilesOu.length ? { ou: fragilesOu.join(', '), vu: 'Des locks fragiles', fait: recree ? 'À ménager, du défaisage à la création' : 'Les réparer en premier, sans tension' } : null,
       RP.f4_trace_actuel && RP.f4_trace_actuel !== 'Net' || has(veutR, 'Refaire le tracé') ? { ou: 'Tracé', vu: RP.f4_trace_actuel ? 'Tracé ' + String(RP.f4_trace_actuel).toLowerCase() : 'Un tracé à refaire', fait: 'Nouveau tracé' + enTrace + auDepart } : null,
-      aujLocks && voulu > aujLocks && (passage || VIS.f4_cible()) ? { ou: 'Volume', vu: aujLocks + ' locks aujourd’hui', fait: voulu + ' locks' + auDepart } : null,
+      aujLocks && voulu > aujLocks && (venueReparer || VIS.f4_cible()) ? { ou: 'Volume', vu: aujLocks + ' locks aujourd’hui', fait: voulu + ' locks' + auDepart } : null,
     ].filter((x): x is { ou: string; vu: string; fait: string } => !!x);
     const pts = (H ? H.comptages : []).concat(locks ? [{ q: maj(moisCourt), locks, cm: R.meche_cm || 0, auj: true }] : []);
     const docEvol = pts.length ? barres(pts) : [];

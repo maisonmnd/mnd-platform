@@ -188,6 +188,11 @@ export type InvoiceLine = {
       la ligne se fait à la séance. « Planifier la séance » ne pose au Carnet
       que les lignes de la séance (`seanceDuDevisAPoser`). */
   semaine?: number;
+  /** UN AUTRE JOUR — 23 décembre 2026. La création qui suit un défaisage se
+      fait une autre journée, que le Carnet choisit : la ligne garde sa
+      `semaine` (1) pour l'ordre des venues, mais le programme ne lui compte
+      aucune date et la fenêtre du rendez-vous n'en propose pas. */
+  autreJour?: true;
 };
 
 /** LA VERSION DU DEVIS TELLE QU'ELLE EST PARTIE — 1er décembre 2026 (C12). Ses

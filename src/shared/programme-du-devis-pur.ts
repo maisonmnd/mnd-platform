@@ -168,6 +168,8 @@ export type VenueDuProgramme = {
   heure?: string;
   /** le jour est compté depuis la séance, pas encore posé au Carnet */
   estime: boolean;
+  /** la création après un défaisage : un autre jour, que le Carnet choisit ; aucune date comptée */
+  autreJour?: boolean;
   rdvId?: string;
   etat: EtatDeLaVenue;
   etatDit: string;
@@ -225,6 +227,13 @@ export function programmeDuDevis(d: Invoice, o: {
   }
   const { semaines, prix, remiseXof } = venuesDuDevis(d);
   const prixDe = (w: number) => prix.get(w) ?? 0;
+  /* UN AUTRE JOUR (23 décembre 2026) : la création après un défaisage porte
+     `semaine` 1 pour l'ordre, mais personne n'a choisi son jour. Le programme
+     ne lui en compte aucun (« À fixer ») ; une fois posée au Carnet, les venues
+     d'après se comptent depuis elle, pas depuis la séance. */
+  const autres = new Set<number>();
+  for (const l of lignes) if (l.autreJour && (Number(l.semaine) || 0) > 0) autres.add(Math.round(Number(l.semaine)));
+  const ancre = [...autres].map((w) => { const r = venueDuDevis(d, o.rdvs, w); return r?.date ? { w, jour: r.date } : null; }).find((x) => !!x) ?? null;
 
   const totalXof = invoiceTotal(d);
 
@@ -258,12 +267,18 @@ export function programmeDuDevis(d: Invoice, o: {
     const etatDit = etat === 'faite' ? 'Faite, reste à régler'
       : (etat === 'posee' || etat === 'a-poser') && aPayerXof === 0 ? `${ETAT_DIT[etat]} · déjà réglée`
         : ETAT_DIT[etat];
-    /* Le jour : celui de son rendez-vous ; sinon la place (la séance), ou la séance plus N semaines. */
-    const jour = rdv?.date ?? (w === 0 ? jourSeance : jourSeance ? ajouteJours(jourSeance, 7 * w) : undefined);
+    /* Le jour : celui de son rendez-vous ; sinon la place (la séance), ou la séance plus N semaines ;
+       jamais pour « un autre jour », et depuis la création posée pour ce qui la suit. */
+    const autre = w > 0 && autres.has(w);
+    const jour = rdv?.date ?? (w === 0 ? jourSeance
+      : autre ? undefined
+        : ancre && w > ancre.w ? ajouteJours(ancre.jour, 7 * (w - ancre.w))
+          : jourSeance ? ajouteJours(jourSeance, 7 * w) : undefined);
     const heure = rdv ? rdv.time : w === 0 ? placeHeure : undefined;
     return {
       semaine: w,
-      titre: w === 0 ? 'La séance' : `Semaine ${w}`,
+      titre: w === 0 ? 'La séance' : autre ? 'Un autre jour' : `Semaine ${w}`,
+      ...(autre ? { autreJour: true } : {}),
       soins: soinsDe.get(w) ?? [],
       prixXof, deduitXof, acompteIciXof: part.acompteXof, aPayerXof, regleXof, resteXof,
       ...(jour ? { jour } : {}),

@@ -193,6 +193,25 @@ const resume = (p: ReturnType<typeof programmeDuDevis>) => p && p.venues.map((v)
 }
 
 /* ══ E · SES MOTS ═══════════════════════════════════════════════════ */
+/* ══ I · UN AUTRE JOUR (revue du 23 décembre 2026) ══ la création après un défaisage : aucune date comptée, le Carnet la choisit. */
+{
+  const A = (xs: string[][]) => xs.map((x) => x.map(ascii));
+  const deuxJours = piece({ id: 'dv-2j', lines: [
+    ligne('d', 'Défaisage du banc', 30000), ligne('c', 'Création du banc', 100000, { semaine: 1, autreJour: true }),
+    ligne('r', 'Reprise du banc', 25000, { semaine: 1, autreJour: true }), ligne('t', 'Retouche du banc', 10000, { semaine: 4 }),
+  ] });
+  const seance2: RdvDuProgramme = { id: 'rdv-2j', clientId: 'cl-banc', devisId: 'dv-2j', status: 'confirmé', date: '2027-01-10', time: '10:00' };
+  const p = programmeDuDevis(deuxJours, { rdvs: [seance2], factures: [] });
+  dit('I1 la creation se dit « un autre jour », sans date inventee ; la retouche reste comptee depuis la seance', A([['La séance', '10 janvier · 10 h'], ['Un autre jour', 'À fixer'], ['Semaine 4', 'Vers le 7 février']]), A((p?.venues ?? []).map((v) => [v.titre, jourDeLaVenueDit(v)])));
+  dit('I1b … et le porte pour l ecran', [undefined, true, undefined], p?.venues.map((v) => v.autreJour));
+  const venue = venueDuDevisAPoser(deuxJours, 1, () => 'sv-x', { seance: { date: '2027-01-10' }, aujourdhui: '2026-12-23' });
+  dit('I2 la fenetre ne propose aucun jour pour elle, et le dit', [undefined, ascii('Devis MND-D-BANC-dv-2j · un autre jour.')], [venue.date, ascii(venue.note)]);
+  dit('I2b la semaine 4, elle, garde son jour propose', '2027-02-07', venueDuDevisAPoser(deuxJours, 4, () => 'sv-x', { seance: { date: '2027-01-10' }, aujourdhui: '2026-12-23' }).date);
+  const posee: RdvDuProgramme = { id: 'rdv-c', clientId: 'cl-banc', devisId: 'dv-2j', status: 'confirmé', date: '2027-01-24', time: '09:00', semaineDuDevis: 1 };
+  const q = programmeDuDevis(deuxJours, { rdvs: [seance2, posee], factures: [] });
+  dit('I3 la creation posee : son jour, et la retouche se compte depuis elle', A([['Un autre jour', '24 janvier · 9 h'], ['Semaine 4', 'Vers le 14 février']]), A((q?.venues ?? []).slice(1).map((v) => [v.titre, jourDeLaVenueDit(v)])));
+}
+
 dit('E1 jamais extensions', 'Cheveux naturels · 2 paquets', motsPourElle('Extensions naturelles · 2 paquets'));
 dit('E2 jamais faux cheveux, jamais salon', 'Pose de cheveux naturels à la Maison', motsPourElle('Pose de faux cheveux au salon'));
 dit('E4 extensions seul aussi', 'Cheveux naturels · forfait', motsPourElle('Extensions · forfait'));

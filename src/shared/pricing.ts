@@ -672,8 +672,13 @@ const regimeBrut = (sv: Service): RegimeTarifaire => {
   if (tarifModeOf(sv) === 'calibre' && planchers) {
     return { k: 'calibre', mots: 'prix par calibre, le plancher de la tranche EST le prix', justePrix: true };
   }
-  if (sv.tarifMode === 'lock' && sv.ratePerLock) {
-    return { k: 'lock', mots: 'comptage, locks × tarif, sans plancher', justePrix: true };
+  /* LE TARIF AU LOCK, MÊME À ZÉRO (23 décembre 2026). Les fiches des tiges
+     naissent au tarif au lock avec un taux à poser : à 0, le juge les disait
+     « prix fixe », le Catalogue ouvrait leur fiche en prix fixe, et poser le
+     prix là effaçait le mode — le devis comptait n tiges, le Carnet et la
+     Caisse un seul montant. Le mode choisi commande ; le taux vient après. */
+  if (sv.tarifMode === 'lock') {
+    return { k: 'lock', mots: sv.ratePerLock ? 'comptage, locks × tarif, sans plancher' : 'comptage, locks × tarif, le tarif au lock reste à poser', justePrix: true };
   }
   if (sv.ratePerLock) {
     return {

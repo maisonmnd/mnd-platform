@@ -134,6 +134,8 @@ export function lignesDuDevis(p: PropositionEcrite, o: {
       ...(c.serviceId && !l.deduit ? { serviceId: c.serviceId } : {}),
       ...(clair ? { enClair: clair } : {}),
       ...(l.w > 0 && !l.ven ? { semaine: l.w } : {}),
+      /* La création après un défaisage : un autre jour, que le Carnet choisit (jamais une date comptée). */
+      ...(l.autreJour && l.w > 0 && !l.ven ? { autreJour: true as const } : {}),
       ...(l.contient?.length ? { detail: l.contient } : {}),
     }];
   });

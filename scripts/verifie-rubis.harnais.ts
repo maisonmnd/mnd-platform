@@ -30,7 +30,7 @@ import { readFileSync } from 'node:fs';
 import { CIBLES_DE_RUBIS, ETAT_INITIAL, LOCKS_PAR_PAQUET, REMISE_SANS_LA_DIRECTION_PCT, asseoirLaCliente, vueRubis, type ClienteRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../src/shared/rubis-vue-pur';
 import { BLOCS_COMMUNS_RUBIS, FICHES_RUBIS } from '../src/shared/rubis-fiches-pur';
 import {
-  CLES_INCLUSES_DE_RUBIS, FICHES_DES_PRIX_PROPRES, LIGNES_DE_RUBIS, PRIX_PROPRES_DE_RUBIS, cleDeLaFiche, ficheDeLaCle, lignesDeRubis, lignesLibresDeRubis,
+  CLES_INCLUSES_DE_RUBIS, FICHES_DES_PRIX_PROPRES, LIGNES_DE_RUBIS, PRIX_PROPRES_DE_RUBIS, cleDeLaFiche, compteDeLaFiche, ficheDeLaCle, lignesDeRubis, lignesLibresDeRubis,
   type FicheLue, type LongueurDeRubis, type ProduitLu,
 } from '../src/shared/rubis-catalogue-pur';
 import {
@@ -49,6 +49,7 @@ import { LIBELLE_DE_LA_CONSULTATION_DEDUITE } from '../src/shared/devis-remis-pu
 import { DEVISE_COMPLETE, signeLeMessage } from '../src/shared/identite';
 import { splitNotes } from '../src/apps/trone/routes/clients/consultNotes';
 import { reglesDuDevis, rythmesProposes } from '../src/shared/regles-du-devis-pur';
+import { regimeTarifaire } from '../src/shared/pricing';
 
 let ko = 0;
 const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
@@ -730,6 +731,7 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     const ls = lignesDuDevis(f.propositions[3], { cible, id: () => 'l' });
     dit('8a15 … la place choisie est celle du défaisage seul, la création dite « un autre jour »', [false, true, 1], [
       seanceDesLignes(ls).some((x) => ls.find((l) => l.serviceId === x && /100 locks/.test(l.enClair ?? ''))), ls.some((l) => /un autre jour/.test(l.enClair ?? '')), ls.find((l) => /100 locks/.test(l.enClair ?? ''))?.semaine]);
+    dit('8a15b … la pièce marque « un autre jour » sur ces lignes-là, et sur elles seules', [true, true], [ls.filter((l) => l.semaine === 1).every((l) => l.autreJour === true), ls.filter((l) => !l.semaine).every((l) => !l.autreJour)]);
     const f1 = faitsDe({ ...scene, bilan: 0, locks: 100, choix: 0, rep: { f1_deja: 'À défaire' } }, DV);
     dit('8a16 … la même règle quand elle vient droit en création', [true, true], [f1.propositions.every((p) => p.lignes.filter((l) => l.id.startsWith('PLT·45')).every((l) => l.w === 0)), f1.propositions.every((p) => p.lignes.filter((l) => /ATL·I·|FFT·I·/.test(l.id)).every((l) => l.w === 1))]);
     dit('8a17 … sans défaisage, la création reste le jour même', true, faitsDe({ ...scene, bilan: 0, locks: 100, choix: 0, rep: { f1_deja: 'Jamais' } }, DV).propositions.every((p) => p.lignes.filter((l) => /ATL·I·|FFT·I·/.test(l.id)).every((l) => l.w === 0)));
@@ -816,6 +818,32 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     }
     touche('Revenir à la réparation');
     dit('8b6 « Revenir » : 78 locks, ses quatre voies, rien de perdu', [3, 78, 4, true], [etat.bilan, etat.locks, faitsDe({ ...etat, temps: 2 }, DV).propositions.length, Object.entries(avant).every(([k, x]) => k === 'lavage_maison' || JSON.stringify((etat.rep as any)[k]) === JSON.stringify(x))]);
+    /* 8g · LA REVUE DU 23 DÉCEMBRE 2026 : un aller-retour ne compte rien ; « Recommencer » marche sans nombre posé ;
+       le même compte de locks par les deux chemins ; au Catalogue, le tarif au lock tient même à zéro. */
+    dit('8g1 « Revenir » rend sa fiche telle qu avant : rien de compté aujourd hui, aucune trace du passage', [false, false, false], [!!etat.recompte, faitsDe({ ...etat, temps: 2 }, DV).recompte, 'f4_recompte' in (etat.rep as any)]);
+    {
+      let e2: EtatRubis = { ...scene, temps: 1, issue: null, choix: null, date: null, bloc: 1, locks: null, recompte: false };
+      const c2 = contexte({ pose: (m) => { e2 = { ...e2, ...m } as EtatRubis; } });
+      const t2 = (debut: string) => { const ch = (rend(e2, DV, c2) as any).champs.flatMap((c: any) => c.options).find((o: any) => o.t === debut); ch.on(); };
+      t2('Recommencer');
+      const r2 = rend(e2, DV, c2) as any;
+      dit('8g2 sans nombre de locks : la Création s ouvre, « Revenir » y est, ses locks à défaire, ses réponses la suivent', [0, 0, 'À défaire', true, 'Réparation, puis Nouveau projet', 'Ses locks d’aujourd’hui, à défaire'],
+        [e2.bilan, (e2.rep as any).f4_passage, (e2.rep as any).f1_deja, r2.champs.some((c: any) => c.label === 'Elle venait pour une réparation'), faitsDe({ ...e2, temps: 2, locks: 100 }, DV).court, r2.sourceDit]);
+      const g2 = faitsDe({ ...e2, temps: 2, locks: 100 }, DV);
+      dit('8g3 … son bilan de réparation la suit, sans le volume d aujourd hui qu on ne connaît pas', [true, false], [(g2.doc.reparation?.length ?? 0) > 0, (g2.doc.reparation ?? []).some((x) => /Volume/.test(x))]);
+      t2('Revenir à la réparation');
+      dit('8g4 … et « Revenir » la ramène, sans compter', [3, null, false, 100], [e2.bilan, e2.locks, !!e2.recompte, (e2.rep as any).f4_cible]);
+    }
+    {
+      const quatre = ['ATL·I·MED', 'PLT·45·STD', 'PLT·05·ESS·C', 'PLT·20·C', 'ATL·II·L'];
+      dit('8g5 le compte de chaque fiche : la création sur les locks voulues, le reste sur les siennes, par les deux chemins', [[100, 78, 78, 78, 78], [100, 78, 78, 78, 78], [78, 78, 78, 78, 78], [undefined, undefined, undefined, undefined, undefined]], [
+        quatre.map((c) => compteDeLaFiche(c, { locks: 78, voulues: 100, portees: 0 })),
+        quatre.map((c) => compteDeLaFiche(c, { locks: 100, voulues: 0, portees: 78 })),
+        quatre.map((c) => compteDeLaFiche(c, { locks: 78, voulues: 0, portees: 0 })),
+        quatre.map((c) => compteDeLaFiche(c, { locks: null, voulues: 0, portees: 0 }))]);
+      const auLock = (ratePerLock: number) => regimeTarifaire({ id: 'x', code: 'OPT·UNI', name: 'Uniformisation', categoryId: 'sup', priceXof: 0, tarifMode: 'lock', ratePerLock, priceMode: 'fixe', palier: 'Fondation', durationMin: 0, sessions: 1, master: '' } as any);
+      dit('8g6 au Catalogue, une fiche au tarif au lock reste « au lock » même sans taux posé, et le dit', ['lock', true, 'lock', false], [auLock(0).k, /reste à poser/.test(auLock(0).mots), auLock(700).k, /reste à poser/.test(auLock(700).mots)]);
+    }
   }
   dit('8a11 aucun mot interdit', [], chainesDe({ doc: f.doc, m: f.messageDevis, p: f.propositions }).filter((m) => INTERDITS.test(m)));
   console.log('     voie 4 :', f.propositions[3].total, JSON.stringify(f.propositions[3].lignes.map((l) => [l.nom, l.xof, l.w])));

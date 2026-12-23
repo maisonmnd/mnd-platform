@@ -52,7 +52,7 @@ export default function VotreProgramme({ clientId }: { clientId: string }) {
             <div key={v.semaine}>
               <div className="mc-rituel__ligne mc-nextrdv__when">
                 <span>
-                  {v.semaine === 0 ? t('Votre séance') : t('Semaine {n}', { n: v.semaine })}
+                  {v.semaine === 0 ? t('Votre séance') : v.autreJour ? t('Un autre jour') : t('Semaine {n}', { n: v.semaine })}
                   {' · '}
                   {t(jourDeLaVenueDit(v))}
                 </span>

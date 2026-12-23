@@ -34,7 +34,7 @@ import { fmtMoney } from '../../../../../shared/currency';
 import { coeurDuNumero, memeNumero } from '../../../../../shared/recherche-des-clientes-pur';
 import { ETAT_INITIAL, asseoirLaCliente, vueRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../../../../../shared/rubis-vue-pur';
 import { BLOCS_COMMUNS_RUBIS, FICHES_RUBIS } from '../../../../../shared/rubis-fiches-pur';
-import { ficheDeLaCle, lignesDeRubis, lignesLibresDeRubis } from '../../../../../shared/rubis-catalogue-pur';
+import { compteDeLaFiche, ficheDeLaCle, lignesDeRubis, lignesLibresDeRubis } from '../../../../../shared/rubis-catalogue-pur';
 import {
   bilanDeRubis, clienteDeRubis, empreinteDe, etapeDuTelephone, etatDuDevis, ficheApresRubis, heureDite, idDeLaProposition, lienApresLeTrone,
   lignesDuDevis, motDuBilan, noteDeRubis, noteDuDevis, offreDeRubis, offreMarquee, offrePortee, prochainNumeroDeConsultation, rangDeLaProposition, rangDuDevis,
@@ -240,10 +240,10 @@ export default function LaConsultation() {
       { ...(assise ?? { priceCoef: 1 }), lockCount: compte ?? undefined, longueur: lg } as Parameters<typeof pricingOf>[0],
       bandes, jeux, categories,
     );
-    /* Réparer ou recommencer : une création se compte sur les locks VOULUES, pas sur celles qu'elle porte. */
-    const tarifDe = (f: Service, lg: 'court' | 'mi-long' | 'long') => (locksVoulues && f.code?.startsWith('ATL·I·') ? tarif(lg, locksVoulues)
-      /* Venue réparer, passée en création : on défait les locks qu'elle porte, pas celles qu'elle veut. */
-      : locksAReprendre && f.code?.startsWith('PLT·45·') ? tarif(lg, locksAReprendre) : tarif(lg));
+    /* Réparer ou recommencer : la création se compte sur les locks VOULUES ; le défaisage, le lavage, le détox et la
+       reprise sur celles qu'elle porte aujourd'hui — le même compte par « Comparer » et par « Recommencer »
+       (`compteDeLaFiche`, revue du 23 décembre 2026). */
+    const tarifDe = (f: Service, lg: 'court' | 'mi-long' | 'long') => tarif(lg, compteDeLaFiche(f.code, { locks: S.locks, voulues: locksVoulues, portees: locksAReprendre }) ?? null);
     const sources = {
       fiches: services, produits,
       prix: (f: Service, lg: 'court' | 'mi-long' | 'long') => personalPriceXof(f, tarifDe(f, lg), services, produits),

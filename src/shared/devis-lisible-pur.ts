@@ -309,12 +309,14 @@ export function venueDuDevisAPoser(
   const deLaVenue = d.lines.filter((l) => !l.evaluation && Math.round(Number(l.semaine) || 0) === w);
   const serviceIds = [...new Set(deLaVenue.map((l) => l.serviceId ?? idDuNom(l.label)).filter((x): x is string => !!x))];
   const sans = deLaVenue.filter((l) => !(l.serviceId ?? idDuNom(l.label))).length;
-  const t = o.seance?.date ? Date.parse(`${o.seance.date}T12:00:00Z`) : NaN;
+  /* Un autre jour (23 décembre 2026) : la création après un défaisage n'a pas de jour compté, la Maison le choisit. */
+  const autreJour = deLaVenue.some((l) => l.autreJour);
+  const t = o.seance?.date && !autreJour ? Date.parse(`${o.seance.date}T12:00:00Z`) : NaN;
   const propose = Number.isFinite(t) ? new Date(t + w * 7 * 86400000).toISOString().slice(0, 10) : '';
   return {
     clientId: d.forClientId ?? d.clientId,
     serviceIds,
-    note: `Devis ${d.number} · semaine ${w}.${sans > 0 ? ' Une ligne libre du devis est à reprendre à la main.' : ''}`,
+    note: `Devis ${d.number} · ${autreJour ? 'un autre jour' : `semaine ${w}`}.${sans > 0 ? ' Une ligne libre du devis est à reprendre à la main.' : ''}`,
     devisId: d.id,
     semaineDuDevis: w,
     ...(propose && propose >= o.aujourdhui ? { date: propose } : {}),

@@ -167,6 +167,22 @@ export const FICHES_DES_PRIX_PROPRES: Record<string, string> = {
     lock (`ratePerLock`) : une tige par lock, le Carnet compte alors juste. */
 export const PRIX_PAR_TIGE: readonly string[] = ['OPT·UNI', 'OPT·TIG·C', 'OPT·TIG·M', 'OPT·TIG·L'];
 
+/** SUR QUEL COMPTE DE LOCKS CHAQUE FICHE SE CHIFFRE (revue du 23 décembre 2026).
+    Une création se compte sur les locks VOULUES ; tout le reste — défaisage,
+    lavage, détox, reprise — sur celles qu'elle porte aujourd'hui, dans chaque
+    voie et par les deux chemins : « Comparer » et « Recommencer » donnent le
+    même nouveau départ au franc près, et les devis de référence de la
+    direction disent la même reprise dans les quatre propositions.
+    `locks` : le nombre de la fiche ouverte ; `voulues` : le nombre souhaité
+    (0 : pas de création voulue à part) ; `portees` : ses locks d'aujourd'hui
+    quand la fiche ouverte en compte d'autres (venue réparer, passée en
+    création), sinon 0. `undefined` : pas de compte, le prix s'annonce « dès ». */
+export function compteDeLaFiche(code: string | undefined, o: { locks: number | null; voulues: number; portees: number }): number | undefined {
+  const creation = !!code && code.startsWith('ATL·I·');
+  const n = creation ? (o.voulues || o.locks) : (o.portees || o.locks);
+  return n && n > 0 ? n : undefined;
+}
+
 /** Leur durée compte dans la journée dès que la fiche en porte une. */
 const DUREES_DES_TIGES: Record<string, true> = { 'OPT·UNI': true, 'OPT·TIG·C': true, 'OPT·TIG·M': true, 'OPT·TIG·L': true, 'OPT·FIX': true };
 
