@@ -2,6 +2,15 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LA CONSULTATION : LES LIGNES NE SE SUPERPOSENT PLUS, LES « À PRÉVOIR » SE RETIRENT — 23 décembre 2026, SUR LE TRONC (a2ddc024a), PAS ENCORE SERVI (aucun SQL, aucune fonction, aucun secret)
+
+« Arrange l'UI de la page, sa mise en page. Les écritures sont superposées » puis « avoir l'option de retirer les à prévoir et laisser au besoin » (Yéman, 23 décembre 2026, écran `/la-consultation`, trois propositions côte à côte).
+
+- **Les lignes** (`rubis/VueDeRubis.tsx`) : chaque ligne d'une proposition est en deux colonnes, le nom et son pourquoi à gauche, le prix au-dessus de ses boutons Remise et × à droite ; `overflow-wrap:anywhere` sur le nom. En rangée unique, trois propositions laissaient 60 px au nom : « KLƆKLƆ™ » ne se coupe pas et passait sur le prix. Les marges des deux boutons (`sRet`, `sRemOn` dans `rubis-vue-pur.ts`) sont passées de −10 à −4 px.
+- **À prévoir** : un × sur chaque ligne (`ap.ret`) pose son entité dans `S.prevoirRetires` ; la ligne sort de la liste, du devis envoyé au téléphone et du bilan (tout dérive d'`aPrevoirL`) ; une puce « Remettre · … » (`v.aRemettre`) la rend ; le bloc reste tant qu'il y a des puces ; le brouillon gardé au changement de cliente porte la liste (seulement si elle n'est pas vide, le banc compare le brouillon à l'octet). Le texte de Rubis « … : à prévoir. » à côté de la carte vient d'ailleurs (`forts`) et n'est pas touché.
+- **Bancs** : `verifie-rubis` 8g1 à 8g4 (Tout passe), `banc-rubis` (Chrome sans tête, Rubis tient, captures vues), typecheck 0.
+- **Pourquoi pas encore servi** : le tronc porte juste avant (b81cd6847, autre session) « la consultation ne se déduit que du Nouveau départ », qui exige la fonction Edge **devis-en-direct 2026-12-23-a AVANT** le Trône ; cette mise en ligne attend la décision de Yéman. Publier le Trône depuis le seul commit de cet écran (a1d55262a, hors tronc) a été refusé par les garde-fous de la session. Donc : **dès que Yéman tranche, déployer devis-en-direct 2026-12-23-a puis publier le Trône depuis le tronc** (les deux lots partent ensemble).
+
 ## LA CONSULTATION NE SE DÉDUIT QUE DU NOUVEAU DÉPART — 23 décembre 2026, CONSTRUITE, PAS ENCORE EN LIGNE (branche `claude/remise-par-ligne` ; la fonction Edge `devis-en-direct` (version `2026-12-23-a`) ET le Trône (qui emporte la page `devis.html` de la cliente) ; aucun SQL, aucun secret, aucun réglage, aucun modèle Meta)
 
 « Sur proposition 4 comment je rajoute la consultation à défalquer uniquement pour les nouveaux départs ? » puis « Mets la consultation à défalquer sur la proposition 4 uniquement » (Yéman, 23 décembre 2026). Jusque-là, dans « Réparer ou recommencer », la consultation réglée (le bouton « Consultation réglée · N » sous « Sa place ») se déduisait de la voie qu'elle choisissait, réparation comprise.
