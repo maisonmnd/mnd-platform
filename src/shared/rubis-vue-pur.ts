@@ -652,7 +652,12 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const nouveauProjet = fid === 'f1' || depart;
     const KOKO = nouveauProjet && prise ? prise : ctx.consultation ? Math.max(0, Math.round(ctx.consultation(fid) || 0)) : fid === 'f1' ? 15000 : fid && fid !== 'f5' ? 10000 : 0;
     const kokoAuto = nouveauProjet && prise > 0;
-    const koko = (S.koko ?? kokoAuto) && KOKO ? KOKO : 0;
+    /* LA CONSULTATION NE SE DÉDUIT QUE DU NOUVEAU DÉPART (Yéman, 23 décembre 2026 : « à défalquer sur la proposition 4
+       uniquement »). Dans une échelle de voies, réparer n'est pas un nouveau projet : la consultation réglée se déduit de la
+       seule voie « Nouveau départ » (i === 3), jamais d'une réparation. Sans cette voie, rien ne se déduit et le bouton se tait. */
+    const kokoPossible = !echelle || depart;
+    const koko = (S.koko ?? kokoAuto) && KOKO && kokoPossible ? KOKO : 0;
+    const deduitPour = (p: any) => (!p || (echelle && p.i !== 3) ? 0 : Math.min(koko, Math.max(0, p.net)));
 
     /* ── Les jours : jamais un dimanche, ni le 25 décembre, ni du 1er au 5 janvier ; le lundi en décembre seulement ── */
     const AUJ = new Date(ctx.maintenant); AUJ.setHours(12, 0, 0, 0);
@@ -955,7 +960,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         ajuste: ajusteOn && (ajouts.length > 0 || enMain), ajouts, surMesure: sm,
         aCherche: enMain, chercheVal: S.cherche || '', onCherche: (ev: any) => ctx.pose({ cherche: String(ev.target.value || '').slice(0, 40) }), trouves,
         chercheDit: enMain ? (cherche.length < 2 ? 'Tout le Catalogue et la Gamme : tapez un mot.' : trouves.length ? '' : 'Rien à ce mot, ou déjà dans la proposition.') : '',
-        duree: [dureeDit(p.ls), 'Acompte ' + fmt(acompteDe(Math.max(0, p.net - koko)))].filter(Boolean).join(' · '),
+        duree: [dureeDit(p.ls), 'Acompte ' + fmt(acompteDe(Math.max(0, p.net - deduitPour(p))))].filter(Boolean).join(' · '),
         on: () => ctx.pose({ issue: 'choisit', choix: p.j, date: null, motif: null }), choisirLabel: choisi ? 'Choisie' : gn('Elle prend celle-ci'),
         sChoisir: 'font:inherit;font-size:15px;font-weight:500;min-height:48px;border-radius:3px;border:1px solid ' + (choisi ? '#1E2150' : '#7B82AD') + ';background:' + (choisi ? '#1E2150' : '#FFFFFF') + ';color:' + (choisi ? '#F6F1E7' : '#131532'),
         style: 'display:flex;flex-direction:column;gap:10px;background:#FFFFFF;border-radius:3px;padding:18px;border:1px solid ' + (choisi ? '#1E2150' : '#E3DACB') + ';border-top:3px solid ' + (choisi ? '#1E2150' : conseil ? '#B97A4A' : '#E3DACB') };
@@ -975,7 +980,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const totalChoisi = choix != null ? E[choix].t : 0;
     /* La consultation se déduit d'abord ; l'acompte est la part de ce qui reste dû */
     const netChoisi = choix != null ? E[choix].net : 0;
-    const deduit = Math.min(koko, netChoisi);
+    const deduit = choix != null ? deduitPour(E[choix]) : 0;
     const acompte = acompteDe(netChoisi - deduit);
     const reste = netChoisi - deduit - acompte;
     const auFil = choix != null && E[choix].ls.some((l) => !l.pdt && (l.w > 0 || l.ven || (l.inc && l.inc.some((x: any) => x[1] > 0))));
@@ -1302,8 +1307,8 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       remVal: S.rem || '', onRem: (e: any) => ctx.pose({ rem: String(e.target.value || '').slice(0, 24), envoye: false, dernier: null, avant: null }), remOff: () => ctx.pose({ rem: '', envoye: false }), sRemOff: remTxt ? 'font:inherit;font-size:14px;font-weight:500;min-height:48px;padding:6px 14px;border-radius:3px;border:1px solid #7B82AD;background:#FFFFFF;color:#131532' : 'display:none',
       remDit: remNon || (!rem ? '' : rem.code ? 'Code reconnu · ' + gain(rem) + ' · jusqu’à ' + finDit(rem) : gain(rem) + ' sur tout le devis'), sRemDit: remNon || rem ? 'font-size:14px;line-height:1.4;font-weight:500;color:' + (remNon ? '#7C4C2C' : '#131532') : 'display:none',
       aCode: !!promo && promo.j >= 0 && !(rem && rem.code), codeLabel: promo ? 'Son code · ' + promo.code + ' · ' + gain(promo) : '', codeOn: () => ctx.pose({ rem: promo ? promo.code : '', envoye: false, dernier: null, avant: null }),
-      marches, calcul: calcul + (calcul && koko ? ' Consultation réglée : − ' + fmt(koko) + ', déduits de la voie qu’elle choisit.'.replace('la voie', echelle ? 'la voie' : 'la proposition') : ''), aPresets: !echelle, docReparation, docAReparation: docReparation.length > 0, aAPrevoir: aPrevoir.length > 0, aPrevoir, aForfaits: forfaits.length > 0, forfaits,
-      issues, iChoisit: issue === 'choisit', iReflechit: issue === 'reflechit', iPlusTard: issue === 'plus_tard', dates, comptes, aComptes: comptes.length > 0, aKoko: KOKO > 0, kokoOn, kokoStyle: pile(!!koko), kokoLabel: 'Consultation réglée · ' + fmt(KOKO),
+      marches, calcul: calcul + (calcul && koko ? ' Consultation réglée : − ' + fmt(koko) + (echelle ? ', déduits du Nouveau départ seulement.' : ', déduits de la proposition qu’elle choisit.') : ''), aPresets: !echelle, docReparation, docAReparation: docReparation.length > 0, aAPrevoir: aPrevoir.length > 0, aPrevoir, aForfaits: forfaits.length > 0, forfaits,
+      issues, iChoisit: issue === 'choisit', iReflechit: issue === 'reflechit', iPlusTard: issue === 'plus_tard', dates, comptes, aComptes: comptes.length > 0, aKoko: KOKO > 0 && kokoPossible, kokoOn, kokoStyle: pile(!!koko), kokoLabel: 'Consultation réglée · ' + fmt(KOKO) + (echelle ? ' · sur le Nouveau départ' : ''),
       relanceDit: maj(relanceJour), messageRelance, motifs, motifDit, verdictTitre, verdictDit, verdicts,
       docQui: cl ? cl.civ : '', docDate, docNum: ctx.numero || '', docGenre: fiche ? GENRE[S.bilan] + ' · ' + dabord + COURT[S.bilan] : '', docTete, docAJauges: docJauges.length > 0 || docConstat.length > 0, docJauges, docConstat,
       docAEvol: docEvol.length > 0, docEvol, docEvolDit, docRythme, docAMois: !!H && H.mois.length > 0, docMois: H ? moisCases(H.mois) : [], docAProg: docProg.length > 0, docProg, docAvant, docSeance, docVenues, docFin,
@@ -1317,7 +1322,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         pret, locks, longueur: aLg ? lgi : null, recompte: !!S.recompte, calibre: calDit, cm: R.meche_cm || 0, rythme: ry, rythmeConseille: conseille,
         reponses: tous.filter((ch: any) => visible(ch) && !vide(R[ch.id])).map((ch: any) => ({ id: ch.id, q: ch.l || ch.id, v: R[ch.id] })),
         aDevis, conseillee: cons,
-        propositions: aDevis ? E.map((p) => ({ nom: p.nom, total: p.t, remise: p.rem, net: p.net, lignes: p.ls.map((l: any) => ({ id: l.id, nom: l.nom, clair: l.cl, n: l.n, u: l.u, xof: l.xof, w: l.w, ...(l.autreJour ? { autreJour: true } : {}), ...(l.rl ? { brut: l.brut, remise: l.rl, remiseDit: l.remDit } : {}), ven: !!l.ven, ws: l.ws || null, deduit: !!l.ded, produit: !!l.pdt, chezElle: l.g === 'm', forfait: !!l.inc, minutes: l.m || 0, dit: l.qd || '', contient: l.inc ? l.inc.filter((x: any) => !x[2] || true).map((x: any) => (LG[x[0]] ? LG[x[0]].n : eDe(x[0])) + (x[1] ? ' · semaine ' + x[1] : '') + (x[2] ? ' · offert' : '')) : null })) })) : [],
+        propositions: aDevis ? E.map((p) => ({ nom: p.nom, total: p.t, remise: p.rem, net: p.net, consultationDeduite: deduitPour(p), lignes: p.ls.map((l: any) => ({ id: l.id, nom: l.nom, clair: l.cl, n: l.n, u: l.u, xof: l.xof, w: l.w, ...(l.autreJour ? { autreJour: true } : {}), ...(l.rl ? { brut: l.brut, remise: l.rl, remiseDit: l.remDit } : {}), ven: !!l.ven, ws: l.ws || null, deduit: !!l.ded, produit: !!l.pdt, chezElle: l.g === 'm', forfait: !!l.inc, minutes: l.m || 0, dit: l.qd || '', contient: l.inc ? l.inc.filter((x: any) => !x[2] || true).map((x: any) => (LG[x[0]] ? LG[x[0]].n : eDe(x[0])) + (x[1] ? ' · semaine ' + x[1] : '') + (x[2] ? ' · offert' : '')) : null })) })) : [],
         remise: rem ? { nom: rem.nom, code: rem.code || '', pct: rem.pct || 0, xof: rem.xof || 0 } : null,
         faite: issueFaite, issue: fid === 'f3' ? (verdict ? 'verdict' : null) : issue, choix, motif: motifI != null ? MOTIFS[motifI][0] : '',
         place: place ? Object.assign({}, LIBRES[dateI]) : null,

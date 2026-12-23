@@ -262,7 +262,9 @@ function Apercu({ prenom, offre, choix, sansPrix }: {
     return <p className="tdd__doux">Son devis s’affiche ici dès le premier modèle proposé.</p>;
   }
   const retenu = offre.modeles.find((m) => m.id === modele) ?? offre.modeles.find((m) => m.id === offre.conseille) ?? offre.modeles[0];
-  const total = Math.max(0, retenu.xof + offre.options.filter((o) => o.etat === 'proposee' && coches[o.id]).reduce((n, o) => n + o.xof, 0) - offre.deductionXof);
+  /* La consultation que CE modèle déduit (23 décembre 2026) : la sienne s'il la porte, sinon celle de l'offre. */
+  const deduction = Math.max(0, retenu.deductionXof ?? offre.deductionXof);
+  const total = Math.max(0, retenu.xof + offre.options.filter((o) => o.etat === 'proposee' && coches[o.id]).reduce((n, o) => n + o.xof, 0) - deduction);
   const p = (x: number) => (sansPrix ? '' : francs(x));
   return (
     <div className="tdd__tel">
@@ -283,7 +285,7 @@ function Apercu({ prenom, offre, choix, sansPrix }: {
           <span>{sansPrix ? '' : `+ ${francs(o.xof)}`}</span>
         </label>
       )))}
-      {offre.deductionXof > 0 && !sansPrix && <div className="tdd__tel-ligne"><span>Consultation déjà réglée</span><span>− {francs(offre.deductionXof)}</span></div>}
+      {deduction > 0 && !sansPrix && <div className="tdd__tel-ligne"><span>Consultation déjà réglée</span><span>− {francs(deduction)}</span></div>}
       {!sansPrix && <div className="tdd__tel-total"><span>Son total</span><span>{francs(total)}</span></div>}
       {offre.mot && <p className="tdd__doux tdd__petit">« {offre.mot} »</p>}
       <span className="tdd__tel-valider" aria-hidden="true">Valider</span>

@@ -45,7 +45,7 @@
  * cinq minutes pour l'argent que sa page n'a pas apporté. Voir plus bas.
  */
 
-const VERSION = '2026-12-18-c · la séance prend sa part de l’acompte, une venue d’après n’est jamais la séance (Rubis, lot 3b)';
+const VERSION = '2026-12-23-a · la consultation réglée ne se déduit que du modèle qui la porte : le Nouveau départ seul, dans une échelle de voies (Rubis)';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -363,6 +363,10 @@ export type LigneDuModele = {
 export type ModeleDuDevis = {
   id: string; nom: string; xof: number; dureeMin?: number; maison?: string; image?: string;
   lignes?: LigneDuModele[]; remiseXof?: number; remiseNom?: string; contenu?: string[]; prestations?: string[];
+  /** LA CONSULTATION RÉGLÉE QUE CE MODÈLE DÉDUIT (Rubis, 23 décembre 2026) : posée,
+      elle remplace celle de l'offre pour ce modèle (0 : rien à déduire). Dans
+      une échelle de voies, seul le Nouveau départ la porte. */
+  deductionXof?: number;
 };
 /** UNE OPTION DU CATALOGUE : son prix pour SA longueur, et son état. */
 export type OptionDuDevis = { id: string; nom: string; xof: number; etat: 'proposee' | 'incluse'; dureeMin?: number };
@@ -527,7 +531,8 @@ export function lignesDuChoix(o: OffreDuDevis | undefined, c: ChoixDeLaCliente |
   }
   const remiseXof = entiere ? entiere.remiseXof : 0;
   const brut = lignes.reduce((s, l) => s + netDeLaLigne(l), 0);
-  const deduite = Math.min(Math.max(0, Math.round(brut) - remiseXof), Math.max(0, Math.round(Number(consultationRegleeXof) || 0)));
+  const reglee = v.modele.deductionXof != null ? deductionDuModele(o, v.modele) : Math.max(0, Math.round(Number(consultationRegleeXof) || 0));
+  const deduite = Math.min(Math.max(0, Math.round(brut) - remiseXof), reglee);
   const libelle = entiere
     ? [deduite > 0 ? LIBELLE_DE_LA_CONSULTATION_DEDUITE : '', remiseXof > 0 ? entiere.remiseNom || 'Remise' : ''].filter(Boolean).join(' · ')
     : '';
@@ -554,7 +559,15 @@ export function totalDeLOffre(o: OffreDuDevis | undefined, c: ChoixDeLaCliente |
   const v = choixValable(o, c);
   if (!v) return 0;
   const brut = Math.round(v.modele.xof) + v.options.reduce((s, x) => s + Math.round(x.xof), 0);
-  return Math.max(0, brut - Math.max(0, Math.round(Number(o?.deductionXof) || 0)));
+  return Math.max(0, brut - deductionDuModele(o, v.modele));
+}
+
+/** LA CONSULTATION QUE CE MODÈLE DÉDUIT (23 décembre 2026) : la sienne s'il en
+    porte une (0 compris), sinon celle de l'offre, la même pour tous. Sans
+    modèle, celle de l'offre. */
+export function deductionDuModele(o: OffreDuDevis | undefined, m: ModeleDuDevis | undefined): number {
+  const d = m && m.deductionXof != null ? m.deductionXof : o?.deductionXof;
+  return Math.max(0, Math.round(Number(d) || 0));
 }
 
 /** La durée : le modèle, plus les options qu'elle paie ou qu'on lui inclut. */
@@ -666,6 +679,8 @@ export function pageDuDevisEnDirect(o: {
          et les prestations de sa séance (pour lire ses places libres). */
       ...(Array.isArray(m.contenu) && m.contenu.length ? { contenu: m.contenu.slice(0, 12).map((x) => texteCourt(x, 120)).filter(Boolean) } : {}),
       ...(Array.isArray(m.prestations) && m.prestations.length ? { prestations: m.prestations.slice(0, 12).map((x) => texteCourt(x, 80)).filter(Boolean) } : {}),
+      /* La consultation que ce modèle déduit, s'il la porte lui-même (Rubis, 23 décembre 2026). */
+      ...(m.deductionXof != null ? { deductionXof: Math.max(0, Math.round(Number(m.deductionXof) || 0)) } : {}),
     })),
     options: (offre?.options ?? []).map((x) => ({ id: x.id, nom: x.nom, xof: Math.round(x.xof), etat: x.etat, dureeMin: Math.round(Number(x.dureeMin) || 0) })),
     ...(offre?.locks ? { locks: Math.round(offre.locks) } : {}),
@@ -679,7 +694,7 @@ export function pageDuDevisEnDirect(o: {
     /* CE QU'ELLE PEUT AJOUTER ELLE-MÊME POUR VOIR SON TOTAL BOUGER : les prix
        reçus, et la déduction. Ce n'est pas un montant qu'elle décide — la
        fonction recalcule tout au « Valider ». */
-    deductionXof: Math.max(0, Math.round(Number(offre?.deductionXof) || 0)),
+    deductionXof: deductionDuModele(offre, v?.modele),
     totalXof: totalDeLOffre(offre, choix),
     dureeMin: dureeDeLOffre(offre, choix),
     ...(v ? { modele: v.modele.id } : {}),

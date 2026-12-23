@@ -262,7 +262,7 @@ dit('E3 un nom sans ces mots ne bouge pas', 'Rituel du banc (lavage doux)', mots
     [/String\(x\.data\?\.status \?\? ''\) !== 'annulé'/.test(corps), /=== 'honoré'\) return;/.test(corps),
       /if \(a\.depositConfirmed === true && deja !== piece\.id\) return;/.test(corps), /depositSurLeDevis: piece\.id/.test(corps),
       /q = q\.eq\('updated_at', r\.updated_at\)/.test(corps), /String\(p\?\.method \?\? ''\) !== 'Avoir'/.test(corps)]);
-  dit('G12 la fonction change de version', true, /const VERSION = '2026-12-18-c/.test(fn));
+  dit('G12 la fonction change de version (au moins celle du lot 3b)', true, (fn.match(/const VERSION = '([^']+)'/)?.[1] ?? '') >= '2026-12-18-c');
 
   /* Lot 3b : le câblage des venues d'après. */
   const fen = lis('src/apps/trone/routes/clients/_shared.tsx');

@@ -38,7 +38,11 @@ export type LigneEcrite = {
   /** LA REMISE DE LA LIGNE (23 décembre 2026) : le brut de la ligne, sa remise en francs (`xof` = `brut` − `remise`), et son mot (« − 50 % ») */
   brut?: number; remise?: number; remiseDit?: string;
 };
-export type PropositionEcrite = { nom: string; total: number; remise: number; net: number; lignes: LigneEcrite[] };
+export type PropositionEcrite = {
+  nom: string; total: number; remise: number; net: number; lignes: LigneEcrite[];
+  /** ce que la consultation réglée déduit de CETTE proposition (23 décembre 2026 : le Nouveau départ seul, dans une échelle) */
+  consultationDeduite?: number;
+};
 export type FicheDite = { k: string; t: string; d: string; e: string };
 
 /** Les faits que le moteur rend (`vueRubis(...).aEcrire`). */
@@ -253,9 +257,14 @@ export function offreDeRubis(f: FaitsDeRubis, o: {
 }): OffreDeRubis | null {
   if (!f.aDevis || f.propositions.length < 2) return null;
   const reglee = Math.max(0, Math.round(Number(f.consultationReglee) || 0));
+  /* LA CONSULTATION NE SE DÉDUIT QUE DE CERTAINES PROPOSITIONS (23 décembre 2026) : quand le moteur dit, proposition par
+     proposition, ce qu'elle déduit et que ce n'est pas la même chose partout (le Nouveau départ seul, dans une échelle), chaque
+     modèle porte sa propre `deductionXof` et l'offre n'en porte pas de globale. Sinon, comme avant : une déduction pour tous. */
+  const deduiteDe = (p: PropositionEcrite) => Math.min(p.consultationDeduite != null ? Math.max(0, Math.round(p.consultationDeduite)) : reglee, Math.max(0, Math.round(p.net)));
+  const parModele = f.propositions.some((p) => deduiteDe(p) !== Math.min(reglee, Math.max(0, Math.round(p.net))));
   let n = 0;
   const modeles = f.propositions.map((p, rang) => {
-    const deduite = Math.min(reglee, Math.max(0, Math.round(p.net)));
+    const deduite = deduiteDe(p);
     const lignes = lignesDuDevis(p, { cible: o.cible, id: () => `o${++n}`, consultationDeduite: deduite, jour: o.jour })
       .map(({ id: _id, ...l }) => l);
     const remise = Math.max(0, Math.round(p.remise));
@@ -263,6 +272,7 @@ export function offreDeRubis(f: FaitsDeRubis, o: {
       id: idDeLaProposition(rang), nom: p.nom, xof: Math.max(0, Math.round(p.net)),
       dureeMin: p.lignes.filter((l) => l.w === 0 && !l.produit && !l.deduit).reduce((s, l) => s + (l.minutes || 0), 0),
       lignes,
+      ...(parModele ? { deductionXof: deduite } : {}),
       ...(remise > 0 ? { remiseXof: remise, remiseNom: f.remise?.nom || 'Remise' } : {}),
       contenu: p.lignes.map(ligneDitePourElle).slice(0, 12),
       prestations: seanceDesLignes(lignes),
@@ -279,7 +289,7 @@ export function offreDeRubis(f: FaitsDeRubis, o: {
     ...(compte && f.calibre ? { calibre: f.calibre } : {}),
     ...(f.remise ? { mot: f.remise.code ? `Votre code ${f.remise.code} est compté.` : 'Votre remise est comptée.' } : {}),
     places: o.places.filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.jour) && /^\d{2}:\d{2}$/.test(x.heure)).slice(0, 3).map((x) => ({ jour: x.jour, heure: x.heure })),
-    ...(reglee > 0 ? { deductionXof: reglee } : {}),
+    ...(reglee > 0 && !parModele ? { deductionXof: reglee } : {}),
     acomptePct: ACOMPTE_DE_RUBIS_PCT,
   };
 }
@@ -290,6 +300,8 @@ export type OffreDeRubis = {
   modeles: {
     id: string; nom: string; xof: number; dureeMin: number;
     lignes: Omit<InvoiceLine, 'id'>[]; remiseXof?: number; remiseNom?: string; contenu: string[]; prestations: string[];
+    /** la consultation réglée que CE modèle déduit (0 : rien) ; absente, c'est celle de l'offre */
+    deductionXof?: number;
   }[];
   options: never[];
   propositions: true;

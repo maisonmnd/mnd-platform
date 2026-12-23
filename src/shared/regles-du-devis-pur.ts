@@ -84,6 +84,7 @@ export function reglesDuDevis(s: SourcesDesRegles): SectionDesRegles[] {
         'L’ordre des gestes : le shampoing, la réparation, puis la reprise des racines.',
         'Une création après un défaisage porte quatre gestes : le défaisage, le shampoing, la création, la reprise des racines. Son total les additionne tous.',
         'Nouveau projet : la consultation prise dans les 30 jours se déduit d’elle-même, une seule fois. Un toucher sur « Consultation réglée » la retire si elle n’a pas été réglée.',
+        'Réparer ou recommencer : la consultation ne se déduit que du Nouveau départ, jamais d’une réparation.',
         'Défaisage et création : deux journées. La place choisie est celle du défaisage ; la création se pose ensuite au Carnet.',
         'Elle change d’avis : « Le chemin », puis « Recommencer ». La Création s’ouvre avec ses réponses, et « Revenir à la réparation » la ramène.',
         'Un devis par consultation.',

@@ -19,7 +19,7 @@ import {
 } from '../src/shared/devis-en-direct-pur';
 import {
   choixValable, dureeDeLOffre, etatDuDevisEnDirect, jetonDuParametreDuDevis, lignesDuChoix, pageDuDevisEnDirect,
-  parametreDuDevis, totalDeLOffre, acompteAttendu, placeEncoreTenue, totalDeLaPieceDuDevis, lignesDuModele,
+  parametreDuDevis, totalDeLOffre, acompteAttendu, placeEncoreTenue, totalDeLaPieceDuDevis, lignesDuModele, deductionDuModele,
   type OffreDuDevis,
 } from '../src/shared/devis-en-direct';
 import { peutEtreRemis, peutEtreRemisAuFauteuil } from '../src/shared/devis-remis-pur';
@@ -242,6 +242,21 @@ dit('sa page dit ce que chaque proposition contient', ['Reprise des racines', 'S
 dit('sa page sait les prestations de sa seance', ['sv-reprise'], pageProp.modeles[1].prestations);
 dit('sa page ne recoit pas les lignes de la piece', false, JSON.stringify(pageProp).includes('"lignes"') || JSON.stringify(pageProp).includes('remiseXof'));
 dit('la conseillee est dite', [false, true, false], pageProp.modeles.map((m) => !!m.conseille));
+
+/* ── LA CONSULTATION NE SE DÉDUIT QUE DU MODÈLE QUI LA PORTE (Rubis, 23 décembre 2026) ──
+   Dans une échelle de voies, le Nouveau départ seul la déduit : chaque modèle
+   porte sa `deductionXof` (0 : rien), l'offre n'en porte pas de globale. */
+const { deductionXof: _globale, ...sansGlobale } = propositions;
+const voies: OffreDuDevis = { ...sansGlobale, modeles: propositions.modeles.map((m, i) => ({ ...m, deductionXof: i === 2 ? 10_000 : 0 })) };
+dit('un modele qui porte sa deduction la deduit seul', [0, 0, 10_000], voies.modeles.map((m) => deductionDuModele(voies, m)));
+dit('sans deduction propre, celle de l offre vaut pour tous', [10_000, 10_000, 10_000], propositions.modeles.map((m) => deductionDuModele(propositions, m)));
+dit('un modele a zero ne deduit rien, meme si l offre en porte une', 0, deductionDuModele(propositions, { ...propositions.modeles[0], deductionXof: 0 }));
+dit('le total de la page suit le modele touche', [30_000, 43_000, 50_000], ['p1', 'p2', 'p3'].map((id) => totalDeLOffre(voies, { modele: id })));
+dit('la piece aussi : rien pour une reparation, la consultation pour le nouveau depart', [0, 10_000], [lignesDuChoix(voies, { modele: 'p2' }, 10_000).deductionXof, lignesDuChoix(voies, { modele: 'p3' }, 10_000).deductionXof]);
+dit('la piece du nouveau depart vaut ce que sa page a montre', totalDeLOffre(voies, { modele: 'p3' }), (() => { const x = lignesDuChoix(voies, { modele: 'p3' }, 10_000); return totalDeLaPieceDuDevis(x.lignes, 0, x.deductionXof + x.remiseXof); })());
+const pageVoies = pageDuDevisEnDirect({ devis: { id: 'p10', status: 'envoyée', clientName: 'Awa Sossou', devisDuFauteuil: voies, choixDeLaCliente: { modele: 'p3', options: [] }, lienDuDevis: { jeton: 'abcdefghjkmnpq', creeLe: '2026-12-23T10:00:00Z' } }, maintenant: new Date('2026-12-23T10:00:00Z') });
+dit('sa page porte la deduction de chaque modele, et celle de son choix', [[0, 0, 10_000], 10_000], [pageVoies.etat === 'introuvable' ? null : pageVoies.modeles.map((m) => m.deductionXof), pageVoies.etat === 'introuvable' ? null : pageVoies.deductionXof]);
+dit('sans choix, la page dit la deduction de l offre, et une page d avant ne change pas', [10_000, undefined], [pageProp.etat === 'introuvable' ? null : pageProp.deductionXof, pageProp.etat === 'introuvable' ? null : pageProp.modeles[0].deductionXof]);
 
 /* ── LA FONCTION ───────────────────────────────────────────────────────── */
 const fn = lis('supabase/functions/devis-en-direct/index.ts');

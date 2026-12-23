@@ -150,13 +150,21 @@ export default function App() {
   /* LE TOTAL QU'ELLE VOIT BOUGER : les prix reçus, la déduction, rien
      d'autre. La fonction les recalcule au « Valider ». */
   const p = page && page.etat !== 'introuvable' ? page : null;
+  /* LA CONSULTATION QUE SON CHOIX DÉDUIT (23 décembre 2026) : celle du modèle
+     touché s'il la porte (le Nouveau départ seul, dans une échelle de voies),
+     sinon celle de la page, la même pour tous. */
+  const deductionVue = useMemo(() => {
+    if (!p || p.etat !== 'devis') return p?.deductionXof ?? 0;
+    const m = p.modeles.find((x) => x.id === (modele || p.modele));
+    return Math.max(0, m?.deductionXof ?? p.deductionXof ?? 0);
+  }, [p, modele]);
   const total = useMemo(() => {
     if (!p || p.etat !== 'devis') return p?.totalXof ?? 0;
     const m = p.modeles.find((x) => x.id === (modele || p.modele));
     const choisis = p.options.filter((o) => o.etat === 'incluse' || options.includes(o.id));
     const brut = (m?.xof ?? 0) + choisis.reduce((s, o) => s + o.xof, 0);
-    return Math.max(0, brut - (p.deductionXof ?? 0));
-  }, [p, modele, options]);
+    return Math.max(0, brut - deductionVue);
+  }, [p, modele, options, deductionVue]);
 
   const duree = useMemo(() => {
     if (!p) return 0;
@@ -248,8 +256,8 @@ export default function App() {
           {page.mot ? <p className="dv-remarque">La Maison : {page.mot}</p> : null}
 
           <div className="dv-lignes">
-            {(page.deductionXof ?? 0) > 0 && (
-              <div className="dv-ligne"><span>Consultation déjà réglée <em>déduite</em></span><span>− {francs(page.deductionXof ?? 0)}</span></div>
+            {deductionVue > 0 && (
+              <div className="dv-ligne"><span>Consultation déjà réglée <em>déduite</em></span><span>− {francs(deductionVue)}</span></div>
             )}
             <div className="dv-ligne fort"><span>Votre devis</span><span>{francs(total)}</span></div>
             {duree > 0 && <div className="dv-ligne dv-doux"><span>Durée</span><span>{minutesDites(duree)}</span></div>}

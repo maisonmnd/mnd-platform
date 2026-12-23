@@ -775,7 +775,20 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
       dit('8c3 … un toucher la retire', 0, avecP({ koko: false }).consultationDeduite);
       dit('8c4 … aucune consultation à l agenda : rien ne se déduit seul', 0, f.consultationDeduite);
       dit('8c5 … un suivi ne la déduit pas de lui-même', 0, faitsDe({ ...SUIVI, issue: 'choisit', choix: 1, date: 0 }, donnees(), prise).consultationDeduite);
-      dit('8c6 … le téléphone la reçoit déduite', 9000, offreDeRubis(avecP({}), { cible, jour: AUJOURDHUI, places: [] })?.deductionXof);
+      /* LA CONSULTATION NE SE DÉDUIT QUE DU NOUVEAU DÉPART (Yéman, 23 décembre 2026 : « à défalquer sur la proposition 4
+         uniquement ») : une réparation choisie ne déduit rien ; le téléphone porte la déduction sur ce seul modèle. */
+      const oP = offreDeRubis(avecP({}), { cible, jour: AUJOURDHUI, places: [] });
+      dit('8c6 … le téléphone la reçoit déduite, sur le Nouveau départ seul, sans déduction globale', [[0, 0, 0, 9000], undefined, 9000], [oP?.modeles.map((m) => m.deductionXof), oP?.deductionXof, oP ? f.propositions[3].net - totalDeLOffre(oP as OffreDuDevis, { modele: oP.modeles[3].id }) : null]);
+      dit('8c7 une réparation choisie ne déduit rien, même consultation prise', [0, true, 0], [avecP({ choix: 0 }).consultationDeduite, avecP({ choix: 0 }).aPayer === f.propositions[0].net, oP ? f.propositions[0].net - totalDeLOffre(oP as OffreDuDevis, { modele: oP.modeles[0].id }) : null]);
+      dit('8c8 … chaque proposition sait ce qu elle déduit', [0, 0, 0, 9000], avecP({}).propositions.map((p) => p.consultationDeduite));
+      dit('8c9 … l acompte de chaque carte se compte sur son net, la consultation ôtée du seul Nouveau départ', f.propositions.map((p, i) => Math.round((p.net - (i === 3 ? 9000 : 0)) * 0.3)),
+        (rend(scene, DV, prise) as any).marches.map((m: any) => Number(String(m.duree).replace(/.*Acompte /, '').replace(/\D/g, ''))));
+      dit('8c10 … le bouton le dit, et la note aussi', [true, true, true], (() => { const w = rend(scene, DV, prise) as any; return [w.aKoko, /^Consultation réglée · 9\u00A0000\u00A0F · sur le Nouveau départ$/.test(w.kokoLabel), / déduits du Nouveau départ seulement\.$/.test(w.calcul)]; })());
+      dit('8c11 … trois réparations sans Nouveau départ : rien ne se déduit, le bouton se tait', [0, 0, false, undefined], (() => {
+        const e: EtatRubis = { ...scene, choix: 0, koko: true, rep: { ...rep, f4_chemin: 'Réparer', f4_voies: ['Réparation douce', 'Réparation complète', 'Reconstruction intensive'] } };
+        const g2 = faitsDe(e, DV, prise); return [g2.consultationDeduite, g2.consultationReglee, (rend(e, DV, prise) as any).aKoko, offreDeRubis(g2, { cible, jour: AUJOURDHUI, places: [] })?.deductionXof];
+      })());
+      dit('8c12 … une création directe déduit toujours pour toutes ses propositions, comme avant', [9000, true], (() => { const c = avecP({ bilan: 0, locks: 100, choix: 0, rep: { f1_deja: 'À défaire' } }); const oc = offreDeRubis(c, { cible, jour: AUJOURDHUI, places: [] }); return [oc?.deductionXof, !!oc && oc.modeles.every((m) => m.deductionXof === undefined)]; })());
     }
     dit('8d1 le détox est dans les trois réparations, en plus, à son prix, jamais dit compris, et pas dans le nouveau départ', [[true, true, true, false], true, 0], [
       f.propositions.map((p) => p.lignes.filter((l) => l.id === 'PLT·20·C' && l.w === 0 && l.xof > 0).length === 1),
