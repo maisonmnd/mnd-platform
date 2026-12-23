@@ -21,6 +21,21 @@
 - **Vérification** : typecheck 0 ; `verifie-les-prix-rapides`, dont la comparaison avec le moteur de la Caisse sur plus de 300 cas ; parcours au navigateur, base factice, en 390 et 1280 px. Des 66 bancs qui lisent les fichiers touchés, onze sont rouges, à l'identique sur `origin/main`. Aucun essai sur la vraie base.
 - **Pas couvert** : les abonnements et les produits de la Gamme.
 
+## RÉPARER OU RECOMMENCER, DANS LA CONSULTATION : 23 décembre 2026, PAS ENCORE EN LIGNE (branche `claude/reparation-en-consultation` ; aucun SQL, aucun secret, aucun réglage, aucun modèle Meta ; le Trône seul)
+
+« Le client pense venir pour une réparation mais finalement switch pour une nouvelle création » (Yéman, 23 décembre 2026, après une vraie consultation : locks nées ailleurs, tracé à refaire, plus de volume).
+
+- **Le chemin.** La Restauration ouvre sur « Ce qu’elle veut », puis « Le chemin » : *Réparer*, *Comparer*, *Recommencer*. Rubis en suggère un et dit pourquoi. « Recommencer » ouvre la Création au nombre de locks souhaité, avec ses réponses ; « Revenir à la réparation » la ramène (`rep.f4_passage` garde ses locks d'aujourd'hui).
+- **Les voies.** Dès deux « Voies à comparer » (`f4_voies`), chaque proposition est une voie : réparation douce, complète, reconstruction intensive, nouveau départ. Le lavage et la reprise sont les mêmes partout. « Aucune » rend l'ancien devis à un seul protocole.
+- **Deux journées.** « Si il y a défaisage, c'est sur 1 journée et la création sur une autre journée » (Yéman). La place choisie est celle du défaisage, le lavage avec ; la création et la reprise passent en `semaine: 1`, dites « un autre jour », à poser au Carnet. Cela vaut aussi pour une Création directe avec des locks à défaire.
+- **Les prix.** Ceux du Catalogue. La création se compte sur les locks souhaitées, le défaisage sur les locks portées. Un prix convenu se pose pour elle seule, sur la question.
+- **Le détox, en plus.** « Le shampoing WÈWÈ détox n'est pas inclus, il est en addition, et je peux accorder une remise au besoin » (Yéman) : une ligne à son prix dans chaque réparation. « Pas de détox sur la nouvelle création, tous les locks seront défaits » : elle porte quatre gestes, additionnés, défaisage, shampoing, création, reprise.
+- **L'ordre des gestes.** « C'est toujours le shampoing d'abord, réparation et ensuite la reprise de racine » (Yéman). Avec un défaisage : défaisage, shampoing, création, reprise.
+- **Le défaisage garde sa règle du 18 novembre** : 80 000 F × le coefficient du calibre, sur les locks à défaire (78 locks : 64 000 F). Le prorata, 800 F la lock, a été essayé puis écarté le jour même (Yéman : « je ne veux pas perdre de l'argent »).
+- **La consultation déduite.** « Dans le nouveau projet il ne faut pas oublier de déduire le prix de la consultation » (Yéman). La consultation trouvée à l'agenda (30 jours, pas encore déduite) se déduit d'elle-même d'une création ou d'un devis qui propose le nouveau départ, une seule fois ; un toucher la retire.
+- **Le bilan de réparation.** Zone, ce que nous avons vu, notre solution : à l'écran et dans les points du bilan remis. Si elle recommence, il ne promet plus de réparation.
+- **Bancs.** `verifie-rubis`, sections 8a et 8b ; `banc-rubis`, sections 14 et 15 (`BANC_CHROME` donne le chemin de Chrome sur un autre poste).
+
 ## LA FACTURE SÉPARE LE RENDEZ-VOUS, LE REPAS ET LES PRODUITS — 22 décembre 2026, EN LIGNE (aucun SQL, aucun secret, aucun réglage, aucun modèle Meta ; `src/shared/groupes-de-facture-pur.ts`, `src/shared/pdf.ts`, `src/shared/pdf-de-la-piece-pur.ts`, `src/shared/billet-regle-pur.ts` et `src/apps/trone/routes/vente/pdf-de-la-piece.ts` @ 77bcd0416 ; `terminer-et-regler` v36, version `2026-12-22-a` ; Trône et site public (`revelateur`) publiés, build 20261222010505, servis)
 
 « Faire la différence sur la facture. Bien faire part des choses entre le RDV et le repas, et les produits. Avec des sous-totaux et un grand total » (Yéman, 22 décembre 2026, devant la facture MND-2026-0213).

@@ -248,14 +248,14 @@ function LesChamps({ v }: Zone) {
               <label style={st('display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;font-size:14px;color:#4A4D6B')}>
                 {ch.prixNom}
                 <span style={st('display:flex;gap:6px;align-items:center')}>
-                  <input type="number" inputMode="numeric" min="0" max="300000" step="500" value={ch.prixVal ?? ''} onChange={ch.onPrix} style={st('width:120px;font:inherit;font-size:18px;text-align:right;padding:6px 10px;min-height:48px;box-sizing:border-box;border:1px solid #1E2150;border-radius:3px;background:#FFFFFF;color:#131532;font-variant-numeric:tabular-nums')} />
+                  <input type="number" inputMode="numeric" min="0" max="900000" step="500" value={ch.prixVal ?? ''} onChange={ch.onPrix} style={st('width:120px;font:inherit;font-size:18px;text-align:right;padding:6px 10px;min-height:48px;box-sizing:border-box;border:1px solid #1E2150;border-radius:3px;background:#FFFFFF;color:#131532;font-variant-numeric:tabular-nums')} />
                   F
                 </span>
               </label>
               {ch.aChange ? (
                 <>
                   <span style={st('font-size:14px;font-weight:500;color:#7C4C2C')}>{ch.prixQui}</span>
-                  <button type="button" onClick={ch.pourToutes} style={st('font:inherit;font-size:14px;font-weight:500;min-height:48px;padding:6px 14px;border-radius:3px;border:1px solid #7B82AD;background:#FFFFFF;color:#131532')}>Garder pour toutes</button>
+                  {ch.aToutes ? <button type="button" onClick={ch.pourToutes} style={st('font:inherit;font-size:14px;font-weight:500;min-height:48px;padding:6px 14px;border-radius:3px;border:1px solid #7B82AD;background:#FFFFFF;color:#131532')}>Garder pour toutes</button> : null}
                   <button type="button" onClick={ch.remets} style={st('font:inherit;font-size:14px;font-weight:500;min-height:48px;padding:6px 14px;border-radius:3px;border:1px solid #7B82AD;background:#FFFFFF;color:#131532')}>{ch.remetsLabel}</button>
                 </>
               ) : null}
@@ -295,12 +295,14 @@ function SesPropositions({ v, telephone }: AvecTelephone) {
               ))}
             </div>
           ) : null}
+          {v.aPresets ? (
           <div style={st('display:flex;flex-wrap:wrap;gap:8px;align-items:center')}>
             <span style={st('font-size:14px;font-weight:500;margin-right:2px')}>Envoyer</span>
             {(v.presets || []).map((ps: any, i: number) => (
               <button key={i} type="button" onClick={ps.on} style={st(ps.style)}>{ps.t}</button>
             ))}
           </div>
+          ) : null}
         </div>
         <button type="button" onClick={v.onAjuste} style={st(v.ajusteStyle)}>{v.ajusteLabel}</button>
       </div>
@@ -555,6 +557,18 @@ function LeBilanRemis({ v }: Zone) {
               <span key={i} style={st('font-size:14px;border:1px solid #E3DACB;border-radius:3px;padding:5px 10px')}>{dc.t}</span>
             ))}
           </div>
+        </div>
+      ) : null}
+      {v.docAReparation ? (
+        <div style={st('display:flex;flex-direction:column;gap:12px')} data-rubis-reparation="">
+          <div style={st("border-top:1px solid #E3DACB;padding-top:20px;font-family:'Cormorant Garamond','MND Fon',serif;font-weight:300;font-size:32px;line-height:1.1")}>Votre bilan de réparation</div>
+          {(v.docReparation || []).map((dr: any, i: number) => (
+            <div key={i} style={st('display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:2px 24px;border-bottom:1px solid #F0EADF;padding:9px 0;font-size:15px;line-height:1.45')}>
+              <span style={st('font-weight:500')}>{dr.ou}</span>
+              <span style={st('color:#4A4D6B')}>{dr.vu}</span>
+              <span>{dr.fait}</span>
+            </div>
+          ))}
         </div>
       ) : null}
       <div style={st('display:flex;flex-wrap:wrap;gap:40px 48px')}>

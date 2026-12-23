@@ -33,6 +33,8 @@ export type LigneEcrite = {
   id: string; nom: string; clair: string; n: number; u: number; xof: number; w: number;
   ven: boolean; ws: number[] | null; deduit: boolean; produit: boolean; chezElle: boolean;
   forfait: boolean; minutes: number; dit: string; contient: string[] | null;
+  /** la création d'après un défaisage : une autre journée (`w` = 1, le jour se choisit au Carnet) */
+  autreJour?: boolean;
 };
 export type PropositionEcrite = { nom: string; total: number; remise: number; net: number; lignes: LigneEcrite[] };
 export type FicheDite = { k: string; t: string; d: string; e: string };
@@ -53,7 +55,7 @@ export type FaitsDeRubis = {
   consultationReglee?: number;
   relance: boolean; verdict: string; verdictTitre: string; priorite: string;
   messageDevis: string; messageRelance: string;
-  doc: { tete: { k: string; v: string }[]; jauges: JaugeBilan[]; constat: string[]; lavage: FicheDite[]; hydratation: FicheDite[]; suite: { k: string; v: string }[]; prochaine: string };
+  doc: { tete: { k: string; v: string }[]; jauges: JaugeBilan[]; constat: string[]; reparation?: string[]; lavage: FicheDite[]; hydratation: FicheDite[]; suite: { k: string; v: string }[]; prochaine: string };
 };
 
 const LONGUEURS = ['court', 'mi-long', 'long'] as const;
@@ -124,7 +126,7 @@ export function lignesDuDevis(p: PropositionEcrite, o: {
     const entier = l.xof === l.u * l.n;
     const qty = l.deduit || !entier ? 1 : Math.max(1, l.n);
     const unitXof = l.deduit ? 0 : entier ? l.u : l.xof;
-    const quand = l.deduit ? 'avant la création, déduit de la création' : l.ven ? 'à chaque venue' : l.w > 0 ? `dans ${l.w} semaines` : '';
+    const quand = l.deduit ? 'avant la création, déduit de la création' : l.ven ? 'à chaque venue' : l.autreJour ? 'un autre jour' : l.w > 0 ? `dans ${l.w} semaines` : '';
     const clair = [pareil(l.clair, label) ? '' : l.clair, l.dit, quand].filter(Boolean).join(' · ');
     return [{
       id: o.id(), label, qty, unitXof, discountPct: 0,
@@ -223,7 +225,7 @@ export function rangDeLaProposition(id: string | undefined | null, combien: numb
 function ligneDitePourElle(l: LigneEcrite): string {
   const nom = majuscule((l.clair || l.nom).trim());
   const combien = l.dit ? ` · ${l.dit}` : l.n > 1 ? ` × ${l.n}` : '';
-  const quand = l.deduit ? ' · avant la création, déduit' : l.ven ? ' · à chaque venue' : l.w > 0 ? ` · dans ${l.w} semaines` : '';
+  const quand = l.deduit ? ' · avant la création, déduit' : l.ven ? ' · à chaque venue' : l.autreJour ? ' · un autre jour' : l.w > 0 ? ` · dans ${l.w} semaines` : '';
   return `${nom}${combien}${quand}`;
 }
 
@@ -450,7 +452,7 @@ export function bilanDeRubis(f: FaitsDeRubis, o: {
     ...(o.apptId ? { apptId: o.apptId } : {}),
     ...(prochaine ? { prochaineVisite: prochaine } : {}),
     jauges: f.doc.jauges.map((j) => ({ nom: j.nom, note: j.note, valeur: Math.max(1, Math.min(5, Math.round(j.valeur))) })),
-    points: [tete, ...f.doc.constat].filter(Boolean),
+    points: [tete, ...f.doc.constat, ...(f.doc.reparation ?? [])].filter(Boolean),
     rituel,
     ...(f.doc.constat.length ? { diagnostic: f.doc.constat.join('. ') + '.' } : {}),
     resume,

@@ -697,5 +697,113 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
   dit('7a18 aucun mot interdit dans un devis fait à la main', [], chainesDe({ doc: fm.doc, messageDevis: fm.messageDevis, propositions: fm.propositions.map((p) => p.lignes.map((l) => [l.nom, l.clair, l.dit])) }).filter((m) => INTERDITS.test(m)));
 }
 
+/* ══ 8 · RÉPARER OU RECOMMENCER (23 décembre 2026) ══════════════════════
+   Des locks nées ailleurs, un tracé à refaire, plus de volume : quatre voies
+   à comparer, chacune son geste, le même lavage et la même reprise. */
+{
+  const PRIX: Record<string, number> = { 'PLT·05·ESS·C': 10000, 'ATL·II·L': 25000, 'sv-finfin-legere': 20000, 'ATL·IV·GBE·C': 60000, 'ATL·IV·GBP·C': 90000, 'ATL·I·MED': 105000, 'PLT·45·STD': 30000 };
+  const L = { ...L0 } as Record<string, any>;
+  for (const [k, x] of Object.entries(PRIX)) L[k] = { ...L[k], p: [x, x, x] };
+  const DV = donnees(L as typeof L0);
+  const rep = {
+    f4_nees: 'Ailleurs', f4_souhaits: ['Plus de volume', 'Refaire le tracé', 'Des locks de même taille'], f4_cible: 100,
+    f4_trace_actuel: 'Inexistant', f4_trace: 'Écailles', f4_tailles: 'Très inégales', f4_rallonges: 'Se défont', f4_lachees: 4,
+    f4_fragiles: ['Tempes'], f4_residus: ['Arrière'], lavage_maison: 'Essentiel',
+  };
+  const scene: EtatRubis = { client: 'c-k', bilan: 3, locks: 78, longueur: 1, temps: 3, issue: 'choisit', choix: 3, date: 0, rep };
+  const f = faitsDe(scene, DV);
+  const v = rend(scene, DV);
+  const ids = (i: number) => f.propositions[i]?.lignes.map((l) => l.id);
+  dit('8a1 quatre voies, dans l ordre, sans rien toucher', ['Réparation douce', 'Réparation complète', 'Reconstruction intensive', 'Nouveau départ'], f.propositions.map((p) => p.nom));
+  dit('8a2 les trois réparations : le geste, plus le même lavage et la même reprise', [70000, 110000, 140000], f.propositions.slice(0, 3).map((p) => p.total));
+  dit('8a3 un défaisage ne se répare jamais : il n est que dans le nouveau départ', [false, false, false, true], [0, 1, 2, 3].map((i) => !!ids(i)?.includes('PLT·45·STD')));
+  dit('8a4 la création suit les locks voulues (100, Médium), et le dit', [true, '100 locks'], [!!ids(3)?.includes('ATL·I·MED'), v.marches[3].groupes.flatMap((g: any) => g.lignes).map((l: any) => `${l.t} ${l.pq}`).join(' ').match(/100 locks/)?.[0]]);
+  dit('8a5 un autre tracé, plus de volume : le nouveau départ est conseillé', 3, f.conseillee);
+  dit('8a6 sans tracé ni volume à changer : les réparations seules, jamais le nouveau départ', ['Réparation douce', 'Réparation complète', 'Reconstruction intensive'],
+    faitsDe({ ...scene, choix: 0, rep: { ...rep, lavage_maison: undefined, f4_souhaits: ['Garder ses locks'], f4_trace_actuel: 'Net', f4_trace: undefined, f4_cible: undefined } }, DV).propositions.map((p) => p.nom));
+  dit('8a7 « Aucune » rend la consultation d avant', ['Essentiel'], faitsDe({ ...scene, choix: 0, rep: { ...rep, f4_voies: ['Aucune'], f4_protocole: 'Légère' } }, DV).propositions.slice(0, 1).map((p) => p.nom));
+  dit('8a14 défaire un jour, créer un autre : le lavage avec le défaisage, la reprise avec la création', [['PLT·45·STD', 0], ['PLT·05·ESS·C', 0], ['ATL·I·MED', 1], ['ATL·II·L', 1]],
+    f.propositions[3].lignes.map((l) => [l.id, l.w] as [string, number]).sort((a, b) => a[1] - b[1] || (a[0] === 'PLT·45·STD' || a[0] === 'ATL·I·MED' ? -1 : 1)));
+  {
+    const ls = lignesDuDevis(f.propositions[3], { cible, id: () => 'l' });
+    dit('8a15 … la place choisie est celle du défaisage seul, la création dite « un autre jour »', [false, true, 1], [
+      seanceDesLignes(ls).some((x) => ls.find((l) => l.serviceId === x && /100 locks/.test(l.enClair ?? ''))), ls.some((l) => /un autre jour/.test(l.enClair ?? '')), ls.find((l) => /100 locks/.test(l.enClair ?? ''))?.semaine]);
+    const f1 = faitsDe({ ...scene, bilan: 0, locks: 100, choix: 0, rep: { f1_deja: 'À défaire' } }, DV);
+    dit('8a16 … la même règle quand elle vient droit en création', [true, true], [f1.propositions.every((p) => p.lignes.filter((l) => l.id.startsWith('PLT·45')).every((l) => l.w === 0)), f1.propositions.every((p) => p.lignes.filter((l) => /ATL·I·|FFT·I·/.test(l.id)).every((l) => l.w === 1))]);
+    dit('8a17 … sans défaisage, la création reste le jour même', true, faitsDe({ ...scene, bilan: 0, locks: 100, choix: 0, rep: { f1_deja: 'Jamais' } }, DV).propositions.every((p) => p.lignes.filter((l) => /ATL·I·|FFT·I·/.test(l.id)).every((l) => l.w === 0)));
+    dit('8a18 nulle part « dans 1 semaines »', [], chainesDe({ v: rend(scene, DV), f }).filter((m) => /1 semaines\b/.test(m) && !/1[0-9] semaines/.test(m)).slice(0, 3));
+  }
+  const reduit = faitsDe({ ...scene, prixO: { 'ATL·I·MED': 100000 } }, DV);
+  dit('8a8 un prix convenu pour elle seule baisse sa voie, pas les autres', [70000, 110000, 140000, f.propositions[3].total - 5000], reduit.propositions.map((p) => p.total));
+  dit('8a9 le bilan de réparation : où, vu, fait', [
+    'Arrière : des résidus dans les locks. Locks défaites, puis shampoing, avant la création.',
+    'Cheveux ajoutés : la greffe se défait : 4 locks relâchées. Défaites, puis recréées.',
+    'Tailles : des locks très inégales. Des locks de même taille dans la création.',
+    'Tempes : des locks fragiles. À ménager, du défaisage à la création.',
+    'Tracé : tracé inexistant. Nouveau tracé en écailles : avec le nouveau départ.',
+    'Volume : 78 locks aujourd’hui. 100 locks : avec le nouveau départ.',
+  ], f.doc.reparation);
+  const offre = offreDeRubis(f, { cible, jour: AUJOURDHUI, places: PLACES.map((x) => ({ jour: x.iso, heure: x.heure })) });
+  dit('8a13 rien de plus à répondre : lavage et reprise se posent seuls, au même prix', [70000, 110000, 140000], faitsDe({ ...scene, rep: { ...rep, lavage_maison: undefined } }, DV).propositions.slice(0, 3).map((p) => p.total));
+  dit('8a10 son téléphone reçoit les quatre voies et trois places', [4, 3], [(offre as any)?.propositions?.length ?? (offre as any)?.modeles?.length, (offre as any)?.places?.length]);
+  /* Elle change d'avis : venue réparer, elle recommence, puis revient. */
+  {
+    let etat: EtatRubis = { ...scene, temps: 1, issue: null, choix: null, date: null, bloc: 1, prixO: { 'ATL·I·MED': 100000 } };
+    const ctxP = contexte({ pose: (m) => { etat = { ...etat, ...m } as EtatRubis; } });
+    const touche = (debut: string) => { const ch = (rend(etat, DV, ctxP) as any).champs.flatMap((c: any) => c.options).find((o: any) => o.t === debut); ch.on(); };
+    dit('8b1 « Comparer » est suggéré, et dit pourquoi', ['Suggéré', 'Tracé à refaire · Plus de volume · Tailles inégales · Greffes à reprendre'], (() => { const c = (rend(etat, DV, ctxP) as any).champs.find((x: any) => x.label === 'Le chemin'); return [c.tag, c.note]; })());
+    const avant = { ...(etat.rep as object) };
+    touche('Réparer');
+    dit('8b2 « Réparer » : trois réparations', ['Réparation douce', 'Réparation complète', 'Reconstruction intensive'], faitsDe({ ...etat, temps: 2 }, DV).propositions.map((p) => p.nom));
+    touche('Recommencer');
+    const g = faitsDe({ ...etat, temps: 2 }, DV);
+    dit('8b3 « Recommencer » : la Création, 100 locks, le prix convenu gardé', [0, 100, 78, 'Réparation, puis Nouveau projet'], [etat.bilan, etat.locks, (etat.rep as any).f4_passage, g.court]);
+    const l0 = g.propositions[0].lignes;
+    dit('8b4 … son devis défait puis crée, sans réparation', [30000, 100000, false], [l0.find((l) => l.id === 'PLT·45·STD')?.xof, l0.find((l) => l.id === 'ATL·I·MED')?.xof, g.propositions.some((p) => p.lignes.some((l) => LIGNES_DE_RUBIS[l.id]?.[0] === 'Réparation'))]);
+    dit('8b5 … son bilan suit, sans plus promettre de réparation', [6, false], [g.doc.reparation?.length, /réparer|Reprendre la greffe|Uniformiser/.test((g.doc.reparation ?? []).join(' '))]);
+    {
+      const prise = contexte({ consultationPrise: 9000, consultation: () => 12000 });
+      const avecP = (plus: EtatRubis) => faitsDe({ ...scene, ...plus }, DV, prise);
+      dit('8c1 le nouveau départ déduit seul la consultation prise', [9000, true], [avecP({}).consultationDeduite, avecP({}).aPayer === f.propositions[3].net - 9000]);
+      dit('8c2 … la création directe aussi', 9000, avecP({ bilan: 0, locks: 100, choix: 0, rep: { f1_deja: 'À défaire' } }).consultationDeduite);
+      dit('8c3 … un toucher la retire', 0, avecP({ koko: false }).consultationDeduite);
+      dit('8c4 … aucune consultation à l agenda : rien ne se déduit seul', 0, f.consultationDeduite);
+      dit('8c5 … un suivi ne la déduit pas de lui-même', 0, faitsDe({ ...SUIVI, issue: 'choisit', choix: 1, date: 0 }, donnees(), prise).consultationDeduite);
+      dit('8c6 … le téléphone la reçoit déduite', 9000, offreDeRubis(avecP({}), { cible, jour: AUJOURDHUI, places: [] })?.deductionXof);
+    }
+    dit('8d1 le détox est dans les trois réparations, en plus, à son prix, jamais dit compris, et pas dans le nouveau départ', [[true, true, true, false], true, 0], [
+      f.propositions.map((p) => p.lignes.filter((l) => l.id === 'PLT·20·C' && l.w === 0 && l.xof > 0).length === 1),
+      f.propositions.every((p) => p.total === p.lignes.reduce((t, l) => t + l.xof, 0)), v.marches.filter((m: any) => /WÈWÈ/.test(m.compris)).length]);
+    dit('8d2 « Recommencer » : défaisage, shampoing, création, reprise, dans chaque proposition', true,
+      g.propositions.every((p) => [/^PLT·45/, /^PLT·05/, /^ATL·I·/, /^ATL·II·/].every((x) => p.lignes.some((l) => x.test(l.id)))));
+    dit('8d4 … sans détox : tous les locks sont défaits', false, g.propositions.some((p) => p.lignes.some((l) => /^PLT·(20|60)/.test(l.id) && l.w === 0)));
+    dit('8d3 … une création sans locks à défaire garde son devis d avant', false, faitsDe({ ...scene, bilan: 0, locks: 100, choix: 0, rep: { f1_deja: 'Jamais' } }, DV).propositions.some((p) => p.lignes.some((l) => /^PLT·05|^ATL·II·/.test(l.id) && l.w === 0)));
+    {
+      const suite = (p: any) => p.lignes.map((l: any) => LIGNES_DE_RUBIS[l.id]?.[0]).filter((e: string) => ['Défaisage', 'Lavage', 'Réparation', 'Création', 'Reprise'].includes(e)).join(' > ');
+      const REPA = 'Lavage > Réparation > Reprise'; const NEUVE = 'Défaisage > Lavage > Création > Reprise';
+      dit('8e1 l ordre des gestes : shampoing, réparation, reprise ; défaisage, shampoing, création, reprise', [REPA, REPA, REPA, NEUVE], f.propositions.map(suite));
+      dit('8e2 … le même à l écran', true, v.marches.slice(0, 3).every((m: any) => { const t = m.groupes[0].lignes.map((l: any) => l.t).join(' '); return t.indexOf('KL') < t.indexOf('FÍNFÍN') && t.indexOf('FÍNFÍN') < t.indexOf('SÍNSIN'); }));
+      dit('8e3 … en création directe aussi', true, g.propositions.every((p) => suite(p) === NEUVE));
+    }
+    touche('Revenir à la réparation');
+    dit('8b6 « Revenir » : 78 locks, ses quatre voies, rien de perdu', [3, 78, 4, true], [etat.bilan, etat.locks, faitsDe({ ...etat, temps: 2 }, DV).propositions.length, Object.entries(avant).every(([k, x]) => k === 'lavage_maison' || JSON.stringify((etat.rep as any)[k]) === JSON.stringify(x))]);
+  }
+  dit('8a11 aucun mot interdit', [], chainesDe({ doc: f.doc, m: f.messageDevis, p: f.propositions }).filter((m) => INTERDITS.test(m)));
+  console.log('     voie 4 :', f.propositions[3].total, JSON.stringify(f.propositions[3].lignes.map((l) => [l.nom, l.xof, l.w])));
+  /* Toutes les combinaisons : l'argent se tient, le défaisage jamais avec une réparation. */
+  const fautes: string[] = [];
+  for (const s of [[], ['Plus de volume'], ['Refaire le tracé']]) for (const t of ['Régulières', 'Très inégales']) for (const locks of [30, 78, 351]) for (const cible2 of [undefined, 100, 400]) for (const vo of [undefined, ['Réparation douce'], ['Réparation douce', 'Nouveau départ'], ['Aucune']]) {
+    const e: EtatRubis = { ...scene, choix: 0, locks, rep: { ...rep, f4_souhaits: s, f4_trace_actuel: 'Net', f4_tailles: t, f4_cible: cible2, ...(vo ? { f4_voies: vo } : {}) } };
+    try {
+      for (const p of faitsDe(e).propositions) {
+        if (p.lignes.reduce((n, l) => n + (l.deduit ? 0 : l.xof), 0) !== p.total) fautes.push('total');
+        const noms = p.lignes.map((l) => LIGNES_DE_RUBIS[l.id]?.[0]);
+        if (noms.includes('Défaisage') && noms.includes('Réparation')) fautes.push('défaisage réparé');
+      }
+    } catch (x) { fautes.push((x as Error).message); }
+  }
+  dit('8a12 toutes les combinaisons tiennent', [], fautes.slice(0, 5));
+}
+
 console.log(ko === 0 ? '\nTout passe.' : `\n${ko} ÉCHEC(S).`);
 process.exit(ko === 0 ? 0 : 1);

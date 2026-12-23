@@ -95,7 +95,7 @@ const serveur = createServer((req, res) => {
 await new Promise((r) => serveur.listen(0, '127.0.0.1', r));
 const origine = `http://127.0.0.1:${serveur.address().port}`;
 const profil = mkdtempSync(path.join(tmpdir(), 'banc-rubis-chrome-'));
-const chrome = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', '--disable-gpu', '--no-first-run',
+const chrome = spawn(process.env.BANC_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', ...(process.env.BANC_CHROME ? ['--no-sandbox'] : []), '--disable-gpu', '--no-first-run',
   `--user-data-dir=${profil}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
 const attend = (ms) => new Promise((r) => setTimeout(r, ms));
 /* LE PORT, CHOISI PAR CHROME ET LU DANS SON PROFIL (1er décembre 2026) : un port tiré au
@@ -926,6 +926,72 @@ const devis13 = ((await lu('mnd_invoices')) ?? []).find((p) => p.kind === 'devis
 const ligneMassage = devis13?.lines.find((l) => l.serviceId === 'sv-massage');
 dit('le devis remis porte la ligne du Catalogue, reliee a sa fiche, au prix de l ecran', !!ligneMassage && ligneMassage.unitXof === prixMassage && ligneMassage.qty === 1 && devis13?.status === 'acceptée',
   JSON.stringify(devis13?.lines.map((l) => [l.label, l.serviceId ?? l.produitId, l.unitXof])));
+
+/* ── 14. RÉPARER OU RECOMMENCER (23 décembre 2026) ──
+   Des locks nées ailleurs, un tracé à refaire, plus de volume : quatre voies,
+   la création comptée sur les locks souhaitées, le bilan de réparation, et
+   deux journées : la place est celle du défaisage, la création se pose ensuite. */
+const FICHES_VOIES = [
+  { ...SV('sv-lavage', 'PLT·05·ESS·C', 'Lavage du banc', 10000, 30) }, { ...SV('sv-reprise-plus', 'ATL·II·L', 'Reprise Signature du banc', 25000, 120) },
+  SV('sv-finfin-legere', '', 'Réparation légère du banc', 20000, 60), SV('sv-gbe', 'ATL·IV·GBE·C', 'Reconstruction du banc', 60000, 180),
+  SV('sv-gbp', 'ATL·IV·GBP·C', 'Reconstruction intensive du banc', 90000, 240), SV('sv-defaisage', 'PLT·45·STD', 'Défaisage du banc', 30000, 240),
+  { ...SV('sv-crea', 'ATL·I·MED', 'Création du banc', 0, 600), tarifMode: 'lock', tarifLockParLongueur: { court: 1000, 'mi-long': 1000, long: 1000 } },
+];
+await evalue(`(() => {
+  localStorage.setItem('trone::mnd_catalog_services', ${JSON.stringify(JSON.stringify([...DONNEES['trone::mnd_catalog_services'].filter((x) => !['sv-lavage', 'sv-reprise-plus'].includes(x.id)), ...FICHES_VOIES]))});
+  localStorage.setItem('trone::mnd_invoices', '[]'); localStorage.setItem('trone::mnd_bilans', '[]'); localStorage.setItem('trone::mnd_rubis_ecrits', '{}');
+  localStorage.setItem('trone::mnd_rubis_brouillon', ${JSON.stringify(JSON.stringify({ ...VIDE, client: 'cl-k', bilan: 3, locks: 78, longueur: 1, temps: 2, rep: {
+    f4_nees: 'Ailleurs', f4_souhaits: ['Plus de volume', 'Refaire le tracé', 'Des locks de même taille'], f4_cible: 100, f4_trace_actuel: 'Inexistant', f4_trace: 'Écailles',
+    f4_tailles: 'Très inégales', f4_rallonges: 'Se défont', f4_lachees: 4, f4_fragiles: ['Tempes'], f4_residus: ['Arrière'],
+  } }))});
+  return true;
+})()`);
+await evalue('location.reload()');
+await attend(6000);
+await ouvre('#/la-consultation');
+await attendQue(`document.querySelectorAll('[data-rubis-marche]').length >= 4`, 12000);
+const voies14 = await textes('[data-rubis-marche]');
+dit('quatre voies, au prix du Catalogue', voies14.length === 4 && ['70 000', '110 000', '140 000', '165 000'].every((x, i) => voies14[i]?.includes(x)), JSON.stringify(voies14.map((x) => x.slice(0, 80))));
+dit('… la creation est comptee sur les 100 locks souhaitees', /100 locks/.test(voies14[3] ?? '') && /100 000/.test(voies14[3] ?? ''), (voies14[3] ?? '').slice(0, 300));
+await photo('rubis-23-les-quatre-voies');
+await photo('rubis-24-les-quatre-voies-telephone', 390, 844, true);
+dit('elle prend le nouveau depart', await evalue(`(() => { const b = [...document.querySelectorAll('[data-rubis-marche="Nouveau départ"] button')].find((x) => /Elle prend celle-ci/.test(x.textContent)); if (b) b.click(); return !!b; })()`));
+await attend(800);
+dit('trois places pour le defaisage, la creation dite « un autre jour »', (await evalue(`[...document.querySelectorAll('.rubis button')].filter((x) => /\\d{1,2} (déc|janv)\\.? · \\d{1,2} h/.test(x.textContent)).length`)) >= 3
+  && /un autre jour/i.test(await ecran()) && !/dans 1 semaines/.test(await ecran()), '');
+await evalue(`(() => { const b = [...document.querySelectorAll('.rubis button')].find((x) => /\\d{1,2} (déc|janv)\\.? · \\d{1,2} h/.test(x.textContent)); if (b) b.click(); return !!b; })()`);
+await attend(800);
+dit('« Remettre le bilan »', await touche('Remettre le bilan'));
+await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_bilans') || '[]')).length > 0`, 9000);
+await attend(1200);
+const bilan14 = JSON.stringify(((await lu('mnd_bilans')) ?? [])[0] ?? {});
+dit('son bilan garde les zones, ce qui a ete vu et ce que la Maison propose', /Arrière : des résidus/.test(bilan14) && /4 locks relâchées\. Défaites, puis recréées/.test(bilan14) && /Nouveau tracé en écailles/.test(bilan14), bilan14.slice(0, 500));
+const devis14 = ((await lu('mnd_invoices')) ?? []).find((p) => p.kind === 'devis');
+dit('son devis : le nouveau depart, 165 000 F moins les 10 000 F de sa consultation, relie au Catalogue', !!devis14 && totalDe(devis14) === 155000 && devis14.lines.some((l) => l.serviceId === 'sv-crea' && l.unitXof === 100000 && l.semaine === 1), JSON.stringify(devis14?.lines.map((l) => [l.label, l.serviceId, l.unitXof])));
+dit('a l ecran : « Votre bilan de réparation »', await attendQue(`!!document.querySelector('[data-rubis-reparation]')`, 5000), plat(await evalue(`document.querySelector('[data-rubis-reparation]')?.innerText ?? ''`)).slice(0, 300));
+await photo('rubis-25-le-bilan-de-reparation', 1360, 2400);
+await photo('rubis-26-le-bilan-de-reparation-telephone', 390, 844, true);
+
+/* ── 15. ELLE CHANGE D'AVIS (23 décembre 2026) ── venue réparer, elle passe en création, puis revient. */
+await evalue(`(() => {
+  localStorage.setItem('trone::mnd_invoices', '[]'); localStorage.setItem('trone::mnd_bilans', '[]'); localStorage.setItem('trone::mnd_rubis_ecrits', '{}');
+  localStorage.setItem('trone::mnd_rubis_brouillon', ${JSON.stringify(JSON.stringify({ ...VIDE, client: 'cl-k', bilan: 3, locks: 78, longueur: 1, temps: 1, bloc: 1, rep: { f4_souhaits: ['Plus de volume', 'Refaire le tracé'], f4_cible: 100, f4_trace_actuel: 'Inexistant', f4_trace: 'Écailles', f4_residus: ['Arrière'] } }))});
+  return true;
+})()`);
+await evalue('location.reload()');
+await attend(6000);
+await ouvre('#/la-consultation');
+await attendQue(`!!document.querySelector('.rubis')`, 12000);
+dit('« Le chemin » : Comparer est suggere, avec ses raisons', /Le chemin/.test(await ecran()) && /Tracé à refaire · Plus de volume/.test(await ecran()), '');
+await photo('rubis-27-le-chemin');
+await photo('rubis-28-le-chemin-telephone', 390, 844, true);
+dit('« Recommencer »', await touche('Recommencer'));
+const b15 = await lu('mnd_rubis_brouillon');
+dit('… la Creation s ouvre a 100 locks, ses 78 a defaire', b15?.bilan === 0 && b15?.locks === 100 && b15?.rep?.f4_passage === 78 && b15?.rep?.f1_deja === 'À défaire' && /Elle venait pour une réparation/.test(await ecran()), JSON.stringify([b15?.bilan, b15?.locks, b15?.rep?.f4_passage]));
+await photo('rubis-29-passee-en-creation');
+dit('« Revenir a la reparation »', await touche('Revenir à la réparation'));
+const c15 = await lu('mnd_rubis_brouillon');
+dit('… sa reparation est la, rien n est perdu', c15?.bilan === 3 && c15?.locks === 78 && c15?.rep?.f4_cible === 100 && c15?.rep?.f4_trace === 'Écailles', JSON.stringify(c15?.rep));
 
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
 console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, son telephone en direct, le bilan remis et ce qu il ecrit, son carnet, son programme, la Sur mesure a la main.' : `\n${ko} controle(s) en echec.`);

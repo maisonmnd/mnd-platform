@@ -1,3 +1,4 @@
+import { REGARDS } from '../../../../../shared/prochaine-marche-pur';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { createStore, uid, useStore } from '../../../../../shared/store';
@@ -232,15 +233,21 @@ export default function LaConsultation() {
 
   /* ── Le Catalogue, chiffré pour SA tête : les prix de la Caisse ── */
   const assise = typeof S.client === 'string' && S.client !== CLE_NOUVELLE ? deLaBranche.find((c) => c.id === S.client) : undefined;
+  const locksVoulues = S.bilan === 3 ? Math.max(0, Math.round(Number((S.rep as Record<string, unknown> | undefined)?.f4_cible) || 0)) : 0;
+  const locksAReprendre = S.bilan === 0 ? Math.max(0, Math.round(Number((S.rep as Record<string, unknown> | undefined)?.f4_passage) || 0)) : 0;
   const D: DonneesRubis = useMemo(() => {
-    const tarif = (lg: 'court' | 'mi-long' | 'long') => pricingOf(
-      { ...(assise ?? { priceCoef: 1 }), lockCount: S.locks ?? undefined, longueur: lg } as Parameters<typeof pricingOf>[0],
+    const tarif = (lg: 'court' | 'mi-long' | 'long', compte: number | null = S.locks) => pricingOf(
+      { ...(assise ?? { priceCoef: 1 }), lockCount: compte ?? undefined, longueur: lg } as Parameters<typeof pricingOf>[0],
       bandes, jeux, categories,
     );
+    /* Réparer ou recommencer : une création se compte sur les locks VOULUES, pas sur celles qu'elle porte. */
+    const tarifDe = (f: Service, lg: 'court' | 'mi-long' | 'long') => (locksVoulues && f.code?.startsWith('ATL·I·') ? tarif(lg, locksVoulues)
+      /* Venue réparer, passée en création : on défait les locks qu'elle porte, pas celles qu'elle veut. */
+      : locksAReprendre && f.code?.startsWith('PLT·45·') ? tarif(lg, locksAReprendre) : tarif(lg));
     const sources = {
       fiches: services, produits,
-      prix: (f: Service, lg: 'court' | 'mi-long' | 'long') => personalPriceXof(f, tarif(lg), services, produits),
-      duree: (f: Service, lg: 'court' | 'mi-long' | 'long') => personalDurationMin(f, tarif(lg)),
+      prix: (f: Service, lg: 'court' | 'mi-long' | 'long') => personalPriceXof(f, tarifDe(f, lg), services, produits),
+      duree: (f: Service, lg: 'court' | 'mi-long' | 'long') => personalDurationMin(f, tarifDe(f, lg)),
       stock: (p: (typeof produits)[number]) => p.stock,
       duCalibre: (cat: string) => services.find((x) => x.categoryId === cat && !x.archived && servesBand(x, bandForService(x, tarif('court')))),
     };
@@ -248,16 +255,21 @@ export default function LaConsultation() {
        n'entre que dans la Sur mesure, à la main (lot 5). */
     const L = { ...lignesLibresDeRubis<Service, (typeof produits)[number]>(sources), ...lignesDeRubis<Service, (typeof produits)[number]>(sources) };
     return { L, C: BLOCS_COMMUNS_RUBIS, F: FICHES_RUBIS };
-  }, [services, produits, categories, bandes, jeux, assise, S.locks]);
+  }, [services, produits, categories, bandes, jeux, assise, S.locks, locksVoulues, locksAReprendre]);
 
   /* ── Les places : trois, lues à l'agenda pour la durée de sa séance ── */
   const sieges = Math.max(0, branch.seats ?? 0);
-  const cachePlaces = useRef<{ cle: string; places: { d: Date; h: string; iso: string; heure: string }[] }>({ cle: '', places: [] });
-  const troisPlaces = (demande: { loin: number; essai: boolean }, dureeMin: number) => {
-    const cle = [demande.loin, demande.essai, dureeMin, aujourdhui, rdvs.length, blocages.length, sieges].join('|');
+  const cachePlaces = useRef<{ cle: string; places: { d: Date; h: string; iso: string; heure: string }[]; duree: number }>({ cle: '', places: [], duree: 0 });
+  /* `durees` : la plus longue séance d'abord. Un nouveau départ (défaire, puis recréer) peut dépasser une journée :
+     sans aucune place pour lui, on cherche pour la séance suivante, au lieu de ne rien offrir du tout. */
+  const troisPlaces = (demande: { loin: number; essai: boolean }, durees: readonly number[]) => {
+    const cle = [demande.loin, demande.essai, durees.join('.'), aujourdhui, rdvs.length, blocages.length, sieges].join('|');
     if (cachePlaces.current.cle === cle) return cachePlaces.current.places;
     const minutes = momentDuSalon(maintenant).minutes;
     const places: { d: Date; h: string; iso: string; heure: string }[] = [];
+    let dureeTenue = 0;
+    for (const dureeMin of durees) {
+    dureeTenue = dureeMin;
     let iso = addDaysISO(aujourdhui, 2 + 8 * demande.loin + (demande.essai ? 7 : 0));
     for (let i = 0; i < 60 && places.length < 3; i++, iso = addDaysISO(iso, 1)) {
       const avant = places[places.length - 1];
@@ -275,7 +287,9 @@ export default function LaConsultation() {
       const heure = p.heures.find((h) => h >= voulue) ?? p.heures[0];
       places.push({ d: dateDe(jour), h: heureDite(heure), iso: jour, heure });
     }
-    cachePlaces.current = { cle, places };
+    if (places.length) break;
+    }
+    cachePlaces.current = { cle, places, duree: dureeTenue };
     return places;
   };
 
@@ -413,6 +427,13 @@ export default function LaConsultation() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clienteDemandee, clients.length]);
 
+  /* La consultation qu'elle a prise : celle que ce devis tient déjà, sinon la plus récente encore libre (30 jours). */
+  const laConsultationPrise = (() => {
+    if (!assise) return 0;
+    const id = rdvs.find((a) => !!ecrit?.devisId && a.deduitSur === ecrit.devisId)?.id ?? regardPrisParLeDevis(rdvs, { clientId: assise.id, aujourdhui });
+    const sv = rdvs.find((a) => a.id === id)?.serviceIds.map((s) => byId.get(s)).find((x) => !!x && REGARDS.includes(x.id));
+    return sv?.priceXof ?? 0;
+  })();
   const ctxDeBase: Omit<ContexteRubis, 'places'> = {
     maintenant, pose, clientes: clientes as unknown as ContexteRubis['clientes'], cleNouvelle: CLE_NOUVELLE,
     numero: ecrit?.bilanNumero ?? '', devise: DEVISE_COMPLETE,
@@ -427,21 +448,23 @@ export default function LaConsultation() {
       const sv = fid ? byId.get(REGARD_DU_BILAN[fid] ?? '') : undefined;
       return sv && !sv.archived ? sv.priceXof : 0;
     },
+    consultationPrise: laConsultationPrise,
   };
   /* Un prix « pour toutes » gardé avant sa fiche ne la recouvre pas : la fiche commande (lot 4b). */
   const prixMSansFiche = Object.fromEntries(Object.entries(prixM).filter(([cle]) => !ficheDeLaCle(cle, services)));
   const Savec: EtatRubis = { ...S, prixM: prixMSansFiche };
   /* La durée de la séance la plus longue des propositions : les trois places conviennent à toutes. */
-  const dureeDeLaSeance = useMemo(() => {
-    if ((S.temps ?? 0) < 2 || S.bilan == null) return 120;
+  const dureesDesSeances = useMemo((): number[] => {
+    if ((S.temps ?? 0) < 2 || S.bilan == null) return [120];
     const faits = vueRubis(Savec, D, { ...ctxDeBase, places: () => [] }).aEcrire as FaitsDeRubis;
     const durees = faits.propositions.map((p) => p.lignes.filter((l) => l.w === 0 && !l.produit && !l.deduit).reduce((s, l) => s + (l.minutes || 0), 0));
-    return Math.max(30, Math.ceil(Math.max(0, ...durees) / 15) * 15) || 120;
+    const rangees = [...new Set(durees.map((m) => Math.max(30, Math.ceil(m / 15) * 15)))].sort((a, b) => b - a);
+    return rangees.length ? rangees : [120];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [S, D, prixM]);
   /* La place prise sur son téléphone est l'une des trois, ou sa propre date : elle se montre alors en premier. */
   const lesPlaces = (demande: { loin: number; essai: boolean }) => {
-    const trois = troisPlaces(demande, dureeDeLaSeance);
+    const trois = troisPlaces(demande, dureesDesSeances);
     if (!saPlace || trois.some((x) => x.iso === saPlace.jour && x.heure === saPlace.heure)) return trois;
     return [{ d: dateDe(saPlace.jour), h: heureDite(saPlace.heure), iso: saPlace.jour, heure: saPlace.heure }, ...trois.slice(0, 2)];
   };
@@ -1032,11 +1055,16 @@ export default function LaConsultation() {
   const bouton = (plein: boolean) => `font:inherit;font-size:15px;font-weight:500;min-height:48px;padding:8px 18px;border-radius:3px;cursor:pointer;border:1px solid ${plein ? '#B97A4A' : '#D3D5E5'};background:${plein ? '#B97A4A' : 'transparent'};color:${plein ? '#131532' : '#F6F1E7'}`;
   /* L'agenda n'a aucune place pour cette durée : l'écran ne montre pas de place à choisir, il faut le dire. */
   const sansPlace = !remis && (S.temps ?? 0) === 2 && S.issue === 'choisit' && faits.propositions.length > 0
-    && troisPlaces(v.demandePlaces as { loin: number; essai: boolean }, dureeDeLaSeance).length === 0;
+    && troisPlaces(v.demandePlaces as { loin: number; essai: boolean }, dureesDesSeances).length === 0;
+  /* Les places tiennent la séance la plus longue qui entre dans une journée ; la voie choisie peut la dépasser. */
+  const minutesChoisies = !remis && S.issue === 'choisit' && faits.choix != null
+    ? (faits.propositions[faits.choix]?.lignes ?? []).filter((l) => l.w === 0 && !l.produit && !l.deduit).reduce((s, l) => s + (l.minutes || 0), 0) : 0;
+  const voieTropLongue = !sansPlace && cachePlaces.current.places.length > 0 && minutesChoisies > cachePlaces.current.duree;
   const dire = (dejaAuCarnet.length ? `Ce numéro est déjà au carnet : ${dejaAuCarnet.map((c) => c.name).join(', ')}. Rien n’est écrit avant votre choix.` : '')
     || avis
     || (aPoser ? (placePrise && saPlace ? `Elle a pris sa place : ${jourEcrit(saPlace.jour)} à ${heureDite(saPlace.heure)}. Posez-la au Carnet.` : 'Elle a choisi : sa séance reste à poser au Carnet.') : '')
-    || (sansPlace ? 'Aucune place libre pour cette durée dans les deux mois : passez par « Elle réfléchit », puis posez sa séance au Carnet.' : '');
+    || (sansPlace ? 'Aucune place libre pour cette durée dans les deux mois : passez par « Elle réfléchit », puis posez sa séance au Carnet.' : '')
+    || (voieTropLongue ? 'Cette voie est plus longue qu’une journée libre : à sa place, posez la première partie, puis la suite au Carnet.' : '');
   return (
     <>
       {dire ? (

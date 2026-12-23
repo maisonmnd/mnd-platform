@@ -61,9 +61,10 @@ export const BLOCS_COMMUNS_RUBIS: any[] = [
 export const FICHES_RUBIS: any[] = [
   { id: "f1", nom: "Nouveau projet · démarrage de locks", devis: "Création", bl: [
     { id: "f1_projet", t: "Le projet", ch: [
+      {"id":"f1_venue","l":"Elle venait pour une réparation","y":"c","o":["Garder la création","Revenir à la réparation"]},
       {"id":"f1_taille","l":"Taille des locks","y":"c","o":["Larges","Moyennes","Fines","Très fines","Ultra fines","Plus fines"],"sg":1,"b":"Votre projet : {locks} locks {valeur}","d":[{"s":["in",["Larges"]],"l":"ATL·I·JUM","g":"s","r":"A","p":"Création, au nombre de locks"},{"s":["in",["Moyennes"]],"l":"ATL·I·MED","g":"s","r":"A","p":"Création, au nombre de locks"},{"s":["in",["Moyennes"]],"l":"FFT·I·01","g":"p","r":"B","p":"Création, Trousse, deux suivis","x":"ATL·I·MED"},{"s":["in",["Fines"]],"l":"ATL·I·MIN","g":"s","r":"A","p":"Création, au nombre de locks"},{"s":["in",["Fines"]],"l":"FFT·I·02","g":"p","r":"C","p":"Création et trois entretiens","x":"ATL·I·MIN"},{"s":["in",["Très fines"]],"l":"ATL·I·MIC","g":"s","r":"A","p":"Création, au nombre de locks"},{"s":["in",["Ultra fines"]],"l":"ATL·I·NAN","g":"s","r":"A","p":"Création, au nombre de locks"},{"s":["in",["Plus fines"]],"l":"ATL·I·PIC","g":"s","r":"A","p":"Création, au nombre de locks"},{"s":["*"],"l":"prod-trousse-mnd","g":"m","r":"B","p":"Le nécessaire pour commencer"},{"s":["*"],"l":"sv-plt-50-ret-r-c","g":"p","r":"B","p":"Contrôle à trois semaines","w":3},{"s":["*"],"l":"ATL·II·E","g":"p","r":"C","p":"Première reprise des racines","w":6}]},
       {"id":"f1_hesite","l":"Hésite sur la taille","y":"o","o":["Oui","Non"],"b":"Essai de quelques locks conseillé","d":[{"s":["in",["Oui"]],"l":"SUP·30","g":"s","r":"A","p":"Voir avant de choisir"}]},
-      {"id":"f1_deja","l":"Déjà eu des locks","y":"c","o":["Jamais","Défaites","À défaire"],"b":"Locks actuelles à défaire d’abord","d":[{"s":["in",["À défaire"],{"max":150}],"l":"PLT·45·STD","g":"s","r":"A","p":"Défaire avant de créer · de 80 000 à 120 000 F"},{"s":["in",["À défaire"],{"min":151}],"l":"PLT·45·INT","g":"s","r":"A","p":"Défaire avant de créer"}]},
+      {"id":"f1_deja","l":"Déjà eu des locks","y":"c","o":["Jamais","Défaites","À défaire"],"b":"Locks actuelles à défaire d’abord","d":[{"s":["in",["À défaire"],{"max":150}],"l":"PLT·45·STD","g":"s","r":"A","p":"Défaire avant de créer · selon le nombre de locks"},{"s":["in",["À défaire"],{"min":151}],"l":"PLT·45·INT","g":"s","r":"A","p":"Défaire avant de créer"},{"s":["in",["À défaire"]],"l":"PLT·05·ESS·C","g":"s","r":"A","p":"Shampoing après le défaisage"},{"s":["in",["À défaire"]],"l":"ATL·II·L","g":"s","r":"A","p":"Reprise élaborée des racines"}]},
     ] },
     { id: "f1_cheveu", t: "Le cheveu", ch: [
       {"id":"f1_texture","l":"Texture","y":"c","o":["Afro","Métissé","Bouclé","Lisse"],"b":"Cheveu {valeur}","d":[{"s":["in",["Bouclé","Lisse"]],"l":"SUP·02·L","g":"s","r":"A","p":"Préparer un cheveu lisse"}]},
@@ -112,7 +113,22 @@ export const FICHES_RUBIS: any[] = [
     ] },
   ] },
   { id: "f4", nom: "Restauration de locks abîmés", devis: "Réparation", bl: [
+    /* RÉPARER OU RECOMMENCER (23 décembre 2026) : des locks nées ailleurs, un tracé à refaire,
+       plus de volume. Ses souhaits ouvrent les voies à comparer (f4_voies). */
+    { id: "f4_projet", t: "Ce qu’elle veut", ch: [
+      {"id":"f4_nees","l":"Ses locks sont nées","y":"c","o":["Ici","Ailleurs"],"b":"Locks nées : {valeur}"},
+      {"id":"f4_souhaits","l":"Ses souhaits","y":"m","o":["Garder ses locks","Plus de volume","Refaire le tracé","Des locks de même taille"],"b":"Vos souhaits : {valeur}"},
+      {"id":"f4_cible","l":"Locks souhaitées","y":"n","u":"locks","b":"Votre souhait : {valeur} locks"},
+      {"id":"f4_trace_actuel","l":"Tracé actuel","y":"c","o":["Net","Irrégulier","Inexistant"],"b":"Tracé actuel : {valeur}"},
+      {"id":"f4_trace","l":"Tracé voulu","y":"c","o":["Écailles","Carrés","Triangles","Libre"],"b":"Tracé voulu : {valeur}"},
+      {"id":"f4_chemin","l":"Le chemin","y":"c","o":["Réparer","Comparer","Recommencer"],"so":{"Réparer":"garder ses locks","Comparer":"réparer ou recommencer","Recommencer":"ouvre la Création, rien à ressaisir"}},
+    ] },
     { id: "f4_degats", t: "Les dégâts", ch: [
+      {"id":"f4_tailles","l":"Tailles des locks","y":"c","o":["Régulières","Un peu inégales","Très inégales"],"b":"Tailles des locks : {valeur}"},
+      {"id":"f4_rallonges","l":"Cheveux ajoutés","y":"c","o":["Aucun","Bien greffés","Se défont"],"b":"Cheveux ajoutés : {valeur}"},
+      {"id":"f4_lachees","l":"Locks relâchées","y":"n","u":"locks","b":"Locks relâchées : {valeur}"},
+      {"id":"f4_fragiles","l":"Zones fragiles","y":"m","o":["Aucune","Devant","Tempes","Sommet","Côtés","Arrière"],"b":"Zones fragiles : {valeur}"},
+      {"id":"f4_residus","l":"Résidus dans les locks","y":"m","o":["Aucun","Devant","Sommet","Côtés","Arrière","Partout"],"b":"Résidus : {valeur}","d":[{"s":["in",["Devant","Sommet","Côtés","Arrière","Partout"]],"l":"cwrt1r54mf","g":"s","r":"B","p":"Résidus pris dans les locks"}]},
       {"id":"f4_zones","l":"Zones abîmées","y":"m","o":["Racines","Corps","Pointes"],"b":"Zones abîmées : {valeur}","d":[{"s":["in",["Racines"]],"l":"PLT·40·M","g":"s","r":"B","p":"Renforcer les racines"}]},
       {"id":"f4_touchees","l":"Locks touchées","y":"n","u":"locks","b":"{valeur} locks à reconstruire sur {locks}"},
       {"id":"f4_solidite","l":"Solidité au toucher","y":"e","b":"Solidité : {valeur} sur 5","d":[{"s":["<=",2],"l":"ATL·IV·PROT","g":"p","r":"B","p":"Fibre à reconstruire","w":2}]},
@@ -124,6 +140,9 @@ export const FICHES_RUBIS: any[] = [
       {"id":"f4_deja","l":"Déjà réparées","y":"c","o":["Jamais","Ici","Ailleurs"],"b":"Déjà réparées : {valeur}","d":[{"s":["in",["Ici"]],"l":"sv-plt-50-ret-r-c","g":"s","r":"A","p":"Contrôle de notre réparation"}]},
     ] },
     { id: "f4_protocole_bloc", t: "Le protocole", ch: [
+      {"id":"f4_voies","l":"Voies à comparer","y":"m","o":["Réparation douce","Réparation complète","Reconstruction intensive","Nouveau départ","Aucune"],"so":{"Nouveau départ":"défaire, puis recréer","Aucune":"une seule réparation"}},
+      {"id":"f4_defaisage","l":"Le défaisage","y":"c","o":["Essentiel","Intégral"],"px":{"Essentiel":"PLT·45·STD","Intégral":"PLT·45·INT"}},
+      {"id":"f4_reprise","l":"La reprise des racines","y":"c","o":["Signature","Essentiel","Aucune"],"b":"Reprise SÍNSIN™ {valeur}","d":[{"s":["in",["Signature"]],"l":"ATL·II·L","g":"s","r":"A","p":"Reprise élaborée des racines"},{"s":["in",["Essentiel"]],"l":"ATL·II·E","g":"s","r":"A","p":"Reprise des racines"}],"px":{"Signature":"ATL·II·L","Essentiel":"ATL·II·E"}},
       {"id":"f4_protocole","l":"Protocole","y":"c","o":["Légère","Essentiel","Profond","ÀLÀLÀ™"],"sg":1,"b":"Réparation FÍNFÍN™ {valeur}","d":[{"s":["in",["Légère"]],"l":"sv-finfin-legere","g":"s","r":"A","p":"Réparation légère"},{"s":["in",["Essentiel"]],"l":"ATL·IV·GBE·C","g":"s","r":"A","p":"Locks fragilisées à reconstruire"},{"s":["in",["Profond"]],"l":"ATL·IV·GBP·C","g":"s","r":"A","p":"Locks très abîmées · deux séances comprises"},{"s":["in",["ÀLÀLÀ™"]],"l":"ATL·IV·ALA·C","g":"s","r":"A","p":"Locks collées à séparer"},{"s":["*"],"l":"sv-plt-50-ret-r-c","g":"p","r":"B","p":"Contrôle après la réparation","w":3}]},
       {"id":"f4_etalement","l":"En combien de fois","y":"c","o":["Une fois","Plusieurs fois"],"b":"Réparation en {valeur}"},
       {"id":"f4_coupe","l":"Coupe partielle","y":"o","o":["Oui","Non"],"b":"Coupe partielle : {valeur}"},
