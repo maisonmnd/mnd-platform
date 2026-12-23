@@ -194,3 +194,53 @@ export function derniereConsultationDite(lignes: readonly ConsultationRubis[], c
   const autres = passees.length > 1 ? ` (${passees.length} en tout)` : '';
   return [jour + autres, d.bilanNom ?? '', d.ecrit?.devisNumero ? `devis ${d.ecrit.devisNumero}` : ''].filter(Boolean).join(' · ');
 }
+
+/* ── L'ARCHIVE : RETROUVER ET ROUVRIR — 23 décembre 2026 ─────────────────
+   « À chaque fois que je finis une consultation, pouvoir la retrouver en
+   archive […] la modifier ou réajuster depuis le formulaire » (Yéman).
+   Jusqu'ici l'écran ne rouvrait que la consultation DU JOUR ; la veille, il
+   n'en restait qu'une ligne dans la carte et le préremplissage.
+     · LA FICHE CLIENTE liste ses consultations (`sesConsultations`,
+       `consultationDite`), chacune avec « Rouvrir » ;
+     · ROUVRIR charge l'état de ce jour-là dans l'écran, qui travaille alors
+       sur CE jour (`jourDeLaConsultation`) : la même ligne du carnet, le
+       même devis (jamais un second), le bilan daté du jour d'origine ; la
+       ligne garde son jour et note la retouche (`majLe`). Le devis, lui,
+       porte la date du jour où il s'écrit ;
+     · la carte de la cliente, au premier temps, rouvre la dernière d'un
+       toucher. */
+
+const jourDit = (iso: string): string => `${+iso.slice(8, 10)} ${MOIS[+iso.slice(5, 7) - 1] ?? ''} ${iso.slice(0, 4)}`;
+
+/** Toutes ses consultations, la plus récente d'abord (celle du jour comprise). */
+export function sesConsultations(lignes: readonly ConsultationRubis[], clientId: string): ConsultationRubis[] {
+  return lignes
+    .filter((c) => c && c.clientId === clientId && typeof c.jour === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.jour))
+    .sort((a, b) => b.jour.localeCompare(a.jour) || String(b.majLe ?? '').localeCompare(String(a.majLe ?? '')));
+}
+
+/** Une consultation en une ligne pour la fiche : son jour, puis ce qu'on en
+    sait (le bilan, qui l'a menée, le devis, le bilan remis, la retouche). */
+export function consultationDite(c: ConsultationRubis, aujourdhui: string): { titre: string; details: string[]; duJour: boolean; terminee: boolean } {
+  const duJour = c.jour === aujourdhui;
+  const terminee = !!(c.ecrit && (c.ecrit.devisId || c.ecrit.bilanId || c.ecrit.signature));
+  const retouche = typeof c.majLe === 'string' && c.majLe.slice(0, 10) > c.jour ? c.majLe.slice(0, 10) : '';
+  const details = [
+    c.bilanNom ?? '',
+    c.par ? `par ${c.par}` : '',
+    c.ecrit?.devisNumero ? `devis ${c.ecrit.devisNumero}` : '',
+    c.ecrit?.bilanNumero ? `bilan ${c.ecrit.bilanNumero}` : '',
+    terminee ? '' : 'en cours, pas terminée',
+    retouche ? `retouchée le ${jourDit(retouche)}` : '',
+  ].filter(Boolean);
+  return { titre: duJour ? `${jourDit(c.jour)} · aujourd’hui` : jourDit(c.jour), details, duJour, terminee };
+}
+
+/** Le jour sur lequel l'écran travaille : celui d'une consultation rouverte
+    pour la tête assise, sinon ce jour-ci. */
+export function jourDeLaConsultation(rouverte: { clientId: string; jour: string } | null | undefined, client: unknown, aujourdhui: string): string {
+  return rouverte && typeof client === 'string' && rouverte.clientId === client && /^\d{4}-\d{2}-\d{2}$/.test(rouverte.jour) ? rouverte.jour : aujourdhui;
+}
+
+/** Ce que l'écran dit d'une consultation rouverte : court. */
+export const rouvertureDite = (jour: string): string => `Consultation du ${jourDit(jour)}, rouverte : ce qu’elle réécrit retouche le même devis.`;

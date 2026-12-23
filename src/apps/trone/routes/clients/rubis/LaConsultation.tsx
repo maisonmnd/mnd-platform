@@ -24,7 +24,7 @@ import { MODELE_DES_PROPOSITIONS } from '../../../../../shared/relance-du-devis-
 import { consultationsRubisStore, noteLaConsultation, useConsultationsRubis } from '../../../../../shared/consultations-rubis';
 import {
   ceQueSaFicheSait, derniereConsultationDite, ecritsReunis, empreinteDeLaConsultation, etatAReprendre, etatRepris, idDeLaConsultation,
-  ligneDeLaConsultation, repriseDite, repriseDuJour, type ConsultationRubis,
+  jourDeLaConsultation, ligneDeLaConsultation, repriseDite, repriseDuJour, rouvertureDite, sesConsultationsPassees, type ConsultationRubis,
 } from '../../../../../shared/consultations-rubis-pur';
 import { LIBELLE_DE_LA_CONSULTATION_DEDUITE, marqueDeLaRemise, peutEtreRemisAuFauteuil } from '../../../../../shared/devis-remis-pur';
 import { devisApresLaSeance, estUneVenueDApres, refuseLeDevis, seanceDuDevis } from '../../../../../shared/devis-lisible-pur';
@@ -84,6 +84,13 @@ import { st } from './style-en-ligne';
    second) ; ce qui ne change pas d'une venue à l'autre revient prérempli,
    « Sa fiche » ; sa dernière consultation se dit dans sa carte.
 
+   L'ARCHIVE (23 décembre 2026). Une consultation d'un autre jour se rouvre
+   depuis la fiche cliente (« Rouvrir », `?jour=`) ou d'un toucher sur
+   « Dernière consultation » dans sa carte : l'écran travaille alors sur ce
+   jour-là (`jourC`) — la même ligne du carnet, le même devis retouché, le
+   bilan daté du jour d'origine — et le dit en bandeau ; « Revenir à
+   aujourd'hui » rend la consultation du jour.
+
    CE QUI N'EST PAS ENCORE BRANCHÉ ne s'affiche pas : l'onglet « Son écran »
    de la maquette (son vrai téléphone le remplace), la relance qui part seule
    (lot suivant). L'écran ne promet que ce qui existe. */
@@ -115,6 +122,12 @@ const monPoste = (): string => {
   return p;
 };
 
+/** LA CONSULTATION ROUVERTE (23 décembre 2026) : une tête et un autre jour que
+    celui-ci, repris depuis la fiche ou la carte ; l'écran travaille alors sur
+    ce jour-là. Elle survit à un rechargement, et se referme dès qu'une autre
+    tête s'assoit ou par « Revenir à aujourd'hui ». */
+const rouverteStore = createStore<{ clientId: string; jour: string } | null>('mnd_rubis_rouverte', null);
+
 const CLE_NOUVELLE = 'nouvelle';
 const sansAccent = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const nettoie = (t: string) => t.normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -141,6 +154,7 @@ export default function LaConsultation() {
   const { branch, currency } = useBranch();
   const [S] = useStore(brouillonStore);
   const [ecrits] = useStore(ecritsStore);
+  const [rouverte] = useStore(rouverteStore);
   const [prixM] = useStore(prixPourToutesStore);
   const [lignesRubis] = useConsultationsRubis();
   const [clients] = useClients();
@@ -168,11 +182,19 @@ export default function LaConsultation() {
      de sa carte, puis le paramètre s'efface. */
   const [params, setParams] = useSearchParams();
   const clienteDemandee = params.get('cliente') ?? '';
+  /* L'ARCHIVE : `&jour=AAAA-MM-JJ` rouvre sa consultation de ce jour-là (la fiche cliente). */
+  const jourDemande = params.get('jour') ?? '';
 
   const maintenant = Date.now();
   const aujourdhui = momentDuSalon(maintenant).jour;
+  /* Le jour sur lequel l'écran travaille : celui-ci, ou celui d'une consultation rouverte.
+     Il commande la clé des écrits, la ligne du carnet, le comptage, la note et le bilan ;
+     les places, les rendez-vous du jour et le devis restent à ce jour-ci. */
+  const jourC = jourDeLaConsultation(rouverte, S.client, aujourdhui);
   const argent = (n: number) => fmtMoney(n, currency);
-  const cleDuJour = (cle: string | number) => `${cle}|${aujourdhui}`;
+  const cleDuJour = (cle: string | number) => `${cle}|${jourC}`;
+  /* Les écrits gardés sur ce poste : ceux de ce jour-ci, et ceux du jour rouvert. */
+  const garde = (k: string) => k.endsWith(`|${aujourdhui}`) || k.endsWith(`|${jourC}`);
 
   /* ── Les clientes : celles du jour, celles qu'on cherche, celle qui est assise ── */
   const deLaBranche = useMemo(() => clients.filter((c) => c.branchId === branch.id), [clients, branch.id]);
@@ -334,6 +356,33 @@ export default function LaConsultation() {
   };
   const repriseDeLaLigne = (ligne: ConsultationRubis) => repriseDite(ligne, monPoste(), momentDuSalon(Date.parse(ligne.commenceeLe)).minutes);
 
+  /* ── L'ARCHIVE (23 décembre 2026) : rouvrir une consultation d'un autre jour ──
+     Son état revient tel quel, ce qu'elle a écrit aussi (son devis), et l'écran
+     travaille sur ce jour-là. La ligne garde son jour ; une retouche note sa date. */
+  const rouvre = (ligne: ConsultationRubis) => {
+    rouverteStore.set({ clientId: ligne.clientId, jour: ligne.jour });
+    if (ligne.ecrit) {
+      const cle = `${ligne.clientId}|${ligne.jour}`;
+      const local = ecritsStore.get()[cle] as Record<string, unknown> | undefined;
+      const r = ecritsReunis(local, ligne.ecrit) ?? {};
+      ecritsStore.set((prev) => ({ ...prev, [cle]: { signature: '', clientId: ligne.clientId, ...r } as Ecrit }));
+    }
+    brouillonStore.set((prev) => ({ ...ETAT_INITIAL, ...etatRepris(prev as Record<string, unknown>, ligne) }) as EtatRubis);
+    setAvis(rouvertureDite(ligne.jour));
+  };
+  /* « Revenir à aujourd'hui » : la consultation rouverte se referme (elle est au
+     carnet), et la tête se rassoit pour ce jour-ci, comme au toucher de sa carte. */
+  const revientAAujourdhui = () => {
+    const id = typeof S.client === 'string' ? S.client : '';
+    rouverteStore.set(null);
+    brouillonStore.set((prev) => ({ ...ETAT_INITIAL, recherche: prev.recherche ?? '', onglet: prev.onglet ?? 0, brouillons: prev.brouillons ?? {} }) as EtatRubis);
+    setAvis('');
+    const elle = (clientes as Array<{ cle?: unknown }>).find((x) => x.cle === id);
+    if (!elle) return;
+    const m = asseoirLaCliente(brouillonStore.get(), elle as { cle: string; locks?: unknown; longueur?: unknown });
+    if (m) pose(m);
+  };
+
   /* ── Le moteur ── */
   const pose = (morceau: Record<string, unknown>) => {
     let m = { ...morceau };
@@ -393,15 +442,17 @@ export default function LaConsultation() {
       }
     }
     /* Une autre tête s'assoit : la nouvelle venue d'avant n'est plus « la » nouvelle. */
-    if ('client' in m && m.client !== S.client) {
+    if ('client' in m && m.client !== brouillonStore.get().client) {
       ecritsStore.set((prev) => { const suite = { ...prev }; delete suite[cleDuJour(CLE_NOUVELLE)]; return suite; });
+      /* Une autre tête : la consultation rouverte se referme, l'écran revient à ce jour-ci. */
+      if (rouverteStore.get() && rouverteStore.get()?.clientId !== m.client) rouverteStore.set(null);
       /* LE CARNET : sa consultation du jour, menée plus tôt ici ou sur un autre
          poste, reprend où elle en était, avec ce qu'elle a écrit (son devis). */
       if (typeof m.client === 'string' && m.client !== CLE_NOUVELLE) {
         const ligne = repriseDuJour(consultationsRubisStore.get(), m.client, aujourdhui);
         if (ligne) {
           reunisLesEcrits(ligne);
-          const candidat = { ...S, ...m } as Record<string, unknown>;
+          const candidat = { ...brouillonStore.get(), ...m } as Record<string, unknown>;
           if (etatAReprendre(candidat, ligne)) {
             /* La remise à zéro du moteur d'abord (ses clés d'écran), puis l'état repris. */
             m = { ...m, ...etatRepris(candidat, ligne) };
@@ -421,17 +472,25 @@ export default function LaConsultation() {
     if (!clienteDemandee) return;
     const elle = (clientes as Array<{ cle?: unknown; locks?: unknown; longueur?: unknown }>).find((x) => x.cle === clienteDemandee);
     if (!elle && clients.length === 0) return; /* le carnet n'est pas encore lu */
-    if (elle) {
+    /* L'ARCHIVE : un autre jour demandé, sa ligne pas encore lue sur ce poste → on attend le carnet. */
+    const unAutreJour = !!jourDemande && jourDemande !== aujourdhui;
+    const ligne = elle && unAutreJour ? consultationsRubisStore.get().find((c) => c.id === idDeLaConsultation(clienteDemandee, jourDemande)) : undefined;
+    if (elle && unAutreJour && !ligne && lignesRubis.length === 0) return;
+    if (elle && ligne) {
+      rouvre(ligne);
+    } else if (elle) {
       const m = asseoirLaCliente(brouillonStore.get(), elle as { cle: string; locks?: unknown; longueur?: unknown });
       if (m) pose(m);
+      if (unAutreJour) setAvis(`Pas de consultation du ${jourLong(jourDemande)} au carnet : voici celle d’aujourd’hui.`);
     } else {
       setAvis('Cette cliente n’est pas au carnet de cette Maison : cherchez-la par son nom.');
     }
     const suite = new URLSearchParams(params);
     suite.delete('cliente');
+    suite.delete('jour');
     setParams(suite, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clienteDemandee, clients.length]);
+  }, [clienteDemandee, clients.length, lignesRubis.length]);
 
   /* La consultation qu'elle a prise : celle que ce devis tient déjà, sinon la plus récente encore libre (30 jours). */
   const laConsultationPrise = (() => {
@@ -455,6 +514,11 @@ export default function LaConsultation() {
       return sv && !sv.archived ? sv.priceXof : 0;
     },
     consultationPrise: laConsultationPrise,
+    /* L'ARCHIVE : « Dernière consultation », dans sa carte, rouvre la dernière d'un toucher. */
+    rouvre: (clientId) => {
+      const derniere = sesConsultationsPassees(consultationsRubisStore.get(), clientId, aujourdhui)[0];
+      if (derniere) rouvre(derniere);
+    },
   };
   /* Un prix « pour toutes » gardé avant sa fiche ne la recouvre pas : la fiche commande (lot 4b). */
   const prixMSansFiche = Object.fromEntries(Object.entries(prixM).filter(([cle]) => !ficheDeLaCle(cle, services)));
@@ -547,7 +611,7 @@ export default function LaConsultation() {
     /* La pièce vide ne déduit plus rien : un Regard tenu par l'ancien devis redevient libre. */
     if (existant) tiensLeRegard(piece);
     ecritsStore.set((prev) => {
-      const duJourSeul = Object.fromEntries(Object.entries(prev).filter(([k]) => k.endsWith(`|${aujourdhui}`)));
+      const duJourSeul = Object.fromEntries(Object.entries(prev).filter(([k]) => garde(k)));
       return { ...duJourSeul, [cleE]: { ...(deja ?? { signature: '', clientId }), devisId: piece.id, devisNumero: piece.number, devisRemis: !!piece.remisLe } };
     });
     setAvis('Ses propositions sont prêtes : son QR, ou son WhatsApp.');
@@ -611,10 +675,10 @@ export default function LaConsultation() {
     const ecritAlors = ecritDuJour;
     const t = window.setTimeout(() => {
       derniereEcrite.current = empreinteLocale;
-      const avant = consultationsRubisStore.get().find((c) => c.id === idDeLaConsultation(clientDeLaLigne, aujourdhui)) ?? null;
+      const avant = consultationsRubisStore.get().find((c) => c.id === idDeLaConsultation(clientDeLaLigne, jourC)) ?? null;
       const par = quiEncaisse();
       const ligne = ligneDeLaConsultation(avant, {
-        branchId: branch.id, clientId: clientDeLaLigne, jour: aujourdhui, etat, ecrit: ecritAlors, bilanNom,
+        branchId: branch.id, clientId: clientDeLaLigne, jour: jourC, etat, ecrit: ecritAlors, bilanNom,
         ...(par ? { par } : {}), poste: monPoste(), quand: new Date().toISOString(),
       });
       if (!ligne || (avant && empreinteDeLaConsultation(avant) === empreinteDeLaConsultation(ligne))) return;
@@ -626,7 +690,7 @@ export default function LaConsultation() {
 
   /* UN AUTRE POSTE AVANCE la consultation de la tête à l'écran : ce poste
      apprend ce qu'il a écrit et, s'il en est resté en arrière, le rejoint. */
-  const ligneDuJour = typeof S.client === 'string' && S.client !== CLE_NOUVELLE ? repriseDuJour(lignesRubis, S.client, aujourdhui) : null;
+  const ligneDuJour = typeof S.client === 'string' && S.client !== CLE_NOUVELLE ? repriseDuJour(lignesRubis, S.client, jourC) : null;
   useEffect(() => {
     if (!ligneDuJour || ligneDuJour.poste === monPoste()) return;
     reunisLesEcrits(ligneDuJour);
@@ -740,10 +804,10 @@ export default function LaConsultation() {
     /* 1 · Ce que la consultation apprend à sa fiche. */
     const appris = ficheApresRubis(faits);
     if (appris.locks && (faits.recompte || fiche.lockCount !== appris.locks)) {
-      poseUnComptage(clientId, { iso: aujourdhui, locks: appris.locks, ...(appris.cm ? { longueurCm: appris.cm } : {}), ...(par ? { par } : {}) });
+      poseUnComptage(clientId, { iso: jourC, locks: appris.locks, ...(appris.cm ? { longueurCm: appris.cm } : {}), ...(par ? { par } : {}) });
     }
     /* La note de la consultation : celle d'avant se remplace, elle ne s'empile pas. */
-    const note = noteDeRubis(faits, jourLong(aujourdhui), argent);
+    const note = noteDeRubis(faits, jourLong(jourC), argent);
     clientsStore.set((prev) => prev.map((c) => {
       if (c.id !== clientId) return c;
       const sans = deja?.note ? (c.notes ?? '').replace(deja.note, '').replace(/\n{3,}/g, '\n\n').trim() : (c.notes ?? '').trim();
@@ -818,8 +882,9 @@ export default function LaConsultation() {
 
     /* 4 · Le bilan : remis dans Ma Couronne seulement si la règle le permet. */
     if (peutPartir) {
-      const numero = deja?.bilanNumero ?? prochainNumeroDeConsultation(bilansStore.get(), +aujourdhui.slice(0, 4));
-      const champs = bilanDeRubis(faits, { branchId: branch.id, clientId, numero, jour: aujourdhui, devisRemis: !!suite.devisRemis, seance: seanceAuCarnet(suite.devisId), ...(par ? { praticien: par } : {}) });
+      /* Rouverte, la consultation garde son jour : le bilan le porte ; le devis, lui, porte le jour où il s'écrit. */
+      const numero = deja?.bilanNumero ?? prochainNumeroDeConsultation(bilansStore.get(), +jourC.slice(0, 4));
+      const champs = bilanDeRubis(faits, { branchId: branch.id, clientId, numero, jour: jourC, devisRemis: !!suite.devisRemis, seance: seanceAuCarnet(suite.devisId), ...(par ? { praticien: par } : {}) });
       if (deja?.bilanId && bilansStore.get().some((b) => b.id === deja.bilanId)) {
         rangeLeBilan(deja.bilanId, champs);
       } else {
@@ -829,7 +894,7 @@ export default function LaConsultation() {
     }
     ecritsStore.set((prev) => {
       /* Les consultations des autres jours ne se gardent pas ici : elles sont au Trône. */
-      const duJourSeul = Object.fromEntries(Object.entries(prev).filter(([k]) => k.endsWith(`|${aujourdhui}`)));
+      const duJourSeul = Object.fromEntries(Object.entries(prev).filter(([k]) => garde(k)));
       return { ...duJourSeul, [cleE]: suite };
     });
 
@@ -1070,7 +1135,8 @@ export default function LaConsultation() {
     || avis
     || (aPoser ? (placePrise && saPlace ? `Elle a pris sa place : ${jourEcrit(saPlace.jour)} à ${heureDite(saPlace.heure)}. Posez-la au Carnet.` : 'Elle a choisi : sa séance reste à poser au Carnet.') : '')
     || (sansPlace ? 'Aucune place libre pour cette durée dans les deux mois : passez par « Elle réfléchit », puis posez sa séance au Carnet.' : '')
-    || (voieTropLongue ? 'Cette voie est plus longue qu’une journée libre : à sa place, posez la première partie, puis la suite au Carnet.' : '');
+    || (voieTropLongue ? 'Cette voie est plus longue qu’une journée libre : à sa place, posez la première partie, puis la suite au Carnet.' : '')
+    || (jourC !== aujourdhui ? rouvertureDite(jourC) : '');
   return (
     <>
       {dire ? (
@@ -1088,6 +1154,10 @@ export default function LaConsultation() {
           ) : aPoser ? (
             <button type="button" onClick={() => ecrit?.devisId && proposeLaSeance(ecrit.devisId)} style={st(bouton(true))}>
               Poser la séance
+            </button>
+          ) : jourC !== aujourdhui ? (
+            <button type="button" onClick={revientAAujourdhui} style={st(bouton(false))}>
+              Revenir à aujourd’hui
             </button>
           ) : null}
         </div>

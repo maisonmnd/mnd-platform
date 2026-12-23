@@ -524,12 +524,14 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
   dit('4a6 la page lit ?cliente=, la montre, l assoit par le meme geste, puis efface le parametre', [true, true, true, true],
     [/const clienteDemandee = params\.get\('cliente'\) \?\? '';/.test(cons), /if \(clienteDemandee\) ajoute\(clienteDemandee\);/.test(cons),
       /const m = asseoirLaCliente\(brouillonStore\.get\(\), elle as \{[^}]*\}\);\n\s*if \(m\) pose\(m\);/.test(cons),
-      /suite\.delete\('cliente'\);\n\s*setParams\(suite, \{ replace: true \}\);/.test(cons)]);
+      /* L'archive (23 décembre 2026) : `&jour=` s'efface avec `?cliente=`. */
+      /suite\.delete\('cliente'\);\n\s*suite\.delete\('jour'\);\n\s*setParams\(suite, \{ replace: true \}\);/.test(cons)]);
   const fen = lis('src/apps/trone/routes/clients/_shared.tsx');
   dit('4a7 la fiche du rendez-vous : « La consultation », le jour meme, jamais annule, avec les yeux des prix', [true, true, true],
     [/const consultationSOffre = !!appt && !!appt\.clientId && appt\.status !== 'annulé' && appt\.date === todayISO\(\) && !sansPrix;/.test(fen),
       /\{consultationSOffre && \(\n\s*<button [^>]*data-fiche-rdv="la-consultation" onClick=\{ouvreLaConsultation\}/.test(fen),
-      /export const lienDeLaConsultation = \(clientId: string\): string => `\/la-consultation\?cliente=\$\{encodeURIComponent\(clientId\)\}`;/.test(fen)]);
+      /* L'archive (23 décembre 2026) : le lien porte, au besoin, le jour de la consultation à rouvrir. */
+      /export const lienDeLaConsultation = \(clientId: string, jour\?: string\): string =>\n\s*`\/la-consultation\?cliente=\$\{encodeURIComponent\(clientId\)\}\$\{jour \? `&jour=\$\{encodeURIComponent\(jour\)\}` : ''\}`;/.test(fen)]);
   const car = lis('src/apps/trone/routes/clients/Carnet.tsx');
   dit('4a8 le Carnet : sous « En direct », le jour meme', true,
     /\{a\.date === todayISO\(\) && a\.status !== 'annulé' && !sansPrix && \(\n\s*<>\n\s*<button [^\n]*En direct · son devis, son règlement<\/button>\n[^\n]*\n\s*\{a\.clientId && \(\n\s*<button data-carnet="la-consultation" onClick=\{\(\) => \{ setMenuFor\(null\); navigate\(lienDeLaConsultation\(a\.clientId\)\); \}\}>/.test(car));

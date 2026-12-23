@@ -15,12 +15,17 @@
      E. LA TABLE : le personnel seul, rien pour anon, l'heure, le temps réel ;
      F. LE CÂBLAGE : la Consultation lit le carnet, l'écrit après un geste
         (jamais au chargement), reprend en choisissant la tête, ne reprend
-        pas son propre écho.
+        pas son propre écho ;
+     G. L'ARCHIVE (23 décembre 2026) : la fiche liste ses consultations, dites
+        court ; rouvrir travaille sur le jour de la consultation (la ligne, le
+        comptage, la note, le bilan), le devis sur ce jour-ci ; le lien porte
+        le jour ; la carte rouvre la dernière d'un toucher.
    Aucune donnée réelle : des têtes inventées. Sortie en ASCII. */
 import { readFileSync } from 'node:fs';
 import {
   REPONSES_QUI_RESTENT, TABLE_DES_CONSULTATIONS, ceQueSaFicheSait, derniereConsultationDite, ecritsReunis, empreinteDeLaConsultation,
   etatAReprendre, etatPourLaLigne, etatRepris, idDeLaConsultation, ligneDeLaConsultation, repriseDite, repriseDuJour, sesConsultationsPassees,
+  consultationDite, jourDeLaConsultation, rouvertureDite, sesConsultations,
   type ConsultationRubis,
 } from '../src/shared/consultations-rubis-pur';
 import { ETAT_INITIAL, vueRubis, type ClienteRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../src/shared/rubis-vue-pur';
@@ -206,6 +211,54 @@ dit('A1 une ligne par tete et par jour', ['cr-c-k-2026-12-18', 'cr-c-k-2026-12-1
   dit('F5 un poste ne reprend pas son propre echo', true, page.includes('if (!ligneDuJour || ligneDuJour.poste === monPoste()) return;'));
   dit('F5 et ce qu un autre poste a ecrit s apprend avant toute reprise', true,
     /if \(!ligneDuJour \|\| ligneDuJour\.poste === monPoste\(\)\) return;\s*reunisLesEcrits\(ligneDuJour\);/.test(page));
+}
+
+/* ── G. L'ARCHIVE : retrouver et rouvrir (23 décembre 2026) ── */
+{
+  const ligne = (clientId: string, jour: string, x: Partial<ConsultationRubis> = {}): ConsultationRubis => ({
+    id: idDeLaConsultation(clientId, jour), branchId: 'br-1', clientId, jour, etat: { temps: 2, rep: {} }, commenceeLe: `${jour}T09:00:00.000Z`, majLe: `${jour}T09:30:00.000Z`, ...x,
+  });
+  const toutes = [
+    ligne('c-1', '2026-11-03', { bilanNom: 'Suivi', par: 'Aya', ecrit: { signature: 's', devisId: 'd-1', devisNumero: 'MND-D-2026-0001', bilanId: 'b-1', bilanNumero: 'MND-BS-2026-0007' } }),
+    ligne('c-2', '2026-12-20'),
+    ligne('c-1', '2026-12-22', { bilanNom: 'Restauration', par: 'Brice' }),
+    ligne('c-1', '2026-12-23', { bilanNom: 'Projet' }),
+    ligne('c-1', '2026-12-10', { bilanNom: 'Suivi', majLe: '2026-12-23T11:00:00.000Z', ecrit: { signature: 's2', devisId: 'd-2', devisNumero: 'MND-D-2026-0004' } }),
+  ];
+  dit('G1 toutes ses consultations, la plus recente d abord, celle du jour comprise, jamais celles d une autre tete',
+    ['2026-12-23', '2026-12-22', '2026-12-10', '2026-11-03'], sesConsultations(toutes, 'c-1').map((c) => c.jour));
+  dit('G1b une tete sans consultation : rien', [], sesConsultations(toutes, 'c-3'));
+  dit('G2 une consultation finie se dit : le bilan, qui, le devis, le bilan remis',
+    { titre: '3 novembre 2026', details: ['Suivi', 'par Aya', 'devis MND-D-2026-0001', 'bilan MND-BS-2026-0007'], duJour: false, terminee: true },
+    consultationDite(toutes[0], '2026-12-23'));
+  dit('G2b une consultation arretee en route se dit en cours',
+    { titre: '22 décembre 2026', details: ['Restauration', 'par Brice', 'en cours, pas terminée'], duJour: false, terminee: false },
+    consultationDite(toutes[2], '2026-12-23'));
+  dit('G2c celle du jour se dit aujourd hui', { titre: '23 décembre 2026 · aujourd’hui', duJour: true }, (({ titre, duJour }) => ({ titre, duJour }))(consultationDite(toutes[3], '2026-12-23')));
+  dit('G2d retouchee un autre jour, la ligne le dit, et garde son jour',
+    ['10 décembre 2026', 'Suivi · devis MND-D-2026-0004 · retouchée le 23 décembre 2026'],
+    (({ titre, details }) => [titre, details.join(' · ')])(consultationDite(toutes[4], '2026-12-23')));
+  dit('G3 le jour de l ecran : celui de la consultation rouverte pour la tete assise', '2026-12-22', jourDeLaConsultation({ clientId: 'c-1', jour: '2026-12-22' }, 'c-1', '2026-12-23'));
+  dit('G3b une autre tete assise : ce jour-ci', '2026-12-23', jourDeLaConsultation({ clientId: 'c-1', jour: '2026-12-22' }, 'c-2', '2026-12-23'));
+  dit('G3c rien de rouvert : ce jour-ci', '2026-12-23', jourDeLaConsultation(null, 'c-1', '2026-12-23'));
+  dit('G3d un jour mal forme ne commande rien', '2026-12-23', jourDeLaConsultation({ clientId: 'c-1', jour: 'hier' }, 'c-1', '2026-12-23'));
+  dit('G4 ce que l ecran dit en rouvrant', 'Consultation du 22 décembre 2026, rouverte : ce qu’elle réécrit retouche le même devis.', rouvertureDite('2026-12-22'));
+  const page = lis('src/apps/trone/routes/clients/rubis/LaConsultation.tsx');
+  dit('G5 l ecran travaille sur le jour de la consultation : la cle des ecrits, la ligne, le comptage, la note, le bilan', [true, true, true, true, true, true],
+    [page.includes('const jourC = jourDeLaConsultation(rouverte, S.client, aujourdhui);'), page.includes('const cleDuJour = (cle: string | number) => `${cle}|${jourC}`;'),
+      page.includes('branchId: branch.id, clientId: clientDeLaLigne, jour: jourC, etat, ecrit: ecritAlors, bilanNom,'), page.includes('poseUnComptage(clientId, { iso: jourC, locks: appris.locks,'),
+      page.includes('const note = noteDeRubis(faits, jourLong(jourC), argent);'), page.includes('const champs = bilanDeRubis(faits, { branchId: branch.id, clientId, numero, jour: jourC, devisRemis: !!suite.devisRemis,')]);
+  dit('G5b le devis et les places restent a ce jour-ci', [true, true],
+    [page.includes("consultationDeduite: rem.consultationDeduite, jour: aujourdhui });"), page.includes('offreDeRubis(faits, { cible, jour: aujourdhui,')]);
+  dit('G6 rouvrir reprend l etat et les ecrits de la ligne, et le dit ; une autre tete referme', [true, true, true],
+    [page.includes('brouillonStore.set((prev) => ({ ...ETAT_INITIAL, ...etatRepris(prev as Record<string, unknown>, ligne) }) as EtatRubis);'),
+      page.includes('setAvis(rouvertureDite(ligne.jour));'), page.includes("if (rouverteStore.get() && rouverteStore.get()?.clientId !== m.client) rouverteStore.set(null);")]);
+  dit('G7 la fiche mene a la consultation de ce jour-la, et la carte rouvre la derniere', [true, true, true],
+    [lis('src/apps/trone/routes/clients/_shared.tsx').includes('${jour ? `&jour=${encodeURIComponent(jour)}` : \'\'}'),
+      lis('src/apps/trone/routes/clients/Customers.tsx').includes('navigate(lienDeLaConsultation(client.id, c.jour))'),
+      /rouvre: \(clientId\) => \{\s*const derniere = sesConsultationsPassees\(consultationsRubisStore\.get\(\), clientId, aujourdhui\)\[0\];\s*if \(derniere\) rouvre\(derniere\);/.test(page)]);
+  dit('G8 le bandeau dit la consultation rouverte et la referme d un toucher', [true, true],
+    [page.includes("|| (jourC !== aujourdhui ? rouvertureDite(jourC) : '');"), page.includes('<button type="button" onClick={revientAAujourdhui} style={st(bouton(false))}>')]);
 }
 
 console.log(`\n${vus - ko}/${vus} epreuves passent.`);

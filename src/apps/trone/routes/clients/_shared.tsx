@@ -2059,7 +2059,8 @@ type ProprietesDuRdv = {
    au même écran le rendez-vous qu'on vient de poser. */
 /** Le chemin de sa consultation, elle déjà assise (Rubis, lot 4a) : le Carnet
     et la fiche du rendez-vous du jour y mènent. */
-export const lienDeLaConsultation = (clientId: string): string => `/la-consultation?cliente=${encodeURIComponent(clientId)}`;
+export const lienDeLaConsultation = (clientId: string, jour?: string): string =>
+  `/la-consultation?cliente=${encodeURIComponent(clientId)}${jour ? `&jour=${encodeURIComponent(jour)}` : ''}`;
 
 export function RdvModal(p: ProprietesDuRdv) {
   const [tour, setTour] = useState<{ n: number; appt?: Appointment }>({ n: 0 });

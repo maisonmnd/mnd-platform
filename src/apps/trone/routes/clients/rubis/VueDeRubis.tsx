@@ -1090,7 +1090,17 @@ function SonHistoire({ v }: Zone) {
         {(v.hist.notes || []).map((hn: any, i: number) => (
           <div key={i} style={st('display:flex;gap:10px;font-size:14px;line-height:1.45')}>
             <span style={st('flex:0 0 104px;font-weight:500')}>{hn.k}</span>
-            <span style={st('min-width:0')}>{hn.v}</span>
+            <span style={st('min-width:0')}>
+              {hn.v}
+              {hn.on ? (
+                <>
+                  {' · '}
+                  <button type="button" onClick={hn.on} style={st('font:inherit;background:none;border:0;padding:0;color:#131532;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:0')}>
+                    {hn.geste}
+                  </button>
+                </>
+              ) : null}
+            </span>
           </div>
         ))}
       </div>

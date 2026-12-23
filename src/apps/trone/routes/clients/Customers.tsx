@@ -78,7 +78,9 @@ import {
   addDaysISO, apptDueXof, apptLabelDit, apptResume, apptServices, apptNetXof, cadenceLabel, dureeEnClair, frLongAn,
   nomDuSoinDit, libelleDit,
   fromISO, predictNextVisit, relDays, timeToMin, todayISO, useBranchAppointmentsAvecEssais, useBranchClients, useServicesById, useClefDuTarif,
-  type Cadence, frJourAn, frShortAn, PortesWhatsApp } from './_shared';
+  type Cadence, frJourAn, frShortAn, PortesWhatsApp, lienDeLaConsultation } from './_shared';
+import { useConsultationsRubis } from '../../../../shared/consultations-rubis';
+import { consultationDite, sesConsultations } from '../../../../shared/consultations-rubis-pur';
 import { enClairDe, nomEtEnClair } from '../../../../shared/en-clair-pur';
 import { ecrituresDeLaTete, ecrituresDuCompte, lignesImpayees, soldeDuCompte, tetesDuCompte, rendezVousAVenirDuFoyer } from '../../../../shared/compte';
 import { survivantDe, fusionnerFiches } from '../../../../shared/fusion';
@@ -2975,6 +2977,9 @@ function Customer360({
   /* Note de la maison — texte libre éditable, consultations préservées à part. */
   const parsedNotes = splitNotes(client.notes);
   const [consultOpen, setConsultOpen] = useState(false);
+  /* L'ARCHIVE (23 décembre 2026) : ses consultations menées à l'écran de Rubis, à rouvrir. */
+  const [lignesRubis] = useConsultationsRubis();
+  const consultationsDeRubis = useMemo(() => sesConsultations(lignesRubis, client.id), [lignesRubis, client.id]);
   const [noteText, setNoteText] = useState(parsedNotes.free);
   const noteDirty = noteText.trim() !== parsedNotes.free;
   const saveNote = () => {
@@ -4791,8 +4796,10 @@ function Customer360({
                   </button>
                 )}
               </div>
-        {/* Consultations — repliable pour alléger la fiche */}
-        {parsedNotes.blocks.length > 0 && (
+        {/* Consultations — repliable pour alléger la fiche. Depuis le 23 décembre 2026, le carnet de
+            Rubis y est aussi : chaque consultation menée à l'écran, à rouvrir pour la modifier ou
+            la réajuster depuis le formulaire (« Rouvrir » ; celle du jour se reprend). */}
+        {(parsedNotes.blocks.length > 0 || consultationsDeRubis.length > 0) && (
           <div>
             <button
               type="button"
@@ -4800,10 +4807,33 @@ function Customer360({
               onClick={() => setConsultOpen((v) => !v)}
               aria-expanded={consultOpen}
             >
-              <span className="trc-microlabel">Consultations · {parsedNotes.blocks.length}</span>
+              <span className="trc-microlabel">Consultations · {parsedNotes.blocks.length + consultationsDeRubis.length}</span>
               <span className="trc-consult-toggle__chev">{consultOpen ? 'Masquer ▲' : 'Afficher ▼'}</span>
             </button>
-            {consultOpen && <ConsultCards blocks={parsedNotes.blocks} onEdit={(i) => setEditIdx(i)} />}
+            {consultOpen && consultationsDeRubis.length > 0 && (
+              <div className="trc-consult-rubis" data-consultations-de-rubis>
+                {consultationsDeRubis.map((c) => {
+                  const d = consultationDite(c, today);
+                  return (
+                    <div key={c.id} className="trc-consult-rubis__ligne">
+                      <div className="trc-consult-rubis__texte">
+                        <div className="trc-consult-rubis__jour">{d.titre}</div>
+                        {d.details.length > 0 && <div className="trc-consult-rubis__details">{d.details.join(' · ')}</div>}
+                      </div>
+                      <button
+                        type="button"
+                        className="trc-c360-linkbtn"
+                        onClick={() => navigate(lienDeLaConsultation(client.id, c.jour))}
+                        title={d.duJour ? 'Reprendre la consultation du jour dans le formulaire' : 'Rouvrir cette consultation dans le formulaire, pour la modifier ou la réajuster'}
+                      >
+                        {d.duJour ? 'Reprendre →' : 'Rouvrir →'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {consultOpen && parsedNotes.blocks.length > 0 && <ConsultCards blocks={parsedNotes.blocks} onEdit={(i) => setEditIdx(i)} />}
           </div>
         )}
             </div>
