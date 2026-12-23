@@ -125,7 +125,7 @@ import { refusAvantDEffacer } from '../../../../shared/effacement-de-la-directio
 import { ConnueParDUnToucher, reponseDuComptoir } from './ConnueParDUnToucher';
 import type { ConnuePar } from '../../../../shared/connue-par-pur';
 import { NOM_DE_L_OFFRE, SERVICE_DEPLACEMENT_ID, adresseDuDomicile, avecLeDeplacement, estADomicile, raisonHorsDomicile, sansLeDeplacement } from '../../../../shared/at-your-home-pur';
-import { CHOIX_DE_LA_REPRISE, SEMAINES_AVANT_LA_MAJORATION, SUPPLEMENT_REPRISE_ID, estUneReprise, gestesAvecLeSupplement, type DerniereReprise } from '../../../../shared/depuis-quand-pur';
+import { CHOIX_DE_LA_REPRISE, CHOIX_DES_RESIDUS, CHOIX_DU_LAVAGE, SEMAINES_AVANT_LA_MAJORATION, SEMAINES_AVANT_LE_DETOX, SUPPLEMENT_REPRISE_ID, detoxAProposer, detoxConseille, estUnDetox, estUnLavage, estUneReprise, gestesAvecLeSupplement, type DepuisQuand, type DerniereReprise, type DernierLavage, type Residus } from '../../../../shared/depuis-quand-pur';
 
 export { ChampDeDate };
 /* Les mots en clair à l'écran (1er décembre 2026), pour les écrans voisins. */
@@ -2255,10 +2255,20 @@ function RdvModalCorps({
      sans elle, la pastille reste éteinte (la réponse « 6 à 8 » d'une cliente
      du site n'est pas gardée ici, elle est dans sa note). Rien ne se pose si
      la fiche manque au catalogue : la reprise reste à son prix, et on le dit. */
-  const [derniereReprise, setDerniereReprise] = useState<DerniereReprise | undefined>(
-    () => ((appt?.serviceIds ?? initial?.serviceIds ?? []).includes(SUPPLEMENT_REPRISE_ID) ? 'plus-de-8' : undefined),
+  const [depuisQuand, setDepuisQuand] = useState<DepuisQuand>(
+    () => ((appt?.serviceIds ?? initial?.serviceIds ?? []).includes(SUPPLEMENT_REPRISE_ID) ? { reprise: 'plus-de-8' } : {}),
   );
+  const derniereReprise = depuisQuand.reprise;
+  const setDerniereReprise = (v: DerniereReprise | undefined) => setDepuisQuand((d) => ({ ...d, reprise: v }));
   const repousseAuCatalogue = byId.has(SUPPLEMENT_REPRISE_ID);
+  /* LE LAVAGE AUSSI (« Rajoute aussi la question du lavage et le détox au
+     Trône », Yéman, le même jour) : dès qu'un lavage est choisi, « Dernier
+     lavage » et « Des résidus ? » ; plus de six semaines ou des résidus, la
+     fenêtre PROPOSE le détox du catalogue (WÈWÈ™, PLT·20·C d'abord) d'un
+     toucher, et ne l'impose pas : il rejoint les prestations à la fin, et se
+     retire par `bougeLaLigne`. Ces deux réponses ne s'écrivent nulle part :
+     la ligne du détox est la trace, comme la ligne de la repousse. */
+  const leDetox = useMemo(() => detoxAProposer(services.filter((sv) => !sv.archived)), [services]);
   const [noteOuverte, setNoteOuverte] = useState(!!appt?.note?.trim());
   const [equipe] = useStaff();
   const mainsDe = (i: number) => mains[i] ?? [];
@@ -2826,6 +2836,18 @@ function RdvModalCorps({
      la ligne de la repousse suit la réponse, et suit la reprise : retirée, la
      ligne s'en va ; la ligne ôtée à la main, la pastille s'éteint. */
   const avecUneReprise = chosen.some(estUneReprise);
+  const avecUnLavage = chosen.some(estUnLavage);
+  const detoxPris = chosen.some(estUnDetox);
+  const conseilleLeDetox = avecUnLavage && detoxConseille(depuisQuand);
+  const disLeDernierLavage = (v: DernierLavage) => setDepuisQuand((d) => ({ ...d, lavage: v }));
+  const disLesResidus = (v: Residus) => setDepuisQuand((d) => ({ ...d, residus: v }));
+  /* Le détox proposé se pose À LA FIN (aucun tableau parallèle ne bouge) et se retire par `bougeLaLigne`. */
+  const basculeLeDetox = () => {
+    if (!leDetox) return;
+    const pos = serviceIds.indexOf(leDetox.id);
+    if (pos >= 0) { bougeLaLigne(pos, null); return; }
+    setServiceIds((prev) => (prev.includes(leDetox.id) ? prev : [...prev, leDetox.id]));
+  };
   const disLaDerniereReprise = (v: DerniereReprise) => {
     setDerniereReprise(v);
     if (v === 'plus-de-8') {
@@ -5680,6 +5702,46 @@ function RdvModalCorps({
               ajoute d'elle-même la ligne « Repousse de plus de 8 semaines » du
               catalogue. Pas sur une séance incluse ni sur un rendez-vous figé :
               la ligne, si elle y est, se lit dans les prestations. */}
+          {/* LE DERNIER LAVAGE ET LES RÉSIDUS — 23 décembre 2026. Même question
+              qu'au site ; plus de 6 semaines ou des résidus : le détox se
+              PROPOSE, d'un toucher, et ne s'impose pas. */}
+          {avecUnLavage && !estSuite && !rdvFige && (
+            <div style={{ border: '1px solid var(--copper-300)', borderLeft: '3px solid var(--color-copper)', borderRadius: 'var(--radius-md)', background: 'var(--copper-50)', padding: '11px 13px' }}>
+              <div style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--copper-700)', marginBottom: 8 }}>
+                Dernier lavage
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {CHOIX_DU_LAVAGE.map(([v, lib]) => (
+                  <ChipChoix key={v} actif={depuisQuand.lavage === v} petit onClick={() => disLeDernierLavage(v)}>
+                    {lib}
+                  </ChipChoix>
+                ))}
+              </div>
+              <div style={{ fontFamily: 'var(--font-sans)', fontSize: 10, letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--copper-700)', margin: '11px 0 8px' }}>
+                Des résidus dans ses locks ?
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {CHOIX_DES_RESIDUS.map(([v, lib]) => (
+                  <ChipChoix key={v} actif={depuisQuand.residus === v} petit onClick={() => disLesResidus(v)}>
+                    {lib}
+                  </ChipChoix>
+                ))}
+              </div>
+              {conseilleLeDetox && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 10, flexWrap: 'wrap', fontSize: 11.5, color: 'var(--copper-700)', lineHeight: 1.55 }}>
+                  <span>
+                    {depuisQuand.residus === 'oui' ? 'Des résidus : ' : `Plus de ${SEMAINES_AVANT_LE_DETOX} semaines sans lavage : `}
+                    {detoxPris ? 'le détox est dans ses prestations.' : leDetox ? 'un détox d’abord, si elle le souhaite.' : 'aucun détox au catalogue, la Maison le proposera au fauteuil.'}
+                  </span>
+                  {leDetox && (
+                    <ChipChoix actif={detoxPris} petit onClick={basculeLeDetox} title={detoxPris ? 'Retirer le détox' : 'Ajouter le détox aux prestations'}>
+                      {detoxPris ? `${nomDuSoinDit(leDetox)} · retirer` : `${nomDuSoinDit(leDetox)} · ${argent(personalPriceXof(leDetox, pricing, services, produitsGamme))}`}
+                    </ChipChoix>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           {avecUneReprise && !estSuite && !rdvFige && (() => {
             const repousse = byId.get(SUPPLEMENT_REPRISE_ID);
             const dit = derniereReprise === 'plus-de-8'

@@ -126,16 +126,16 @@ dit('… qui déplacent aussi les prestations elles-mêmes', [true, true],
    pas la faute. */
 const sansCommentaires = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 const appels = [...sansCommentaires.matchAll(/setServiceIds\(/g)].length;
-/* Six appels, et pas un de plus : les deux fonctions, l'ajout (`poserSv`), les
+/* Sept appels, et pas un de plus : les deux fonctions, l'ajout (`poserSv`), les
    deux de « Chez elle » (8 décembre 2026 : le déplacement se pose À LA FIN,
-   et se retire par `sansLeDeplacement`, sa rangée ôtée aux deux tableaux), et
-   celui de la dernière reprise (23 décembre 2026 : la ligne de la repousse se
-   pose À LA FIN aussi ; elle se retire par `bougeLaLigne`). Un ajout à la fin
-   ne décale aucun tableau parallèle ; un retrait passe TOUJOURS par
-   `bougeLaLigne`. */
-dit('setServiceIds n’est appelé que par les deux fonctions, l’ajout, « Chez elle » et la dernière reprise', 6, appels);
-const retraitDeLaRepousse = sansCommentaires.slice(sansCommentaires.indexOf('const disLaDerniereReprise = ('), sansCommentaires.indexOf('const rdvPersonalized ='));
-dit('… et la ligne de la repousse se retire par bougeLaLigne, jamais à la main', [2, false],
+   et se retire par `sansLeDeplacement`, sa rangée ôtée aux deux tableaux),
+   celui de la dernière reprise et celui du détox proposé (23 décembre 2026 :
+   la ligne de la repousse et le détox se posent À LA FIN aussi ; ils se
+   retirent par `bougeLaLigne`). Un ajout à la fin ne décale aucun tableau
+   parallèle ; un retrait passe TOUJOURS par `bougeLaLigne`. */
+dit('setServiceIds n’est appelé que par les deux fonctions, l’ajout, « Chez elle », la dernière reprise et le détox', 7, appels);
+const retraitDeLaRepousse = sansCommentaires.slice(sansCommentaires.indexOf('const basculeLeDetox = ('), sansCommentaires.indexOf('const rdvPersonalized ='));
+dit('… et la ligne de la repousse comme le détox se retirent par bougeLaLigne, jamais à la main', [3, false],
   [[...retraitDeLaRepousse.matchAll(/bougeLaLigne\(pos, null\)/g)].length, /setServiceIds\(\(\w+\) => \w+\.filter/.test(retraitDeLaRepousse)]);
 dit('… et plus personne n’échange deux positions à la main', 0,
   [...sansCommentaires.matchAll(/\[n\[pos[^\]]*\], n\[pos[^\]]*\]\] = /g)].length);

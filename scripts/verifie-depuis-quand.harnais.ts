@@ -268,7 +268,7 @@ dit('W8 le prix d une reprise sans sa reponse dit a Opale de demander la date', 
 const TR = lf('src/apps/trone/routes/clients/_shared.tsx');
 const TRC = sansCommentaires(TR);
 dit('T1 la fenetre lit les regles du module pur (la reprise a son nom, la ligne a la fin, les quatre reponses)', [true, false], [
-  TR.includes("import { CHOIX_DE_LA_REPRISE, SEMAINES_AVANT_LA_MAJORATION, SUPPLEMENT_REPRISE_ID, estUneReprise, gestesAvecLeSupplement, type DerniereReprise } from '../../../../shared/depuis-quand-pur';"),
+  TR.includes("import { CHOIX_DE_LA_REPRISE, CHOIX_DES_RESIDUS, CHOIX_DU_LAVAGE, SEMAINES_AVANT_LA_MAJORATION, SEMAINES_AVANT_LE_DETOX, SUPPLEMENT_REPRISE_ID, detoxAProposer, detoxConseille, estUnDetox, estUnLavage, estUneReprise, gestesAvecLeSupplement, type DepuisQuand, type DerniereReprise, type DernierLavage, type Residus } from '../../../../shared/depuis-quand-pur';"),
   /'sv-reprise-apres-8-semaines'/.test(TRC),
 ]);
 dit('T2 la question se pose des qu une reprise est la, pas sur une seance incluse ni un rendez-vous fige ; les quatre pastilles', [true, true], [
@@ -280,7 +280,7 @@ dit('T3 « plus de 8 » pose la ligne du catalogue a la fin, seulement si la fic
   TRC.includes('const pos = serviceIds.indexOf(SUPPLEMENT_REPRISE_ID);\n    if (pos >= 0) bougeLaLigne(pos, null);\n  };'),
 ]);
 dit('T4 un rendez-vous relu qui porte la ligne dit « plus de 8 » ; la reprise retiree emporte la ligne, la ligne otee eteint la pastille, jamais a l ouverture', [true, true, true, true], [
-  TRC.includes("(appt?.serviceIds ?? initial?.serviceIds ?? []).includes(SUPPLEMENT_REPRISE_ID) ? 'plus-de-8' : undefined"),
+  TRC.includes("(appt?.serviceIds ?? initial?.serviceIds ?? []).includes(SUPPLEMENT_REPRISE_ID) ? { reprise: 'plus-de-8' } : {}"),
   TRC.includes('if (!avecUneReprise && pos >= 0) { bougeLaLigne(pos, null); return; }'),
   TRC.includes("if (derniereReprise === 'plus-de-8' && pos < 0 && repousseAuCatalogue) setDerniereReprise(undefined);"),
   TRC.includes('if (!prestationsLues.current) { prestationsLues.current = true; return; }'),
@@ -290,6 +290,14 @@ dit('T5 la fenetre dit le prix de la ligne par le catalogue, et dit quand la fic
   TRC.includes('manque au catalogue : la reprise reste à son prix.'),
   /suppl[ée]ment/i.test(TRC.slice(TRC.indexOf('Dernière reprise de racines'), TRC.indexOf('Dernière reprise de racines') + 2500).replace(/SUPPLEMENT_REPRISE_ID/g, '')),
 ]);
+dit('T6 le lavage (« Rajoute aussi la question du lavage et le détox au Trône ») : les deux questions des qu un lavage est la, le detox du catalogue propose quand il se conseille, d un toucher, jamais impose, a la fin, retire par bougeLaLigne', [true, true, true, true, true, true], [
+  TRC.includes('{avecUnLavage && !estSuite && !rdvFige && ('), TRC.includes('{CHOIX_DU_LAVAGE.map(([v, lib]) => (') && TRC.includes('{CHOIX_DES_RESIDUS.map(([v, lib]) => ('),
+  TRC.includes('const leDetox = useMemo(() => detoxAProposer(services.filter((sv) => !sv.archived)), [services]);'),
+  TRC.includes('const conseilleLeDetox = avecUnLavage && detoxConseille(depuisQuand);') && TRC.includes('{conseilleLeDetox && ('),
+  TRC.includes('setServiceIds((prev) => (prev.includes(leDetox.id) ? prev : [...prev, leDetox.id]));'),
+  TRC.includes('const pos = serviceIds.indexOf(leDetox.id);\n    if (pos >= 0) { bougeLaLigne(pos, null); return; }'),
+]);
+dit('T7 sans detox au catalogue, la fenetre le dit et ne pose rien', true, TRC.includes("'aucun détox au catalogue, la Maison le proposera au fauteuil.'") && TRC.includes('if (!leDetox) return;'));
 
 /* ── ⑥ LES PANNES PLANTÉES ──────────────────────────────────────────────── */
 let pannes = 0;
@@ -324,6 +332,8 @@ panne('le Trone : « plus de 8 » n ajouterait plus la ligne', TRC, (s) => s.rep
   (s) => s.includes('if (repousseAuCatalogue) setServiceIds((prev) => gestesAvecLeSupplement(prev, true));'));
 panne('le Trone : la ligne retiree a la main, hors de bougeLaLigne', TRC, (s) => s.replace('if (pos >= 0) bougeLaLigne(pos, null);\n  };', 'setServiceIds((prev) => prev.filter((id) => id !== SUPPLEMENT_REPRISE_ID));\n  };'),
   (s) => s.includes('const pos = serviceIds.indexOf(SUPPLEMENT_REPRISE_ID);\n    if (pos >= 0) bougeLaLigne(pos, null);\n  };'));
+panne('le Trone : le detox s imposerait (pose des que conseille, sans toucher)', TRC, (s) => s.replace('{conseilleLeDetox && (', '{(conseilleLeDetox && (() => { if (leDetox && !detoxPris) basculeLeDetox(); return true; })()) && ('),
+  (s) => s.includes('{conseilleLeDetox && (') && !/if \(leDetox && !detoxPris\) basculeLeDetox\(\)/.test(s));
 panne('la fiche du SQL change de prix', SQL, (s) => s.replace("'priceXof', 10000,", "'priceXof', 12000,"), (s) => s.includes("'priceXof', 10000,"));
 panne('la fiche du SQL se nomme SINSIN', SQL, (s) => s.replace("'name', 'Repousse de plus de 8 semaines'", "'name', 'SÍNSIN™ · repousse 8 semaines'"), (s) => !estUnSinsin(/'name', '([^']+)'/.exec(s)?.[1] ?? ''));
 
