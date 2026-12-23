@@ -2298,6 +2298,11 @@ export default function Catalogue() {
             {!prixParComposition(svcForm) && svcForm.modele === 'longueur' && (
               <Field label="Prix et durée par longueur">
                 <div style={{ display: 'grid', gap: 8 }}>
+                  {/* « C'est quoi 180, 240 et 300 ? » (Yéman, 23 décembre 2026) : la
+                      seconde colonne est la durée, en minutes. Elle se nomme. */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 108px 96px', gap: 8, fontFamily: 'var(--font-sans)', fontSize: 10.5, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
+                    <span>Longueur</span><span>Prix (F)</span><span>Durée (min)</span>
+                  </div>
                   {LONGUEURS.map((l) => (
                     <div key={l.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 108px 96px', gap: 8, alignItems: 'center' }}>
                       <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5 }}>
@@ -2314,13 +2319,13 @@ export default function Catalogue() {
                         inputMode="numeric"
                         value={svcForm.dureeLong[l.id] ?? ''}
                         onChange={(e) => setSvcForm({ ...svcForm, dureeLong: { ...svcForm.dureeLong, [l.id]: e.target.value } })}
-                        placeholder="min"
+                        placeholder="durée en min"
                       />
                     </div>
                   ))}
                 </div>
                 <div className="mnd-muted" style={{ fontSize: 11.5, marginTop: 6 }}>
-                  Une case vide retombe sur le prix et la durée de l’essentiel.
+                  Le prix en francs, puis la durée en minutes (180 = 3 h, 240 = 4 h, 300 = 5 h) : c’est le temps que l’agenda réserve pour cette longueur. Une case vide retombe sur le prix et la durée de l’essentiel.
                 </div>
               </Field>
             )}
