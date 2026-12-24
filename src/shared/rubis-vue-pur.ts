@@ -48,6 +48,8 @@ export type LigneRubis = {
   se?: number; m?: number | number[]; cy?: 1; ded?: 1; ex?: 1;
   /** 1 : une ligne « libre », prise dans tout le Catalogue pour la Sur mesure (lot 5) */
   li?: 1;
+  /** un prix par tige : l'identifiant de sa fiche au Catalogue, absent quand la fiche manque (24 décembre 2026) */
+  fi?: string;
 };
 
 export type DonneesRubis = { L: Record<string, LigneRubis>; C: any[]; F: any[] };
@@ -95,6 +97,9 @@ export type ContexteRubis = {
       SA fenêtre du rendez-vous — la seule porte de pose — sur le rendez-vous posé (`rdvId`), ou en
       création préremplie (la semaine du devis, la Retouche comprise, le jour compté). Absent : rien à toucher. */
   ouvreLaVenue?: (venue: { semaine: number; retouche?: boolean; rdvId?: string; iso?: string }) => void;
+  /** LES TIGES AU CATALOGUE (24 décembre 2026) : ouvrir sa fiche au Catalogue pour en poser ou changer le prix, ou la
+      créer quand elle manque (`fiche` null). Absent : pas la direction, le prix se lit sans geste. */
+  auCatalogue?: (cle: string, fiche: string | null) => void;
 };
 
 /** LES NOMBRES DE LA RÈGLE, nommés (lot 4c, 18 décembre 2026) : le moteur et
@@ -159,7 +164,11 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
 
     /* ── Les prix, lus du Catalogue et de la Gamme ── */
     /* Un prix changé : pour elle (prixO), sinon pour toutes (prixM), sinon le Catalogue */
-    const prixO = S.prixO || {}; const prixM = S.prixM || {};
+    /* LES TIGES SE CHIFFRENT AU CATALOGUE SEUL (Yéman, 24 décembre 2026 : « le prix de la taille des tiges doit
+       dépendre des prix au catalogue de ce service ») : ni prix pour elle, ni prix gardé à côté de la fiche. Un ancien
+       brouillon qui en porte un le perd ici, et la taille touchée prend le prix de sa fiche. */
+    const sansLesTiges = (x: any) => { const y = Object.assign({}, x || {}); PRIX_PAR_TIGE.forEach((k) => { delete y[k]; }); return y; };
+    const prixO = sansLesTiges(S.prixO); const prixM = sansLesTiges(S.prixM);
     /* Le prix du Catalogue d'une ligne à prix posé : un montant, ou celui de sa longueur (lot 4b) */
     const prixCatalogue = (id: any) => { const p = (LG[id] || {}).p; return Array.isArray(p) ? p[lgi] : p; };
     const prixMaison = (id: any) => (typeof prixM[id] === 'number' ? prixM[id] : prixCatalogue(id));
@@ -840,6 +849,16 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         o.remets = () => apres({ prixO: sans() }); o.remetsLabel = 'Remettre ' + fmt(prixMaison(pid));
       }
     };
+    /* LE PRIX PAR TIGE EST CELUI DU CATALOGUE (Yéman, 24 décembre 2026) : montré tel quel, jamais une case libre ; il
+       se pose ou se change sur sa fiche, que la direction ouvre d'ici (« Si ça n'existe pas je dois créer le service »). */
+    const prixAuCatalogue = (o: any, pid: any) => {
+      const fi = (LG[pid] || {}).fi || null; const u = prix(pid);
+      o.aCat = true;
+      o.catDit = u ? 'Catalogue · ' + fmt(u) + ' la tige' : fi ? 'Pas de prix au Catalogue' : 'Pas encore au Catalogue';
+      o.catGeste = !ctx.auCatalogue ? '' : u ? 'Changer au Catalogue' : fi ? 'Poser au Catalogue' : 'Créer au Catalogue';
+      o.onCat = () => { if (ctx.auCatalogue) ctx.auCatalogue(pid, fi); };
+      if (!u && !ctx.auCatalogue) o.catDit += ' · la direction le pose';
+    };
     const NEUF = { dernier: null, avant: null, edits: {}, env: null, horizon: null, koko: null, temps: 1 };
     const prendsLeChemin = (x: any) => {
       const nx = Object.assign({}, rep, { f4_chemin: x }); delete nx.f4_voies;
@@ -861,11 +880,11 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     /* Le prix par tige se pose avant ses propositions : zéro au Catalogue veut dire « pas encore posé ». */
     const laTige = desTiges && (fid === 'f1' || depart) && R.f1_tiges ? (R.f1_apporte === 'Elle les apporte' ? 'OPT·UNI' : ({ 'Court': 'OPT·TIG·C', 'Mi-long': 'OPT·TIG·M', 'Long': 'OPT·TIG·L' } as any)[R.f1_tige_taille] || '') : '';
     const tigeSansTaille = !laTige && R.f1_apporte === 'La Maison les crée' && (fid === 'f1' || depart);
-    const tigeSansPrix = !!laTige && !!LG[laTige] && !prix(laTige) && typeof prixO[laTige] !== 'number';
+    const tigeSansPrix = !!laTige && !prix(laTige);
     const champs = blocCourant.ch.filter(visible).map((ch: any) => {
       const v = R[ch.id]; const src = SRC[ch.id]; const tag = src && TAG[src] ? TAG[src] : ['', 'display:none'];
       const echo = echoDe(ch); const neuf = S.dernier === ch.id;
-      const o: any = { label: gn(ch.l) + (ch.u && ch.y !== 'n' ? ' · ' + ch.u : ''), tag: tag[0], sTag: tag[1], options: [], nombre: false, val: '', onVal: () => {}, moins: () => {}, plus: () => {}, unite: ch.u || '', motG: '', motD: '', note: '', aPrix: false, aToutes: false, prixVal: '', onPrix: () => {}, prixNom: '', aChange: false, prixQui: '', pourToutes: () => {}, remets: () => {}, remetsLabel: '', echo: echo[0], sEcho: echo[0] ? 'font-size:13px;font-weight:500;color:' + echo[1] : 'display:none',
+      const o: any = { label: gn(ch.l) + (ch.u && ch.y !== 'n' ? ' · ' + ch.u : ''), tag: tag[0], sTag: tag[1], options: [], nombre: false, val: '', onVal: () => {}, moins: () => {}, plus: () => {}, unite: ch.u || '', motG: '', motD: '', note: '', aCat: false, catDit: '', catGeste: '', onCat: () => {}, aPrix: false, aToutes: false, prixVal: '', onPrix: () => {}, prixNom: '', aChange: false, prixQui: '', pourToutes: () => {}, remets: () => {}, remetsLabel: '', echo: echo[0], sEcho: echo[0] ? 'font-size:13px;font-weight:500;color:' + echo[1] : 'display:none',
         style: 'display:flex;flex-direction:column;gap:8px;padding:0 0 0 12px;border-left:3px solid ' + (neuf && echo[0].indexOf('Au devis') === 0 ? '#B97A4A' : 'transparent') };
       if (ch.id === 'rythme_conseille') { o.tag = 'Calculé'; o.sTag = TAG.lu[1]; o.note = conseille + ' semaines · ' + conseillePq; return o; }
       if (ch.id === 'f1_taille') {
@@ -884,13 +903,14 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
           if (n) o.note = fmt(n * prix('pr-cheveux-naturels')) + (n > st ? ' · ' + (st ? st + ' en stock · ' : '') + (n - st) + ' à commander' : ' · ' + st + ' en stock');
         }
         else if (ch.id === 'f4_cible' && n && locks) { o.note = n > locks ? '+ ' + (n - locks) + ' locks' : n < locks ? '− ' + (locks - n) + ' locks' : 'Le même nombre'; if (depart) poseLePrix(o, creationVoulue, ch.id); }
-        else if (ch.id === 'f1_tiges' && n) { const u = prix(laTige); o.note = tigeSansTaille ? 'Choisissez la taille des tiges' : tigeSansPrix ? 'Posez le prix par tige' : n + ' × ' + fmt(u) + ' = ' + fmt(n * u); }
+        else if (ch.id === 'f1_tiges' && n) { const u = prix(laTige); o.note = tigeSansTaille ? 'Choisissez la taille des tiges' : tigeSansPrix ? 'Le prix par tige se pose au Catalogue' : n + ' × ' + fmt(u) + ' = ' + fmt(n * u); }
         else if (ch.id === 'f4_touchees' && n && locks) o.note = Math.round((n / locks) * 100) + ' % de la couronne';
         else if (ch.id === 'meche_cm' && H && H.comptages.length) { const d = H.comptages[H.comptages.length - 1]; o.note = d.cm + ' cm en ' + d.q.toLowerCase(); }
         return o;
       }
       /* Le prix de la réponse : il se change ici, pour elle d'abord */
-      poseLePrix(o, ch.px && ch.px[v], ch.id);
+      const pidV = ch.px && ch.px[v];
+      if (pidV && PRIX_PAR_TIGE.indexOf(pidV) >= 0) prixAuCatalogue(o, pidV); else poseLePrix(o, pidV, ch.id);
       const liste = ch.y === 'e' ? [1, 2, 3, 4, 5] : ch.y === 'o' ? ['Oui', 'Non'] : (ch.o || []);
       if (ch.y === 'e') { const m = ECH[ch.id] || ['Faible', 'Fort']; o.motG = gn(m[0]); o.motD = gn(m[1]); if (H && H.jauges && H.jauges[ch.id]) o.note = H.jauges[ch.id] + ' en ' + H.jaugesLe; }
       o.options = liste.map((x: any) => {
@@ -1337,7 +1357,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     };
     const retour = () => { if (temps === 1 && bi > 0) ctx.pose({ bloc: bi - 1 }); else if (temps > 0) ctx.pose({ temps: temps - 1 }); };
     const suiteLabel = temps === 0 ? (Object.keys(rep).length ? 'Reprendre' : 'Commencer') : temps === 1 ? (dernierBloc ? (fid === 'f3' ? 'Voir le verdict' : 'Voir ses propositions') : 'Suivant') : temps === 2 ? 'Remettre le bilan' : temps === 3 && suivable ? 'Voir son suivi' : 'Nouvelle consultation';
-    const suiteDit = peutSuite ? (temps === 1 ? pleins + ' sur ' + BL.length : '') : temps === 0 ? (cl ? 'Choisissez son bilan.' : 'Choisissez une cliente.') : temps === 1 ? (tigeSansTaille ? 'Il manque la taille ou le nombre de tiges.' : tigeSansPrix ? 'Il manque le prix par tige.' : dv.vide || (fid === 'f3' ? 'Il manque le verdict.' : 'Il en faut deux : répondez encore.')) : fid === 'f3' ? 'Il manque le verdict.' : E.length < 2 ? 'Il en faut deux : ajoutez une ligne.' : 'Aucune fiche ne se ferme sans suite.';
+    const suiteDit = peutSuite ? (temps === 1 ? pleins + ' sur ' + BL.length : '') : temps === 0 ? (cl ? 'Choisissez son bilan.' : 'Choisissez une cliente.') : temps === 1 ? (tigeSansTaille ? 'Il manque la taille ou le nombre de tiges.' : tigeSansPrix ? 'Il manque le prix par tige, au Catalogue.' : dv.vide || (fid === 'f3' ? 'Il manque le verdict.' : 'Il en faut deux : répondez encore.')) : fid === 'f3' ? 'Il manque le verdict.' : E.length < 2 ? 'Il en faut deux : ajoutez une ligne.' : 'Aucune fiche ne se ferme sans suite.';
     const suiteStyle = 'font:inherit;border-radius:3px;padding:12px 24px;min-height:52px;font-size:16px;font-weight:500;border:1px solid ' + (peutSuite ? '#B97A4A' : '#D3D5E5') + ';background:' + (peutSuite ? '#B97A4A' : '#EDEEF4') + ';color:' + (peutSuite ? '#131532' : '#4A4D6B') + ';cursor:' + (peutSuite ? 'pointer' : 'default');
     const retourStyle = 'font:inherit;border-radius:3px;padding:12px 18px;min-height:52px;font-size:15px;font-weight:500;border:1px solid #7B82AD;background:transparent;color:#131532;visibility:' + (temps > 0 ? 'visible' : 'hidden');
     const resume = [cl ? cl.nom : '', fiche ? COURT[S.bilan] : '', pret ? locks + ' locks · ' + LNOM[lgi] : '', locks ? calDit : ''].filter(Boolean).map((t) => ({ t }));

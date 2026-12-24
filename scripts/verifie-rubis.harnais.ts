@@ -924,29 +924,57 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     /* 8f · LES TIGES (Yéman, 23 décembre 2026) : les siennes à uniformiser, fixation offerte ; ou créées par la Maison. */
     {
       const apporte = (rep2: any, plus: EtatRubis = {}) => ({ ...scene, ...plus, rep: { ...rep, f1_apporte: 'Elle les apporte', ...rep2 } });
-      const prixTige = { prixO: { 'OPT·UNI': 700, 'OPT·TIG·C': 800, 'OPT·TIG·M': 900, 'OPT·TIG·L': 1000 } };
-      const h = faitsDe(apporte({}, prixTige), DV);
+      /* Les prix par tige vivent au Catalogue seul (24 décembre 2026) : la scène les pose sur leurs fiches. */
+      const PRIX_TIGES: Record<string, number> = { 'OPT·UNI': 700, 'OPT·TIG·C': 800, 'OPT·TIG·M': 900, 'OPT·TIG·L': 1000 };
+      const auCat = (prixDe: Record<string, number>) => ({ ...DV, L: { ...DV.L, ...Object.fromEntries(Object.entries(prixDe).map(([k, x]) => [k, { ...(DV.L as any)[k], p: x, fi: FICHES_DES_PRIX_PROPRES[k] }])) } }) as typeof DV;
+      const DVT = auCat(PRIX_TIGES);
+      const prixTige: EtatRubis = {};
+      const h = faitsDe(apporte({}, prixTige), DVT);
       const tiges = (p: any) => p.lignes.filter((l: any) => /^OPT·(UNI|TIG·[CML]|FIX)$/.test(l.id)).map((l: any) => [l.id, l.n, l.xof, l.w]);
       dit('8f1 dans le nouveau départ seul : 100 tiges, fixation à 0 F, le jour de la création', [[], [], [], [['OPT·UNI', 100, 70000, 1], ['OPT·FIX', 1, 0, 1]]], h.propositions.map(tiges));
       dit('8f2 … le total monte d autant, les réparations ne bougent pas', [0, 0, 0, 70000], h.propositions.map((p, i) => p.total - f.propositions[i].total));
       dit('8f3 … dans l ordre : création, uniformisation, fixation, reprise', ['ATL·I·MED', 'OPT·UNI', 'OPT·FIX', 'ATL·II·L'], h.propositions[3].lignes.filter((l) => l.w === 1).map((l) => l.id).slice(0, 4));
       const lus = lignesDuDevis(h.propositions[3], { cible, id: () => 'l' });
       dit('8f4 … la pièce : 100 × 700, et la fixation dite offerte', [[100, 700], [1, 0, true]], [lus.filter((l) => /tiges/i.test(l.label) && l.unitXof > 0).map((l) => [l.qty, l.unitXof])[0], lus.filter((l) => /offerte/.test(l.enClair ?? '')).map((l) => [l.qty, l.unitXof, true])[0]]);
-      dit('8f5 le nombre se change', 28000, faitsDe(apporte({ f1_tiges: 40 }, prixTige), DV).propositions[3].lignes.find((l) => l.id === 'OPT·UNI')?.xof);
+      dit('8f5 le nombre se change', 28000, faitsDe(apporte({ f1_tiges: 40 }, prixTige), DVT).propositions[3].lignes.find((l) => l.id === 'OPT·UNI')?.xof);
       const creees = (taille?: string): EtatRubis => ({ ...scene, ...prixTige, bilan: 0, locks: 100, choix: 0, rep: { f1_deja: 'Jamais', f1_apporte: 'La Maison les crée', ...(taille ? { f1_tige_taille: taille } : {}) } });
-      const c = faitsDe(creees('Mi-long'), DV);
+      const c = faitsDe(creees('Mi-long'), DVT);
       dit('8f6 créées par la Maison : trois tailles, trois prix, sans ligne de fixation, le jour même', [80000, 90000, 100000], ['Court', 'Mi-long', 'Long'].map((t) => {
-        const ps = faitsDe(creees(t), DV).propositions.map(tiges);
+        const ps = faitsDe(creees(t), DVT).propositions.map(tiges);
         return ps.length > 1 && ps.every((x) => x.length === 1 && x[0][1] === 100 && x[0][3] === 0) ? ps[0][0][2] : ps;
       }));
       dit('8f11 … sans taille choisie, la consultation s arrête', 'Il manque la taille ou le nombre de tiges.', (rend({ ...creees(), temps: 1, bloc: 9 }, DV) as any).suiteDit);
       const bloque = rend(apporte({}, { temps: 1, bloc: 9 }), DV) as any;
-      dit('8f7 sans prix par tige, la consultation s arrête et le dit', ['Il manque le prix par tige.', false], [bloque.suiteDit, rend(apporte({}, { temps: 1, bloc: 9, ...prixTige }), DV).suiteDit === 'Il manque le prix par tige.']);
+      dit('8f7 sans prix par tige, la consultation s arrête et le dit', ['Il manque le prix par tige, au Catalogue.', false], [bloque.suiteDit, rend(apporte({}, { temps: 1, bloc: 9 }), DVT).suiteDit === 'Il manque le prix par tige, au Catalogue.']);
       dit('8f8 aucun mot interdit pour elle', [], chainesDe({ doc: h.doc, m: h.messageDevis, p: h.propositions, c: c.propositions, d: c.doc }).filter((m) => INTERDITS.test(m)));
       const sqlT = readFileSync('supabase/reglage_rubis_les_tiges_20261223.sql', 'utf8');
       dit('8f9 le réglage pose les cinq fiches du moteur', true, ['OPT·UNI', 'OPT·TIG·C', 'OPT·TIG·M', 'OPT·TIG·L', 'OPT·FIX'].every((k) => sqlT.includes(`'id', '${FICHES_DES_PRIX_PROPRES[k]}', 'code', '${k}'`)));
       const fiche = { id: 'sv-opt-uni', code: 'OPT·UNI', name: 'Uniformisation des tiges', categoryId: 'sup', prixInvente: 60000, minutes: 0, ratePerLock: 600 };
       dit('8f10 la fiche au tarif au lock donne le prix d UNE tige', 600, (lignesDeRubis<any, any>({ fiches: [...fichesInventees, fiche], produits: produitsInventes, prix: (x) => x.prixInvente, duree: () => 0, stock: () => 0 })['OPT·UNI'] as any).p);
+      /* 8f12 · LE PRIX PAR TIGE EST CELUI DU CATALOGUE (Yéman, 24 décembre 2026) : pas de case libre, un prix « pour elle »
+         ne compte plus, la taille touchée prend le prix de sa fiche, et la fiche s'ouvre au Catalogue pour la direction. */
+      dit('8f12 un prix « pour elle » sur une tige ne compte plus : celui du Catalogue', 70000, faitsDe(apporte({}, { prixO: { 'OPT·UNI': 300 } }), DVT).propositions[3].lignes.find((l) => l.id === 'OPT·UNI')?.xof);
+      const ouverts: [string, string | null][] = [];
+      const ctxD = contexte({ auCatalogue: (cle, fi) => { ouverts.push([cle, fi]); } });
+      const espaces = (t: string) => String(t).replace(/\s/g, ' ');
+      const blocExt = (rend({ ...creees('Court'), temps: 1 }, DVT) as any).blocs.findIndex((b: any) => b.titre === 'Les extensions');
+      const taille = (t: string, D: typeof DV, cx = ctxD) => (rend({ ...creees(t), temps: 1, bloc: blocExt }, D, cx) as any).champs.find((x: any) => x.label === 'Taille des tiges');
+      const mi = taille('Mi-long', DVT);
+      dit('8f13 la taille choisie dit le prix de sa fiche, sans case libre', [true, false, 'Catalogue · 900 F la tige', 'Changer au Catalogue'], [mi?.aCat, mi?.aPrix, espaces(mi?.catDit), mi?.catGeste]);
+      mi?.onCat();
+      const sansPrix = auCat({ ...PRIX_TIGES, 'OPT·TIG·C': 0 });
+      const court = taille('Court', sansPrix); court?.onCat();
+      const sansFiche = { ...DVT, L: { ...DVT.L, 'OPT·TIG·L': { ...(DVT.L as any)['OPT·TIG·L'], p: 0, fi: undefined } } } as typeof DV;
+      const long = taille('Long', sansFiche); long?.onCat();
+      dit('8f14 à zéro « Poser au Catalogue », sans fiche « Créer au Catalogue », et la fiche s ouvre d un toucher',
+        [['Pas de prix au Catalogue', 'Poser au Catalogue'], ['Pas encore au Catalogue', 'Créer au Catalogue'], [['OPT·TIG·M', 'sv-opt-tig-m'], ['OPT·TIG·C', 'sv-opt-tig-c'], ['OPT·TIG·L', null]]],
+        [[court?.catDit, court?.catGeste], [long?.catDit, long?.catGeste], ouverts]);
+      const equipe = taille('Court', sansPrix, contexte());
+      dit('8f15 hors direction : aucun geste, et le prix manquant est dit', ['', 'Pas de prix au Catalogue · la direction le pose'], [equipe?.catGeste, equipe?.catDit]);
+      let e3: EtatRubis = { ...creees('Court'), temps: 1, bloc: blocExt };
+      const c3 = contexte({ pose: (m) => { e3 = { ...e3, ...m }; } });
+      (rend(e3, DVT, c3) as any).champs.find((x: any) => x.label === 'Taille des tiges')?.options.find((o: any) => o.t === 'Long')?.on();
+      dit('8f16 toucher « Long » : la taille change, et le devis prend le prix de sa fiche', ['Long', 100000], [(e3.rep as any).f1_tige_taille, faitsDe({ ...e3, temps: 2 }, DVT).propositions[0]?.lignes.find((l) => /^OPT·TIG/.test(l.id))?.xof]);
     }
     touche('Revenir à la réparation');
     dit('8b6 « Revenir » : 78 locks, ses quatre voies, rien de perdu', [3, 78, 4, true], [etat.bilan, etat.locks, faitsDe({ ...etat, temps: 2 }, DV).propositions.length, Object.entries(avant).every(([k, x]) => k === 'lavage_maison' || JSON.stringify((etat.rep as any)[k]) === JSON.stringify(x))]);

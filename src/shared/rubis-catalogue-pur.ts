@@ -260,7 +260,7 @@ export function lignesDeRubis<F extends FicheLue, P extends ProduitLu>(s: Source
       /* Le forfait de cheveux naturels se sert dans le même stock que le paquet */
       L[cle] = cle === 'NAT·FOR'
         ? { e, n, th, cl, t: 'p', p: Array.isArray(p) ? p[0] : p, st: paquet ? Math.max(0, s.stock(paquet)) : 0 }
-        : { e, n, th, cl, p, ...(fp && cle in DUREES_DES_TIGES && (fp.durationMin ?? 0) > 0 ? { m: fp.durationMin } : {}) };
+        : { e, n, th, cl, p, ...(fp && cle in DUREES_DES_TIGES && (fp.durationMin ?? 0) > 0 ? { m: fp.durationMin } : {}), ...(fp && parTige ? { fi: fp.id } : {}) };
       continue;
     }
     const produit = s.produits.find((p) => p.id === cle);

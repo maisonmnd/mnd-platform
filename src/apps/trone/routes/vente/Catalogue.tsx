@@ -35,6 +35,7 @@ import { prixApresRemisePct } from '../../../../shared/arrondi-des-remises-pur';
 import { enClairDe, nomDuSoinDit, nomEtEnClair } from '../../../../shared/en-clair-pur';
 import './vente.css';
 import { FicheTechniqueDuVolet, ficheAEcrire, ficheDuService, ficheRemplie, ficheVide, type FicheForm } from './FicheTechnique';
+import { LIGNES_DE_RUBIS, PRIX_PAR_TIGE, PRIX_PROPRES_DE_RUBIS, ficheDeLaCle } from '../../../../shared/rubis-catalogue-pur';
 
 /* Catalogue — double nomenclature fon™. Catégories réordonnables, activables,
    éditables et supprimables ; prestations et produits Maison éditables au fauteuil.
@@ -713,6 +714,45 @@ export default function Catalogue() {
       })),
       fiche: ficheDuService(svc.fiche),
     });
+
+  /* LES TIGES AU CATALOGUE (Yéman, 24 décembre 2026 : « Si ça n'existe pas je dois créer le service »). La
+     consultation ouvre ici la fiche d'une taille de tige (`?fiche=`), ou la crée quand elle manque (`?cle=` : le code
+     du moteur, son nom, son tarif au lock déjà posés). Enregistrer ou fermer ramène à `?retour=` — un chemin du Trône,
+     jamais une adresse — où le brouillon de la consultation attend, et la taille y prend le prix de la fiche. */
+  const lienDeFiche = useRef<{ fiche: string; cle: string; retour: string } | null>(null);
+  if (lienDeFiche.current === null) {
+    const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+    const retour = q.get('retour') ?? '';
+    lienDeFiche.current = { fiche: q.get('fiche') ?? '', cle: q.get('cle') ?? '', retour: /^\/[a-z0-9-]+$/.test(retour) ? retour : '' };
+  }
+  const ficheDuLienOuverte = useRef(false);
+  useEffect(() => {
+    const l = lienDeFiche.current;
+    /* Le Catalogue pas encore lu : on attend, plutôt que de créer une fiche qui existe déjà. */
+    if (!l || ficheDuLienOuverte.current || (!l.fiche && !l.cle) || !services.length) return;
+    const svc = (l.fiche ? services.find((x) => x.id === l.fiche) : undefined) ?? (l.cle ? ficheDeLaCle(l.cle, services) : undefined);
+    ficheDuLienOuverte.current = true;
+    /* On vient pour son prix : la fiche s'ouvre sur « Le prix ». */
+    setRubrique('prix');
+    if (svc) { openSvcEdit(svc); return; }
+    const ligne = l.cle ? LIGNES_DE_RUBIS[l.cle] : undefined;
+    if (!ligne) return;
+    setSvcForm({
+      ...emptySvcForm(cats.some((c) => c.id === 'sup') ? 'sup' : cats[0]?.id ?? 'vekpe', masters[0] ?? ''),
+      code: l.cle, name: ligne[1], enClair: PRIX_PROPRES_DE_RUBIS[l.cle]?.clair ?? '',
+      ...(PRIX_PAR_TIGE.includes(l.cle) ? { modele: 'lock' as const } : {}),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [services]);
+  const formDuLienVu = useRef(false);
+  useEffect(() => {
+    if (!ficheDuLienOuverte.current) return;
+    if (svcForm) { formDuLienVu.current = true; return; }
+    const l = lienDeFiche.current;
+    /* `replace` : le retour arrière depuis la consultation ne rouvre pas la fiche. */
+    if (formDuLienVu.current && l?.retour) { const r = l.retour; l.retour = ''; navigate(r, { replace: true }); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [svcForm]);
 
   /* LE COMPTE DU FORFAIT. Valeur des prestations retenues au prix catalogue,
      prix demande, et l'ecart entre les deux — la remise que la cliente gagne.

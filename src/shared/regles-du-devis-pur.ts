@@ -95,6 +95,7 @@ export function reglesDuDevis(s: SourcesDesRegles): SectionDesRegles[] {
       lignes: [
         'Pour une cliente : sur sa réponse, dans la consultation.',
         'Pour toutes : au Catalogue (Suppléments), ou « Garder pour toutes » dans la consultation. La direction seule.',
+        'Le prix par tige : au Catalogue seulement. La taille touchée prend le prix de sa fiche.',
       ],
       prix: [
         leCheveu('OPT·VOL', 'Cheveux volumineux'),

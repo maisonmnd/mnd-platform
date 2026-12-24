@@ -2,6 +2,17 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE PRIX DES TIGES VIENT DU CATALOGUE — 24 décembre 2026, sur le tronc, pas encore servi (le Trône seul ; aucun SQL, aucune fonction, aucun secret)
+
+« le prix de la taille des tiges doit dépendre des prix au catalogue de ce service. Si ca n'exisste pas je dois creer le service. Quand on le touche qu'il modifie le prix dans la consultation. » (Yéman, 24 décembre 2026, écran `/la-consultation` › Les extensions.)
+
+- **Plus de case de prix libre pour une tige** (`rubis-vue-pur.ts`) : pour OPT·UNI et OPT·TIG·C/M/L (`PRIX_PAR_TIGE`), le moteur ignore tout prix « pour elle » (`prixO`) ou gardé à côté de la fiche (`prixM`), même dans un ancien brouillon. La taille touchée prend le prix de sa fiche, et le devis suit.
+- **Ce que l'écran dit sous la réponse** : « Catalogue · 1 100 F la tige » + « Changer au Catalogue » ; à zéro « Pas de prix au Catalogue » + « Poser au Catalogue » ; sans fiche « Pas encore au Catalogue » + « Créer au Catalogue ». Hors direction, aucun geste, et « · la direction le pose ».
+- **Le geste** (`ContexteRubis.auCatalogue`, direction seule, `LaConsultation.tsx`) ouvre `/catalogue?fiche=<id>&cle=<code>&retour=/la-consultation`. Le Catalogue (`Catalogue.tsx`) ouvre la fiche, ou une nouvelle prestation déjà remplie : code, nom, en clair, tarif au lock. Enregistrer ou fermer ramène à la consultation (`replace`), où le brouillon attend. `retour` n'accepte qu'un chemin du Trône.
+- **La ligne du moteur porte sa fiche** : `LigneRubis.fi`, posé par `lignesDeRubis` pour les prix par tige.
+- **En base le 24 décembre** : courtes 0 F, mi-longues 1 100 F, longues 0 F, uniformisation 500 F. Les courtes et les longues restent à poser par Yéman, d'un toucher depuis la consultation.
+- **Bancs** : `verifie-rubis` tout passe (8f12 à 8f16 : prix pour elle ignoré, les trois états et leur geste, hors direction, toucher « Long » → 100 000 F) ; `banc-rubis` section 16 rejouée par le Catalogue ; typecheck 0.
+
 ## SON PROCHAIN RITUEL : LA SÉANCE DU JOUR COMMANDE — 24 décembre 2026, sur le tronc @ 10ee40e5f, À METTRE EN LIGNE (le Trône, et la fonction `assistant-maison` « 2026-12-24-a » ; aucun SQL, aucun secret, aucun modèle Meta)
 
 « La reprise de RDV choisit des dates qui ne viennent pas de la cadence. Ça choisit également des horaires qui n'appartiennent pas aux horaires préférés de la cliente » puis « oui corrige les quatre points » (Yéman, 24 décembre 2026, devant la carte « Son prochain rituel » d'une tête de vingt venues, à qui la carte proposait le vendredi 8 janvier à 9 h, deux semaines après sa séance, alors qu'elle vient toutes les cinq semaines en fin d'après-midi).

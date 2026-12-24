@@ -1007,20 +1007,24 @@ await ouvre('#/la-consultation');
 await attendQue(`!!document.querySelector('.rubis')`, 12000);
 dit('« Ses extensions » a sa rubrique', /Ses extensions/.test(await ecran()));
 dit('« Elle les apporte »', await touche('Elle les apporte'));
-dit('… 100 tiges, et le prix a poser', /Nombre de tiges/.test(await ecran()) && /Posez le prix par tige/.test(await ecran()));
+/* LE PRIX PAR TIGE EST CELUI DU CATALOGUE (24 décembre 2026) : plus de case libre ; « Poser au Catalogue » ouvre la
+   fiche, l'enregistrement ramène à la consultation, où la tige prend le prix de la fiche. */
+dit('… 100 tiges, et le prix se pose au Catalogue', /Nombre de tiges/.test(await ecran()) && /Le prix par tige se pose au Catalogue/.test(await ecran()) && /Pas de prix au Catalogue/.test(await ecran()));
+dit('… aucune case de prix libre pour la tige', !/Prix · uniformisation/i.test(await ecran()) && !(await evalue(`[...document.querySelectorAll('.rubis input[type=number]')].some((i) => /Prix/.test(i.closest('label')?.textContent ?? ''))`)));
 await photo('rubis-30-les-extensions');
-await evalue(`(() => { const b = JSON.parse(localStorage.getItem('trone::mnd_rubis_brouillon')); b.prixO = { 'OPT·UNI': 700 }; localStorage.setItem('trone::mnd_rubis_brouillon', JSON.stringify(b)); return true; })()`);
-await evalue('location.reload()');
-await attend(6000);
-await ouvre('#/la-consultation');
-await attendQue(`!!document.querySelector('.rubis')`, 12000);
-dit('… au prix de 700 F : 70 000 F, fixation offerte', new RegExp(`100 × ${montant(700)} = ${montant(70000)}`).test(plat(await ecran())) && /Fixation/.test(await ecran()) && /Offerte/.test(await ecran()));
+dit('« Poser au Catalogue » ouvre sa fiche au Catalogue', (await clique('Poser au Catalogue')) && (await attendQue(`location.hash.startsWith('#/catalogue') && [...document.querySelectorAll('label.mnd-field')].some((x) => /Tarif au lock/.test(x.textContent))`, 15000)));
+dit('… la fiche de l uniformisation, ouverte sur « Le prix »', await evalue(`(() => { const r = document.querySelector('nav.trv-fiche__rail'); const actif = r?.querySelector('[aria-selected=true]')?.textContent ?? ''; const fiche = r?.closest('.trv-fiche')?.parentElement?.innerText ?? ''; return /Le prix/.test(actif) && /Uniformisation des tiges/.test(fiche); })()`));
+await photo('rubis-30b-la-fiche-au-catalogue');
+await evalue(`(() => { const f = [...document.querySelectorAll('label.mnd-field')].find((x) => /Tarif au lock/.test(x.textContent)); const i = f.querySelector('input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, '700'); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+await attend(400);
+dit('… enregistrée, elle ramène à la consultation', (await clique('Enregistrer la prestation')) && (await attendQue(`location.hash.startsWith('#/la-consultation') && !!document.querySelector('.rubis')`, 15000)));
+await attendQue(`/Catalogue/.test(document.querySelector('.rubis')?.parentElement?.innerText ?? '')`, 6000);
+const ficheUni = ((await lu('mnd_catalog_services')) ?? []).find((s) => s.id === 'sv-opt-uni');
+dit('… la fiche porte le prix par tige, au lock', ficheUni?.ratePerLock === 700 && ficheUni?.tarifMode === 'lock', JSON.stringify([ficheUni?.ratePerLock, ficheUni?.tarifMode]));
+dit('… la consultation le prend : 100 × 700 F = 70 000 F, fixation offerte', new RegExp(`100 × ${montant(700)} = ${montant(70000)}`).test(plat(await ecran())) && /Fixation/.test(await ecran()) && /Offerte/.test(await ecran()));
+dit('… et le dit : « Catalogue · 700 F la tige », à changer au Catalogue', new RegExp(`Catalogue · ${montant(700)} la tige`).test(plat(await ecran())) && /Changer au Catalogue/.test(await ecran()));
 await photo('rubis-31-les-extensions-chiffrees');
 await photo('rubis-32-les-extensions-telephone', 390, 844, true);
-await clique('Garder pour toutes');
-await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_catalog_services') || '[]').find((s) => s.id === 'sv-opt-uni') || {}).ratePerLock === 700`, 6000);
-const ficheUni = ((await lu('mnd_catalog_services')) ?? []).find((s) => s.id === 'sv-opt-uni');
-dit('« Garder pour toutes » pose le prix par tige sur la fiche', ficheUni?.ratePerLock === 700 && ficheUni?.tarifMode === 'lock', JSON.stringify([ficheUni?.ratePerLock, ficheUni?.tarifMode]));
 
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
 console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, son telephone en direct, le bilan remis et ce qu il ecrit, son carnet, son programme, la Sur mesure a la main.' : `\n${ko} controle(s) en echec.`);

@@ -1,6 +1,6 @@
 import { REGARDS } from '../../../../../shared/prochaine-marche-pur';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createStore, uid, useStore } from '../../../../../shared/store';
 import { bindDocument } from '../../../../../shared/sync';
 import { useBranch } from '../../../../../shared/branches';
@@ -172,6 +172,7 @@ export default function LaConsultation() {
   const [codes] = useCodesPromo();
   const byId = useServicesById();
   const direction = useEstDirection();
+  const navigate = useNavigate();
   const [avis, setAvis] = useState('');
   const [seance, setSeance] = useState<{ devisId: string; initial: RdvInitial } | null>(null);
   const [rdvOuvert, setRdvOuvert] = useState<string | null>(null);
@@ -554,6 +555,9 @@ export default function LaConsultation() {
         } });
       },
     } : {}),
+    /* LES TIGES AU CATALOGUE (24 décembre 2026) : la direction ouvre la fiche de la taille, ou la crée quand elle
+       manque ; le brouillon reste, l'enregistrement la ramène ici avec le prix de la fiche. */
+    ...(direction ? { auCatalogue: (cle: string, fiche: string | null) => navigate(`/catalogue?${new URLSearchParams({ ...(fiche ? { fiche } : {}), cle, retour: '/la-consultation' }).toString()}`) } : {}),
     /* L'ARCHIVE : « Dernière consultation », dans sa carte, rouvre la dernière d'un toucher. */
     rouvre: (clientId) => {
       const derniere = sesConsultationsPassees(consultationsRubisStore.get(), clientId, aujourdhui)[0];

@@ -243,6 +243,13 @@ function LesChamps({ v }: Zone) {
             <span style={st(ch.sMotD)}>{ch.motD}</span>
             <span style={st(ch.sNote)}>{ch.note}</span>
           </div>
+          {ch.aCat ? (
+            /* Le prix par tige : celui de sa fiche au Catalogue, jamais une case libre (24 décembre 2026). */
+            <div style={st('display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center')}>
+              <span style={st('font-size:14px;font-weight:500;color:#131532;font-variant-numeric:tabular-nums')}>{ch.catDit}</span>
+              {ch.catGeste ? <button type="button" onClick={ch.onCat} style={st('font:inherit;font-size:14px;font-weight:500;min-height:48px;padding:6px 14px;border-radius:3px;border:1px solid #7B82AD;background:#FFFFFF;color:#131532')}>{ch.catGeste}</button> : null}
+            </div>
+          ) : null}
           {ch.aPrix ? (
             <div style={st('display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center')}>
               <label style={st('display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;font-size:14px;color:#4A4D6B')}>
