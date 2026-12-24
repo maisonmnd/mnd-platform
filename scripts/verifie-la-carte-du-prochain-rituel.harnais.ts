@@ -41,6 +41,41 @@ dit('sa date qui tombe déjà sur son jour habituel passe devant le même jour u
     laPlaceDOffice([P('date', '2026-12-02', '10:00'), P('jour', '2026-12-05', '10:00')], null)?.iso ?? null,
   ]);
 
+/* SON JOUR NE DÉPLACE LA DATE QUE DANS SA SEMAINE (24 décembre 2026). Sa
+   cadence vise le mercredi 27 janvier 2027 ; son jour habituel est le
+   vendredi (5). Le 29 janvier est un vendredi, le 26 un mardi, le 30 un
+   samedi ; le 8 janvier 2027 est le premier vendredi ouvert après Noël et la
+   fermeture annuelle, quinze jours après le jeudi 24 décembre 2026. */
+dit('son vendredi de la même semaine que sa date : il passe devant, deux jours après ou la veille',
+  ['2027-01-29', '2027-01-29'],
+  [
+    laPlaceDOffice([P('tot', '2027-01-26', '17:30'), P('date', '2027-01-27', '17:30'), P('jour', '2027-01-29', '17:30')], 5, '2027-01-27')?.iso ?? null,
+    laPlaceDOffice([P('date', '2027-01-30', '17:30'), P('jour', '2027-01-29', '17:30')], 5, '2027-01-30')?.iso ?? null,
+  ]);
+dit('son vendredi porté quinze jours plus loin par des jours fermés : sa date gagne, il reste dans ses trois places',
+  ['2026-12-24', true],
+  ((places) => [laPlaceDOffice(places, 5, '2026-12-24')?.iso ?? null, places.some((p) => p.cle === 'jour' && p.iso === '2027-01-08')])(
+    [P('date', '2026-12-24', '17:30'), P('tot', '2026-12-26', '17:30'), P('jour', '2027-01-08', '17:30')]));
+dit('la borne : trois jours après sa date, son jour ; quatre, sa date',
+  ['2027-01-29', '2027-01-25'],
+  [
+    laPlaceDOffice([P('date', '2027-01-26', '17:30'), P('jour', '2027-01-29', '17:30')], 5, '2027-01-26')?.iso ?? null,
+    laPlaceDOffice([P('date', '2027-01-25', '17:30'), P('jour', '2027-01-29', '17:30')], 5, '2027-01-25')?.iso ?? null,
+  ]);
+dit('son jour trop loin et pas de place à sa date : la première autre place ; son jour seul : lui, plutôt que rien',
+  ['2026-12-26', '2027-01-08'],
+  [
+    laPlaceDOffice([P('tot', '2026-12-26', '17:30'), P('jour', '2027-01-08', '17:30')], 5, '2026-12-24')?.iso ?? null,
+    laPlaceDOffice([P('jour', '2027-01-08', '17:30')], 5, '2026-12-24')?.iso ?? null,
+  ]);
+dit('sans date visée donnée, ou illisible : la règle d avant, son jour',
+  ['2027-01-08', '2027-01-08', '2027-01-08'],
+  [
+    laPlaceDOffice([P('date', '2026-12-24', '17:30'), P('jour', '2027-01-08', '17:30')], 5)?.iso ?? null,
+    laPlaceDOffice([P('date', '2026-12-24', '17:30'), P('jour', '2027-01-08', '17:30')], 5, null)?.iso ?? null,
+    laPlaceDOffice([P('date', '2026-12-24', '17:30'), P('jour', '2027-01-08', '17:30')], 5, 'demain')?.iso ?? null,
+  ]);
+
 /* ── 2. Ce que dit la place, et pourquoi cette date ── */
 const nomDuJour = (iso: string) => (iso === '2026-12-05' ? 'samedi' : 'mercredi');
 dit('son heure prise : dite, l’heure libre la plus proche ; son heure : place libre ; un jour qui ne l’ouvre pas',

@@ -172,7 +172,26 @@ dit('à son heure, chez Team', /^13 h · 30 min · avec Team$/.test(await texte(
 const puces = await evalue(`[...document.querySelectorAll('.trv-prochain__rituel')].map((b) => [b.querySelector('.trv-prochain__rituel-nom')?.textContent, b.getAttribute('aria-pressed')])`);
 dit('deux puces, le lavage choisi d office (son rythme mesuré passe devant le soin venu une fois)',
   JSON.stringify(puces) === JSON.stringify([['Lavage du banc', 'true'], ['Soin du banc', 'false']]), JSON.stringify(puces));
-dit('la raison : son rythme, lu sur ses venues', /^Son rythme : environ 2 semaines, lu sur ses 4 dernières venues\./.test(await texte('.trv-prochain__pourquoi')), await texte('.trv-prochain__pourquoi'));
+/* LA DATE PART DE LA SÉANCE, À SA CADENCE (24 décembre 2026) : la raison dit
+   son rythme de venue, plus le rythme propre au rituel choisi. */
+dit('la raison : son rythme de venue', /^Son rythme de venue : environ 2 semaines\./.test(await texte('.trv-prochain__pourquoi')), await texte('.trv-prochain__pourquoi'));
+/* CHANGER DE RITUEL NE CHANGE PAS LA DATE : le soin venu une seule fois, il y
+   a deux mois, tombait « dès demain » ; il garde la date de sa cadence, seuls
+   ses soins et sa durée changent. Puis retour au lavage, pour la suite. */
+const dateDuLavage = await enGrand();
+const heureDuLavage = await texte('.trv-prochain__heure');
+const choisisLaPuce = (i) => evalue(`(() => { const b = document.querySelectorAll('.trv-prochain__rituel')[${i}]; if (b) b.click(); return !!b; })()`);
+await choisisLaPuce(1);
+await attend(700);
+dit('le soin choisi : la même date, à son heure ; ses soins et sa durée changent',
+  (await enGrand()) === dateDuLavage && /^13 h · /.test(await texte('.trv-prochain__heure')) && (await texte('.trv-prochain__heure')) !== heureDuLavage
+    && (await evalue(`document.querySelectorAll('.trv-prochain__rituel')[1]?.getAttribute('aria-pressed')`)) === 'true',
+  `${await enGrand()} · ${await texte('.trv-prochain__heure')}`);
+dit('... et la raison reste celle de sa cadence', /^Son rythme de venue : environ 2 semaines\./.test(await texte('.trv-prochain__pourquoi')), await texte('.trv-prochain__pourquoi'));
+await choisisLaPuce(0);
+await attend(700);
+dit('revenu au lavage : la même date, sa durée, rien de posé', (await enGrand()) === dateDuLavage && (await texte('.trv-prochain__heure')) === heureDuLavage && (await siens()).length === 0,
+  `${await enGrand()} · ${await texte('.trv-prochain__heure')}`);
 dit('rien n est posé avant de valider', (await siens()).length === 0, (await siens()).length);
 /* Depuis le 15 novembre 2026, « Suggéré par la Maison » d'office : une proposition, pas une confirmation. */
 dit('« Ce qu elle reçoit » : rien tant que ce n est pas posé', (await texte('.trv-prochain__quand')).startsWith('Rien tant que vous ne la posez pas.'), await texte('.trv-prochain__quand'));

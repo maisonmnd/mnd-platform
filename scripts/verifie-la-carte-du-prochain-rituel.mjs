@@ -50,7 +50,13 @@ const PANNES = [
   ['retirer sans confirmation', PUR, "return { etat: { ...e, pied: 'demande-retrait' }, effets: [] };", "return { etat: { ...e, retire: true, valide: false, rdvId: null, pied: 'rien' }, effets: [{ genre: 'retirer', rdvId: e.rdvId ?? '' }] };"],
   ['un retire se confirme quand meme', PUR, "if (e.valide && e.rdvId && !e.retire) {", "if (e.rdvId || e.retire) {"],
   ['la carte termine accepte encore des gestes', PUR, "if (e.pied === 'termine') return rien;", ""],
-  ['la date d office oublie son jour habituel', PUR, "return places.find((p) => p.cle === 'jour') ?? date ?? places[0] ?? null;", "return date ?? places[0] ?? null;"],
+  /* Le texte d'avant le 24 décembre 2026 (« return places.find(jour) ?? date ?? places[0] ») a changé avec la borne de son jour. */
+  ['la date d office oublie son jour habituel', PUR, "  if (jour && !tropLoin) return jour;\n", ''],
+  /* Son jour ne déplace la date que dans sa semaine (24 décembre 2026). */
+  ['son jour habituel, deux semaines apres sa date, passe devant', PUR, "  if (jour && !tropLoin) return jour;\n", "  if (jour) return jour;\n"],
+  ['son jour habituel de la meme semaine cede a sa date', PUR, "86400000) > JOURS_AVANT_LA_DATE;", "86400000) > 0;"],
+  ['la borne de son jour d une semaine entiere', PUR, "86400000) > JOURS_AVANT_LA_DATE;", "86400000) > 7;"],
+  ['son jour trop loin et rien a sa date : son jour quand meme', PUR, "return date ?? places.find((p) => p !== jour) ?? jour ?? null;", "return date ?? jour ?? null;"],
   ['sa date sur son jour cede au meme jour une semaine plus tard', PUR, "if (date && jourHabituel !== null && jourHabituel !== undefined && new Date(`${date.iso}T12:00:00`).getDay() === jourHabituel) return date;", ''],
   ['l heure prise ne se dit pas', PUR, "if (o.heureHabituelle && o.place.heure !== o.heureHabituelle) {", "if (false) {"],
   /* Depuis le 15 novembre 2026 (le rendez-vous suggéré), le changement se lit une fois, puis se dit. */

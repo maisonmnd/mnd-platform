@@ -84,7 +84,7 @@ import {
 import { laSuiteImposeeDuRituel } from '../clients/actions';
 import { heureHabituelle, placesDuJour, type Occupant } from '../clients/rdv-fluide-pur';
 import {
-  ceQuiDemandeSaFiche, dureeDite, laPlaceTient, leMaitreDuRituel, leRendezVousDuProchainRituel, leRituelDOffice,
+  ceQuiDemandeSaFiche, dureeDite, laDateDeLaSeance, laPlaceTient, leMaitreDuRituel, leRendezVousDuProchainRituel, leRituelDeLaSeance, leRituelDOffice,
   sesProchainsRituels, sesTroisPlaces, type PlaceDuProchainRituel,
 } from '../../../../shared/prochain-rituel-pur';
 import {
@@ -277,12 +277,16 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
   const voulus = souhait?.gestes ?? [];
   const iVoulu = !imposee && voulus.length > 0 ? leRituelVoulu(rituels, voulus, (id) => byId.get(id)?.categoryId) : -1;
   const horsDeSesRituels = !imposee && voulus.length > 0 && iVoulu < 0;
-  /* À FROID : les soins de sa dernière venue (le rituel qu'elle a reçu ce jour-là). */
-  const iDeLaDerniere = froid ? rituels.findIndex((r) => r.derniere === jour) : -1;
+  /* LE RITUEL DE LA SÉANCE (24 décembre 2026, Yéman : « oui corrige les quatre
+     points ») : celui qu'elle vient de recevoir, plus celui qui « revient le
+     plus tôt » (son lavage seul passait devant le rituel du jour). À froid,
+     `jour` est sa dernière venue : la même règle. La séance n'en porte aucun
+     (une création, un geste fermé) : `leRituelDOffice`, comme avant. */
+  const iDeLaSeance = leRituelDeLaSeance(rituels, jour);
   const iChoisi = choisi !== null && choisi < rituels.length ? choisi
     : iVoulu >= 0 ? iVoulu
     : horsDeSesRituels ? -1
-    : iDeLaDerniere >= 0 ? iDeLaDerniere
+    : iDeLaSeance >= 0 ? iDeLaSeance
     : leRituelDOffice(rituels);
   const rituel = iChoisi >= 0 ? rituels[iChoisi] : undefined;
   /* LES GESTES À LA MAIN (16 décembre 2026, Yéman : « sur cette même page,
@@ -349,12 +353,22 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
   /* À FROID, SON MAÎTRE (2 décembre 2026) : une branche qui ne nomme aucun
      maître ne lui en retire pas ; celui de sa dernière venue reste. */
   const maitre = maitreDuRituel || (froid && rituel ? rituel.maitre : '');
-  /* La date visée : celle du souhait quand il en dit une, sinon celle de son rythme. */
+  /* La date visée : celle du souhait quand il en dit une, sinon celle de sa cadence. */
   const duSouhait = souhait?.du ? (souhait.du < aujourdhui ? aujourdhui : souhait.du) : '';
-  /* À FROID : son rythme depuis sa dernière venue s'il n'est pas passé, sinon dans une semaine. */
-  const rythmeAFroid = rituel && rituel.source !== 'defaut' ? rituel.rythmeJours : cadenceJours ?? null;
+  /* LA DATE PART DE LA SÉANCE, À SA CADENCE (24 décembre 2026,
+     `laDateDeLaSeance`) : quel que soit le rituel choisi. Avant, chaque rituel
+     se datait sur son propre rythme depuis sa dernière venue qui le porte : un
+     soin reçu une fois, sept mois plus tôt, tombait « dès demain », quand les
+     puces « dans n semaines » comptaient depuis la séance.
+     Une tête de passage ou de la diaspora sans rythme posé sur sa fiche : sa
+     cadence ne date pas (elle mesure des billets d'avion) ; seul un rythme
+     mesuré sur ce rituel le fait, sinon pas de date en grand (`sansDateDOffice`). */
+  const cadenceQuiDate = fiche && (estDePassage(fiche) || estDiaspora(fiche)) && !fiche.rythmeSemaines ? null : cadenceJours;
+  const dateDuRituel = rituel ? laDateDeLaSeance({ seance: jour, aujourdhui, cadenceJours: cadenceQuiDate, rituel }) : null;
+  /* À FROID : sa cadence depuis sa dernière venue si elle n'est pas passée, sinon dans une semaine. */
+  const rythmeAFroid = cadenceJours ?? (rituel && rituel.source === 'rituel' ? rituel.rythmeJours : null);
   const jourAFroid = froid && rituel ? leJourProposeAFroid({ derniere: jour, rythmeJours: rythmeAFroid, aujourdhui }) : null;
-  const vers = imposee ? (imposee.date < demain ? demain : imposee.date) : jourAFroid?.vise || duSouhait || rituel?.vers || (horsDeSesRituels ? demain : undefined);
+  const vers = imposee ? (imposee.date < demain ? demain : imposee.date) : jourAFroid?.vise || duSouhait || dateDuRituel?.vers || (horsDeSesRituels ? demain : undefined);
 
   /* LA CARTE : `null` tant qu'on n'y a pas touché, et elle se relit alors à
      chaque rendu (la place d'office, le rendez-vous déjà là). Au premier
@@ -412,8 +426,8 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
   }, [rituelId, clientId, jour, tous, branch.id, aujourdhui]);
 
   /* PAS DE DATE EN GRAND quand son rythme ne se lit pas : trois places. */
-  const sansDate = !imposee && !froid && !!rituel && sansDateDOffice({
-    source: rituel.source, dePassage: !!fiche && estDePassage(fiche), diaspora: !!fiche && estDiaspora(fiche), rythmeSurLaFiche: !!fiche?.rythmeSemaines,
+  const sansDate = !imposee && !froid && !!dateDuRituel && sansDateDOffice({
+    source: dateDuRituel.source, dePassage: !!fiche && estDePassage(fiche), diaspora: !!fiche && estDiaspora(fiche), rythmeSurLaFiche: !!fiche?.rythmeSemaines,
   });
   /* LA PLACE DU SOUHAIT : la première de la fenêtre demandée, au moment et à
      l'heure dits (sinon la plus proche), sur les places du « + RDV ». */
@@ -431,7 +445,7 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
     return p ? { iso: p.iso, heure: p.heure } : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [froid, vers, tarif?.dureeMin, maitre, tous, blocages, sonHeure, aujourdhui, sieges, branch.id, byId, carteTouchee?.rdvId]);
-  const departDuRythme = froid || souhait?.du || sansDate ? null : laPlaceDOffice(places, jourHabituel);
+  const departDuRythme = froid || souhait?.du || sansDate ? null : laPlaceDOffice(places, jourHabituel, vers);
   const departDOffice: PlaceDeLaCarte | null = froid ? placeAFroid : departDuRythme;
   const departProp: PlaceDeLaCarte | null = souhait?.du
     ? (placeDuSouhait ? { iso: placeDuSouhait.iso, heure: placeDuSouhait.heure } : null)
@@ -764,7 +778,8 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
      son maître (`laPlaceDeLaPuce`, sur les places du « + RDV ») ; un jour
      fermé ou plein passe au suivant, et la carte le dit. La puce de son
      rythme est marquée. Rien ne se pose : la place montrée change. */
-  const rythmeEnJours = imposee ? imposee.semaines * 7 : rituel && rituel.source !== 'defaut' ? rituel.rythmeJours : null;
+  /* LA PUCE « SON RYTHME » DIT LA CADENCE QUI DATE (24 décembre 2026) : la même que la date en grand. */
+  const rythmeEnJours = imposee ? imposee.semaines * 7 : dateDuRituel && dateDuRituel.source !== 'defaut' ? dateDuRituel.rythmeJours : null;
   /* À froid, les puces comptent depuis aujourd'hui : pas de puce « son rythme ». */
   const sonRythme = froid ? null : semaineDuRythme(rythmeEnJours);
   const placesDesPuces = useMemo(() => {
@@ -838,6 +853,28 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
     choisitLeJour(uneSemaineAvant, { resteOuvert: true });
   };
   const basculeLeCalendrier = () => { setDebutDeLaBande(null); setAutre((v) => !v); };
+  /* CHANGER DE RITUEL NE CHANGE PAS LA DATE (24 décembre 2026) : les soins,
+     le prix et la durée. La date d'office est la même pour tous ses rituels
+     (`laDateDeLaSeance`) ; un jour visé à la main (une puce, une date) se
+     garde aussi : la carte se relit pour le nouveau rituel, puis revise ce
+     jour-là, à son heure libre la plus proche pour sa nouvelle durée. */
+  const jourAGarder = useRef<string | null>(null);
+  const [tourDuRituel, setTourDuRituel] = useState(0);
+  const choisitLeRituel = (i: number) => {
+    const c = carteRef.current;
+    jourAGarder.current = carteTouchee && c.place && c.depart && !c.valide && !c.dejaLa && !memePlace(c.place, c.depart) ? c.place.iso : null;
+    setChoisi(i);
+    setGestesALaMain(null);
+    setCarte(null);
+    setAutre(false);
+    setTourDuRituel((n) => n + 1);
+  };
+  useEffect(() => {
+    const iso = jourAGarder.current;
+    jourAGarder.current = null;
+    if (iso) choisitLeJour(iso);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tourDuRituel]);
   const changeQui = (q: QuiAChoisi) => {
     setQui(q);
     if (carte.valide && carte.rdvId && !carte.dejaLa && !carte.retire) marqueLaSuggestion(carte.rdvId, q === 'suggere');
@@ -896,9 +933,9 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
     if (souhait?.du) return phraseDuSouhait({ souhait, place: placeDuSouhait, jourDit, heureDite: heureDuMessage });
     /* À froid : son rythme qui la ramène, ou une semaine. */
     if (froid) return jourAFroid && departDOffice ? raisonAFroid({ selon: jourAFroid.selon, rythmeJours: rythmeAFroid, vise: jourAFroid.vise, jourDit, iso: departDOffice.iso }) : '';
-    if (!rituel || !departDuRythme) return '';
+    if (!rituel || !dateDuRituel || !departDuRythme) return '';
     return laRaisonDeLaDate({
-      rituel, place: departDuRythme, jourDit, sonJour: jourHabituel !== null ? NOMS_DES_JOURS[jourHabituel] : null,
+      rituel: { ...rituel, ...dateDuRituel }, place: departDuRythme, jourDit, sonJour: jourHabituel !== null ? NOMS_DES_JOURS[jourHabituel] : null,
     });
   })();
   const verifie = (() => {
@@ -1157,7 +1194,7 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
           ? phraseDuSouhait({ souhait, place: null, jourDit, heureDite: heureDuMessage })
           : `${rituel && rituel.occurrences <= 1 ? 'C’est sa première venue' : 'Son rythme n’est pas encore lisible'} : pas de date en grand. Touchez une place, elle est validée et posée confirmée${maitre ? ` chez ${maitre}` : ''}.`}
       </p>
-      {rituels.length > 1 && <LesRituels rituels={rituels} iChoisi={iChoisi} nomDe={nomDe} dit={(i) => [tarifs[i].longueurPertinente ? longueurDite : null, fmtMoney(tarifs[i].prixXof, currency), fmtDureeCourte(tarifs[i].dureeMin)].filter(Boolean).join(' · ')} onChoisir={(i) => { setChoisi(i); setGestesALaMain(null); setCarte(null); setAutre(false); }} />}
+      {rituels.length > 1 && <LesRituels rituels={rituels} iChoisi={iChoisi} nomDe={nomDe} dit={(i) => [tarifs[i].longueurPertinente ? longueurDite : null, fmtMoney(tarifs[i].prixXof, currency), fmtDureeCourte(tarifs[i].dureeMin)].filter(Boolean).join(' · ')} onChoisir={choisitLeRituel} />}
       {lesSemaines}
       {lesPlaces('Trois places proposées')}
       <div className="trv-prochain__actions">
@@ -1178,7 +1215,7 @@ export function SonProchainRituel({ clientId, serviceIds, jour, longueur, rituel
         <p className="trv-prochain__date">{jourEnLettres(carte.place.iso)}</p>
         <p className="trv-prochain__heure"><b>{heureDuMessage(carte.place.heure)}</b>{` · ${fmtDureeCourte(dureeMontree)}${maitreMontre ? ` · avec ${maitreMontre}` : ''}`}</p>
         {!carte.valide && !carte.dejaLa && rituels.length > 1 && (
-          <LesRituels rituels={rituels} iChoisi={iChoisi} nomDe={nomDe} dit={(i) => [tarifs[i].longueurPertinente ? longueurDite : null, fmtMoney(tarifs[i].prixXof, currency), fmtDureeCourte(tarifs[i].dureeMin)].filter(Boolean).join(' · ')} onChoisir={(i) => { setChoisi(i); setGestesALaMain(null); setCarte(null); setAutre(false); }} />
+          <LesRituels rituels={rituels} iChoisi={iChoisi} nomDe={nomDe} dit={(i) => [tarifs[i].longueurPertinente ? longueurDite : null, fmtMoney(tarifs[i].prixXof, currency), fmtDureeCourte(tarifs[i].dureeMin)].filter(Boolean).join(' · ')} onChoisir={choisitLeRituel} />
         )}
         <ul className="trv-prochain__lignes">
           {lignesDesGestes.map((l) => (

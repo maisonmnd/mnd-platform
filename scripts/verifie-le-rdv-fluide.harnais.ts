@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   ancreDeLaSemaine, bloqueLaPose, ceQuiReste, debutDeLaSemaine, heureHabituelle, lundiDe, placeLaPlusProche, placesDuJour, prestationsDeLaCase,
-  propositionsDuRdv, raisonDeLHeure, rangeeSuivante, septJours, type Occupant,
+  propositionsDuRdv, raisonDeLHeure, rangeeSuivante, septJours, VENUES_POUR_SON_HEURE, type Occupant,
 } from '../src/apps/trone/routes/clients/rdv-fluide-pur';
 
 declare const __FAUTE__: { fichier: string; avant: string; apres: string } | null;
@@ -231,11 +231,34 @@ dit(5, 'la barre dit ce qui reste', ['Reste : la cliente, les prestations, puis 
   dit(8, 'sa reprise aujourd hui : « le plus tot » ne double pas le meme jour ; les jours suivants a son heure', [
     ['date', 'À sa date', '2026-10-28', '16:30'], ['autre', 'Un autre jour', '2026-10-29', '14:00'], ['autre', 'Un autre jour', '2026-10-30', '10:00'],
   ], court(propositionsDuRdv({ ...base, reprise: '2026-10-28', heureHabituelle: '16:00' })));
-  dit(8, 'son heure : la plus frequente ; a egalite, la plus recente ; aucune venue : rien', ['10:00', '15:00', null], [
+  dit(8, 'son heure : celle de ses dernieres venues ; la plus recente pese le plus ; aucune venue : rien', ['10:00', '15:00', null], [
     heureHabituelle([{ date: '2026-09-01', time: '10:00' }, { date: '2026-09-20', time: '14:00' }, { date: '2026-10-01', time: '10:00' }]),
     heureHabituelle([{ date: '2026-09-01', time: '09:00' }, { date: '2026-10-01', time: '15:00' }]),
     heureHabituelle([]),
   ]);
+  /* SON HEURE SE LIT SUR SES CINQ DERNIERES VENUES (24 decembre 2026, Yeman :
+     « des horaires qui n appartiennent pas aux horaires preferes de la
+     cliente »). Une tete fidele, sans son nom ni ses dates : douze venues a
+     9 h l annee d avant, puis 9 h, 10 h, 15 h, 18 h, 17 h 30. Avant, 9 h
+     (treize fois) ; maintenant, la fin d apres-midi ou elle vient. */
+  const mois = (annee: number, m: number) => `${annee}-${String(m).padStart(2, '0')}-10`;
+  const lAnneeDAvant = Array.from({ length: 12 }, (_, i) => ({ date: mois(2025, i + 1), time: '09:00' }));
+  const recentes = ['09:00', '10:00', '15:00', '18:00', '17:30'].map((time, i) => ({ date: mois(2026, i + 8), time }));
+  dit(8, 'cinq venues comptent', 5, VENUES_POUR_SON_HEURE);
+  dit(8, 'la tete fidele : son heure est celle de ses dernieres venues, plus le 9 h de l annee d avant', '17:30',
+    heureHabituelle([...lAnneeDAvant, ...recentes]));
+  dit(8, '... la meme, ses venues donnees dans le desordre', '17:30', heureHabituelle([...recentes].reverse().concat(lAnneeDAvant)));
+  dit(8, 'une heure d exception ne renverse pas une habitude (9 h quatre fois, puis 18 h) ; deux venues de suite a une nouvelle heure la posent',
+    ['09:00', '18:00'], [
+      heureHabituelle(['09:00', '09:00', '09:00', '09:00', '18:00'].map((time, i) => ({ date: mois(2026, i + 1), time }))),
+      heureHabituelle(['09:00', '09:00', '09:00', '18:00', '18:00'].map((time, i) => ({ date: mois(2026, i + 1), time }))),
+    ]);
+  dit(8, 'ses venues plus anciennes ne pesent plus, ni pour ni contre (six a 9 h, puis 10 h trois fois, puis 9 h deux fois)', '09:00',
+    heureHabituelle([...lAnneeDAvant.slice(0, 6), ...['10:00', '10:00', '10:00', '09:00', '09:00'].map((time, i) => ({ date: mois(2026, i + 1), time }))]));
+  dit(8, 'a poids egal, la plus recente (16 h une fois, la derniere ; 11 h deux fois, plus tot)', '16:00',
+    heureHabituelle(['11:00', '12:00', '13:00', '11:00', '16:00'].map((time, i) => ({ date: mois(2026, i + 1), time }))));
+  dit(8, 'une venue sans heure, ou a l heure illisible, ne compte pas', '14:00',
+    heureHabituelle([{ date: '2026-10-01' }, { date: '2026-10-02', time: '9h' }, { date: '2026-09-01', time: '14:00' }]));
   dit(8, 'la place la plus proche : a egalite la plus tot ; sans heure, la premiere', ['09:00', '14:00', '09:00', null], [
     placeLaPlusProche(['09:00', '11:00', '14:00'], '10:00'), placeLaPlusProche(['09:00', '11:00', '14:00'], '13:00'),
     placeLaPlusProche(['09:00', '11:00'], null), placeLaPlusProche([], '10:00'),

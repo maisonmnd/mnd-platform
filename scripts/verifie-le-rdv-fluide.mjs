@@ -65,7 +65,14 @@ const FAUTES = [
   { n: 8, fichier: P, avant: '  if (tot && !props.some((p) => p.iso === tot)) {', apres: '  if (tot) {' },
   { n: 8, fichier: P, avant: '  if (o.jourHabituel !== null && o.jourHabituel !== undefined) {', apres: '  if (false) {' },
   { n: 8, fichier: P, avant: '  if (!voulue) return heures[0];', apres: '  return heures[0];' },
-  { n: 8, fichier: P, avant: ' || (e[1].n === mieux[1].n && e[1].dernier > mieux[1].dernier)', apres: '' },
+  /* Son heure se lit sur ses cinq dernieres venues (24 decembre 2026) : l ancienne faute
+     (« l egalite des heures », sur la plus frequente de toutes) n a plus de texte ; les siennes. */
+  { n: 8, fichier: P, avant: "(poids.get(v.heure) ?? 0) > (poids.get(mieux) ?? 0)) mieux = v.heure;", apres: "(poids.get(v.heure) ?? 0) >= (poids.get(mieux) ?? 0)) mieux = v.heure;" },
+  { n: 8, fichier: P, avant: '    .sort((a, b) => b.moment.localeCompare(a.moment))\n    .slice(0, VENUES_POUR_SON_HEURE);', apres: '    .sort((a, b) => a.moment.localeCompare(b.moment))\n    .slice(0, VENUES_POUR_SON_HEURE);' },
+  { n: 8, fichier: P, avant: '    .sort((a, b) => b.moment.localeCompare(a.moment))\n    .slice(0, VENUES_POUR_SON_HEURE);', apres: '    .sort((a, b) => b.moment.localeCompare(a.moment));' },
+  { n: 8, fichier: P, avant: '+ (VENUES_POUR_SON_HEURE - rang)));', apres: '+ 1));' },
+  { n: 8, fichier: P, avant: 'export const VENUES_POUR_SON_HEURE = 5;', apres: 'export const VENUES_POUR_SON_HEURE = 3;' },
+  { n: 8, fichier: P, avant: "    .filter((v): v is { date: string; time: string } => !!v.time && /^\\d{2}:\\d{2}$/.test(v.time))", apres: "    .filter((v): v is { date: string; time: string } => !!v.time)" },
   { n: 8, fichier: C, avant: "        sansConfirmation: chosenStatus === 'confirmé' && !avecConfirmation ? true : undefined,\n", apres: '' },
   { n: 8, fichier: 'supabase/functions/confirmation-rdv/index.ts', avant: '  const rdvs = candidats.filter((a) => !a.sansConfirmation && !poseApresSonHeure(', apres: '  const rdvs = candidats.filter((a) => !poseApresSonHeure(' },
 ];

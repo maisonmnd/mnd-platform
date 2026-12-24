@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
-  sesProchainsRituels, leRituelDOffice, sesTroisPlaces, leMaitreDuRituel, leRendezVousDuProchainRituel,
+  sesProchainsRituels, leRituelDOffice, leRituelDeLaSeance, laDateDeLaSeance, sesTroisPlaces, leMaitreDuRituel, leRendezVousDuProchainRituel,
   ceQuiDemandeSaFiche, phraseDeLaPose, versDit, rythmeDit, dureeDite, laPlaceTient,
   RYTHME_PAR_DEFAUT_JOURS, PLANCHER_DU_RYTHME_JOURS, type VenueDuProchainRituel,
 } from '../src/shared/prochain-rituel-pur';
@@ -164,6 +164,53 @@ dit('... sauf quand aucun rituel n est mesuré : le plus tôt', 0,
   leRituelDOffice([{ ...r[1], source: 'cadence', vers: '2026-11-04' }, { ...r[0], source: 'defaut', vers: '2026-11-23' }]));
 dit('les durées dites', ['10 jours', '3 semaines', '2 mois'], [dureeDite(10), dureeDite(20), dureeDite(63)]);
 
+/* ══ LA SÉANCE DU JOUR COMMANDE · 24 décembre 2026 ══
+   « La reprise de RDV choisit des dates qui ne viennent pas de la cadence »
+   (Yéman). Une tête fidèle, rejouée sans son nom ni ses dates : elle vient
+   toutes les cinq semaines (sa cadence), son lavage avec la reprise des
+   racines toutes les six ; un soin reçu une seule fois, sept mois plus tôt.
+   Le mercredi 23 décembre 2026, elle règle son lavage et sa reprise. */
+const SEANCE = '2026-12-23';
+const SOIN_UNE_FOIS = [DANDAN, SUBLIME];
+const FIDELE: VenueDuProchainRituel[] = [
+  rdv('2026-05-30', '15:00', 'honoré', SOIN_UNE_FOIS),
+  rdv('2026-07-10', '09:00', 'honoré', [LAVAGE, REPRISE]),
+  rdv('2026-08-21', '09:00', 'honoré', [LAVAGE, REPRISE]),
+  rdv('2026-09-11', '09:00', 'honoré', [LAVAGE]),
+  rdv('2026-10-02', '15:00', 'honoré', [LAVAGE, REPRISE]),
+  rdv('2026-11-18', '18:00', 'honoré', [LAVAGE]),
+  rdv(SEANCE, '17:30', 'honoré', [LAVAGE, REPRISE]),
+];
+const f = sesProchainsRituels({
+  rdvs: FIDELE, clientId: pa, aujourdhui: SEANCE, proposable, successeur, estCreation,
+  payeAujourdhui: { date: SEANCE, serviceIds: [LAVAGE, REPRISE] }, cadenceJours: 35,
+});
+dit('ses trois rituels, du plus récent au plus ancien : celui du jour, son lavage seul, le soin d une fois',
+  [[LAVAGE, REPRISE], [LAVAGE], SOIN_UNE_FOIS], f.map((x) => x.ids));
+dit('chacun garde son propre rythme et sa propre date (les Dix du lundi les lisent) : six semaines, cinq semaines, « dès demain »',
+  [[42, 'rituel', '2027-02-03'], [35, 'rituel', '2027-01-27'], [35, 'cadence', '2026-12-24']],
+  f.map((x) => [x.rythmeJours, x.source, x.vers]));
+dit('AVANT : le lavage seul, qui « revient le plus tôt », passait devant le rituel du jour', 1, leRituelDOffice(f));
+dit('le rituel proposé d office est celui de la séance : son lavage et sa reprise', 0, leRituelDeLaSeance(f, SEANCE));
+dit('... lu sur le jour seul, même donné avec son heure', 0, leRituelDeLaSeance(f, `${SEANCE}T17:30`));
+dit('une séance qui ne porte aucun de ses rituels (une création, un geste fermé) : -1, la règle d avant reprend', -1, leRituelDeLaSeance(f, '2026-12-22'));
+dit('le rituel de la séance n est pas toujours le premier : celui dont la dernière venue est ce jour-là', 1,
+  leRituelDeLaSeance([{ derniere: '2026-10-10' }, { derniere: '2026-11-03' }], '2026-11-03'));
+dit('le cas de P. A. : le lavage qu elle vient de régler', 0, leRituelDeLaSeance(r, PAYE_LE));
+const dateDe = (o: Partial<Parameters<typeof laDateDeLaSeance>[0]> = {}) => laDateDeLaSeance({ seance: SEANCE, aujourdhui: SEANCE, cadenceJours: 35, rituel: f[0], ...o });
+dit('la date part de la séance, à SA CADENCE : cinq semaines, le mercredi 27 janvier 2027 (pas les six du rituel)',
+  { rythmeJours: 35, source: 'cadence', attendu: '2027-01-27', vers: '2027-01-27' }, dateDe());
+dit('changer de rituel ne change pas la date : la même pour les trois, le soin d une fois compris (plus « dès demain »)',
+  ['2027-01-27', '2027-01-27', '2027-01-27'], f.map((x) => dateDe({ rituel: x }).vers));
+dit('sa cadence ne se lit pas : le rythme du rituel, s il est mesuré sur ses venues',
+  { rythmeJours: 42, source: 'rituel', attendu: '2027-02-03', vers: '2027-02-03' }, dateDe({ cadenceJours: null }));
+dit('ni cadence ni rythme mesuré : quatre semaines, dites « défaut » (la carte ne montre alors pas de date en grand)',
+  { rythmeJours: 28, source: 'defaut', attendu: '2027-01-20', vers: '2027-01-20' }, dateDe({ cadenceJours: null, rituel: f[2] }));
+dit('une cadence nulle ou illisible ne date pas', ['rituel', 'rituel', 'defaut'],
+  [dateDe({ cadenceJours: 0 }).source, dateDe({ cadenceJours: Number.NaN }).source, dateDe({ cadenceJours: undefined, rituel: null }).source]);
+dit('la date part de la SÉANCE, pas d aujourd hui ; dépassée, elle se propose dès demain et l attendue reste dite',
+  { rythmeJours: 35, source: 'cadence', attendu: '2026-12-06', vers: '2026-12-24' }, dateDe({ seance: '2026-11-01T10:00' }));
+
 /* ── SON MAÎTRE ── */
 const maitres = ['Team', 'Expert'];
 dit('un SÍNSIN va chez Team, même si elle venait chez Expert', 'Team',
@@ -250,6 +297,34 @@ dit('le bloc lit ses rituels comme Ma Couronne : successeurs, créations, paieme
   bloc.includes('estCreation: (id) => { const sv = byId.get(id); return !!sv && fondeLaCouronne(sv); },'),
   bloc.includes('payeAujourdhui: { date: jour, serviceIds },'),
   bloc.includes('const c = predictNextVisit(sesVenues, clients, clientId, aujourdhui);'),
+]);
+/* LA SÉANCE DU JOUR COMMANDE (24 décembre 2026) : le rituel d'office, la date
+   de la carte, la borne de son jour habituel, et le changement de rituel. */
+dit('d office le rituel de la séance ; la règle d avant seulement si la séance n en porte aucun', [true, true], [
+  bloc.includes('const iDeLaSeance = leRituelDeLaSeance(rituels, jour);'),
+  /: iDeLaSeance >= 0 \? iDeLaSeance\n\s*: leRituelDOffice\(rituels\);/.test(bloc),
+]);
+dit('la date de la carte part de la séance, à sa cadence ; plus du rythme propre à chaque rituel', [true, true, false], [
+  bloc.includes('const dateDuRituel = rituel ? laDateDeLaSeance({ seance: jour, aujourdhui, cadenceJours: cadenceQuiDate, rituel }) : null;'),
+  bloc.includes('jourAFroid?.vise || duSouhait || dateDuRituel?.vers || (horsDeSesRituels ? demain : undefined);'),
+  /rituel\??\.vers\b/.test(bloc),
+]);
+dit('une tête de passage ou de la diaspora sans rythme sur sa fiche : sa cadence ne date pas', true,
+  bloc.includes('const cadenceQuiDate = fiche && (estDePassage(fiche) || estDiaspora(fiche)) && !fiche.rythmeSemaines ? null : cadenceJours;'));
+dit('la date en grand, la puce « son rythme » et la raison lisent la même cadence', [true, true, true], [
+  bloc.includes('source: dateDuRituel.source, dePassage: !!fiche && estDePassage(fiche), diaspora: !!fiche && estDiaspora(fiche), rythmeSurLaFiche: !!fiche?.rythmeSemaines,'),
+  bloc.includes("const rythmeEnJours = imposee ? imposee.semaines * 7 : dateDuRituel && dateDuRituel.source !== 'defaut' ? dateDuRituel.rythmeJours : null;"),
+  bloc.includes('rituel: { ...rituel, ...dateDuRituel }, place: departDuRythme, jourDit,'),
+]);
+dit('son jour habituel est borné par la date que sa cadence vise', true,
+  bloc.includes('const departDuRythme = froid || souhait?.du || sansDate ? null : laPlaceDOffice(places, jourHabituel, vers);'));
+const leChangement = corpsDe('const choisitLeRituel = (i: number) => {', 'const changeQui = (q: QuiAChoisi) => {');
+dit('changer de rituel garde le jour visé à la main, et les deux listes de rituels passent par ce geste', [true, true, true, 3, false], [
+  leChangement.includes('jourAGarder.current = carteTouchee && c.place && c.depart && !c.valide && !c.dejaLa && !memePlace(c.place, c.depart) ? c.place.iso : null;'),
+  /setChoisi\(i\);\n\s*setGestesALaMain\(null\);\n\s*setCarte\(null\);\n\s*setAutre\(false\);\n\s*setTourDuRituel\(\(n\) => n \+ 1\);/.test(leChangement),
+  /useEffect\(\(\) => \{\n\s*const iso = jourAGarder\.current;\n\s*jourAGarder\.current = null;\n\s*if \(iso\) choisitLeJour\(iso\);\n[\s\S]{0,80}?\}, \[tourDuRituel\]\);/.test(leChangement),
+  bloc.split('onChoisir={choisitLeRituel}').length,
+  bloc.includes('onChoisir={(i) => {'),
 ]);
 dit('le prix et la durée de la fenêtre, avec la longueur du jour', [true, true, true], [
   bloc.includes('const t = tarifsDuRituel({ serviceIds: [...ids], longueur }, {'),

@@ -239,21 +239,35 @@ export type Proposition = { cle: 'date' | 'tot' | 'jour' | 'autre'; titre: strin
 /** Le jour de la semaine d'une date, 0 = dimanche. */
 export const jourDeLaSemaine = (iso: string): number => new Date(`${iso}T12:00:00`).getDay();
 
-/** SON HEURE : celle qui revient le plus dans ses venues ; à égalité, la plus
-    récente. Aucune venue : `null`. */
+/** Son heure se lit sur ses cinq dernières venues. */
+export const VENUES_POUR_SON_HEURE = 5;
+
+/** SON HEURE : lue sur ses CINQ DERNIÈRES venues, les plus récentes comptant
+    davantage (5 pour la dernière, puis 4, 3, 2, 1) ; à poids égal, la plus
+    récente. Aucune venue : `null`.
+    AVANT LE 24 DÉCEMBRE 2026, c'était l'heure la plus fréquente de TOUTES ses
+    venues. Une tête de vingt venues, dont dix à 9 h (presque toutes de
+    l'année d'avant), se voyait proposer 9 h alors qu'elle venait depuis des
+    mois à 15 h, 18 h, 17 h 30 : « des horaires qui n'appartiennent pas aux
+    horaires préférés de la cliente » (Yéman). Le jour habituel, lui, pesait
+    déjà les venues récentes (`jourFavoriDe`). Cinq venues et un poids par
+    rang : une heure d'exception ne renverse pas une habitude (9 h quatre fois
+    puis 18 h : 9 h), deux venues de suite à une nouvelle heure la posent. */
 export function heureHabituelle(venues: readonly { date: string; time?: string }[]): string | null {
-  const compte = new Map<string, { n: number; dernier: string }>();
-  for (const v of venues) {
-    if (!v.time || !/^\d{2}:\d{2}$/.test(v.time)) continue;
-    const c = compte.get(v.time);
-    if (!c) compte.set(v.time, { n: 1, dernier: v.date });
-    else { c.n += 1; if (v.date > c.dernier) c.dernier = v.date; }
+  const lues = venues
+    .filter((v): v is { date: string; time: string } => !!v.time && /^\d{2}:\d{2}$/.test(v.time))
+    .map((v) => ({ heure: v.time, moment: `${v.date.slice(0, 10)} ${v.time}` }))
+    .sort((a, b) => b.moment.localeCompare(a.moment))
+    .slice(0, VENUES_POUR_SON_HEURE);
+  /* `lues` va de la plus récente à la plus ancienne : la première heure qui
+     atteint le meilleur poids est aussi la plus récente. */
+  const poids = new Map<string, number>();
+  lues.forEach((v, rang) => poids.set(v.heure, (poids.get(v.heure) ?? 0) + (VENUES_POUR_SON_HEURE - rang)));
+  let mieux: string | null = null;
+  for (const v of lues) {
+    if (mieux === null || (poids.get(v.heure) ?? 0) > (poids.get(mieux) ?? 0)) mieux = v.heure;
   }
-  let mieux: [string, { n: number; dernier: string }] | null = null;
-  for (const e of compte) {
-    if (!mieux || e[1].n > mieux[1].n || (e[1].n === mieux[1].n && e[1].dernier > mieux[1].dernier)) mieux = e;
-  }
-  return mieux ? mieux[0] : null;
+  return mieux;
 }
 
 /** La place la plus proche d'une heure voulue ; sans heure, la première. */

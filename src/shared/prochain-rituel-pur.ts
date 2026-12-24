@@ -148,6 +148,58 @@ export function leRituelDOffice(rituels: readonly SonProchainRituel[]): number {
   return mieux;
 }
 
+/* ══ LA SÉANCE DU JOUR COMMANDE · 24 décembre 2026 ═══════════════════════
+   « La reprise de RDV choisit des dates qui ne viennent pas de la cadence »
+   (Yéman, devant la carte d'une tête de vingt venues). La carte datait CHAQUE
+   rituel sur son propre rythme, depuis sa dernière venue qui le porte : un
+   soin reçu une seule fois, sept mois plus tôt, tombait « dès demain » ; et
+   le rituel d'office était celui qui revenait le plus tôt, pas celui qu'elle
+   venait de recevoir. Les puces « dans n semaines », elles, comptaient depuis
+   la séance : deux bases sur un même écran. Tranché le même jour (« oui
+   corrige les quatre points ») :
+   · le rituel proposé d'office est celui de la séance (`leRituelDeLaSeance`) ;
+     `leRituelDOffice` ne reste la règle que si la séance n'en porte aucun (une
+     création, un geste fermé), et pour les Dix du lundi ;
+   · la date part de la séance, à SA CADENCE (`laDateDeLaSeance`), quel que
+     soit le rituel : en changer change les soins, le prix et la durée, pas
+     la date ;
+   · son jour habituel ne déplace la date que dans sa semaine (`laPlaceDOffice`,
+     carte-du-prochain-rituel-pur.ts) ;
+   · son heure se lit sur ses dernières venues (`heureHabituelle`,
+     rdv-fluide-pur.ts). */
+
+/** LE RITUEL DE LA SÉANCE : le premier de ses rituels que la séance du jour
+    porte. Ses rituels vont du plus récent au plus ancien : c'est celui qu'elle
+    vient de recevoir, entier, avant ceux qu'il contient (son lavage seul).
+    -1 : la séance n'en porte aucun. */
+export function leRituelDeLaSeance(rituels: readonly Pick<SonProchainRituel, 'derniere'>[], seance: string): number {
+  const jour = seance.slice(0, 10);
+  return rituels.findIndex((r) => r.derniere === jour);
+}
+
+/** LA DATE DE LA CARTE : la séance du jour, plus SA CADENCE (celle de sa
+    fiche, que lit Perle). Sa cadence ne se lit pas : le rythme du rituel
+    choisi s'il est mesuré sur ses venues ; à défaut de tout, quatre semaines
+    (et la carte ne montre alors pas de date en grand, `sansDateDOffice`).
+    Jamais avant demain. */
+export function laDateDeLaSeance(o: {
+  /** Le jour de la séance (AAAA-MM-JJ). */
+  seance: string;
+  aujourdhui: string;
+  /** Sa cadence générale en jours ; `null` : elle ne se lit pas. */
+  cadenceJours?: number | null;
+  /** Le rituel choisi : son rythme ne sert que si sa cadence ne se lit pas. */
+  rituel?: Pick<SonProchainRituel, 'rythmeJours' | 'source'> | null;
+}): Pick<SonProchainRituel, 'rythmeJours' | 'source' | 'attendu' | 'vers'> {
+  const cadence = o.cadenceJours && Number.isFinite(o.cadenceJours) && o.cadenceJours > 0 ? Math.round(o.cadenceJours) : null;
+  const [rythmeJours, source]: [number, SonProchainRituel['source']] = cadence
+    ? [cadence, 'cadence']
+    : o.rituel && o.rituel.source === 'rituel' ? [o.rituel.rythmeJours, 'rituel'] : [RYTHME_PAR_DEFAUT_JOURS, 'defaut'];
+  const attendu = addDaysISO(o.seance.slice(0, 10), rythmeJours);
+  const demain = addDaysISO(o.aujourdhui, 1);
+  return { rythmeJours, source, attendu, vers: attendu < demain ? demain : attendu };
+}
+
 /** SON RYTHME, DIT : « 3 semaines », « 2 mois », « 10 jours ». */
 export function dureeDite(jours: number): string {
   if (jours < 14) return `${jours} jours`;

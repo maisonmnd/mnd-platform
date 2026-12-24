@@ -24,7 +24,7 @@
    `scripts/verifie-la-carte-du-prochain-rituel.mjs` l'éprouve (et `--prouve`). */
 
 import { heureDuMessage } from './salle-des-envois';
-import { dureeDite, type SonProchainRituel } from './prochain-rituel-pur';
+import { dureeDite, JOURS_AVANT_LA_DATE, type SonProchainRituel } from './prochain-rituel-pur';
 import type { Proposition } from '../apps/trone/routes/clients/rdv-fluide-pur';
 
 export type PlaceDeLaCarte = { iso: string; heure: string };
@@ -36,11 +36,23 @@ export const memePlace = (a: PlaceDeLaCarte | null | undefined, b: PlaceDeLaCart
     autour de son rythme ; sinon sa date ; sinon la première. `null` : aucune.
     SA DATE QUI TOMBE DÉJÀ SUR SON JOUR (4 novembre 2026, les écrans) : les
     trois places du « + RDV » ne redonnent pas ce jour sous « Son samedi », et
-    le samedi suivant, une semaine trop tard, passait devant. Sa date gagne. */
-export function laPlaceDOffice(places: readonly Proposition[], jourHabituel?: number | null): Proposition | null {
+    le samedi suivant, une semaine trop tard, passait devant. Sa date gagne.
+    SON JOUR NE DÉPLACE LA DATE QUE DANS SA SEMAINE (24 décembre 2026, Yéman :
+    « des dates qui ne viennent pas de la cadence »). Ses trois places cherchent
+    « son vendredi » sur six semaines : un vendredi fermé (Noël, puis la
+    fermeture annuelle) le portait deux semaines plus loin, et il passait
+    devant sa date. `vers` est la date que sa cadence vise : son jour ne se
+    propose d'office que s'il tombe au plus `JOURS_AVANT_LA_DATE` jours après
+    elle (ses places s'ouvrent déjà autant de jours avant). Plus loin, sa date
+    gagne ; « son vendredi » reste dans ses trois places, à un toucher. */
+export function laPlaceDOffice(places: readonly Proposition[], jourHabituel?: number | null, vers?: string | null): Proposition | null {
   const date = places.find((p) => p.cle === 'date');
   if (date && jourHabituel !== null && jourHabituel !== undefined && new Date(`${date.iso}T12:00:00`).getDay() === jourHabituel) return date;
-  return places.find((p) => p.cle === 'jour') ?? date ?? places[0] ?? null;
+  const jour = places.find((p) => p.cle === 'jour');
+  const tropLoin = !!jour && !!vers && /^\d{4}-\d{2}-\d{2}$/.test(vers)
+    && Math.round((new Date(`${jour.iso}T12:00:00`).getTime() - new Date(`${vers}T12:00:00`).getTime()) / 86400000) > JOURS_AVANT_LA_DATE;
+  if (jour && !tropLoin) return jour;
+  return date ?? places.find((p) => p !== jour) ?? jour ?? null;
 }
 
 /** POURQUOI CETTE DATE, en une phrase pour l'équipe : son rythme, d'où il

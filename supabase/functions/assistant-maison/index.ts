@@ -647,22 +647,16 @@ function placesDuJour(o) {
   }).libre);
   return { iso: o.iso, ferme: false, passe: false, heures };
 }
+var VENUES_POUR_SON_HEURE = 5;
 function heureHabituelle(venues) {
-  const compte = /* @__PURE__ */ new Map();
-  for (const v of venues) {
-    if (!v.time || !/^\d{2}:\d{2}$/.test(v.time)) continue;
-    const c = compte.get(v.time);
-    if (!c) compte.set(v.time, { n: 1, dernier: v.date });
-    else {
-      c.n += 1;
-      if (v.date > c.dernier) c.dernier = v.date;
-    }
-  }
+  const lues = venues.filter((v) => !!v.time && /^\d{2}:\d{2}$/.test(v.time)).map((v) => ({ heure: v.time, moment: `${v.date.slice(0, 10)} ${v.time}` })).sort((a2, b) => b.moment.localeCompare(a2.moment)).slice(0, VENUES_POUR_SON_HEURE);
+  const poids = /* @__PURE__ */ new Map();
+  lues.forEach((v, rang) => poids.set(v.heure, (poids.get(v.heure) ?? 0) + (VENUES_POUR_SON_HEURE - rang)));
   let mieux = null;
-  for (const e of compte) {
-    if (!mieux || e[1].n > mieux[1].n || e[1].n === mieux[1].n && e[1].dernier > mieux[1].dernier) mieux = e;
+  for (const v of lues) {
+    if (mieux === null || (poids.get(v.heure) ?? 0) > (poids.get(mieux) ?? 0)) mieux = v.heure;
   }
-  return mieux ? mieux[0] : null;
+  return mieux;
 }
 
 // src/shared/catalogue-pur.ts
@@ -1863,7 +1857,7 @@ var noteLeRefus = (porte, attendue, recue) => {
 };
 
 // scripts/serveur/assistant-maison.ts
-var VERSION = "2026-12-18-b";
+var VERSION = "2026-12-24-a";
 var json = (corps, status = 200) => new Response(JSON.stringify(corps), { status, headers: { "content-type": "application/json" } });
 var jourDuSalon = (ms) => new Date(ms + 36e5).toISOString().slice(0, 10);
 var heureDuSalon2 = (ms) => {

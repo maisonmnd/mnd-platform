@@ -49,7 +49,8 @@ declare const Deno: {
 /* 2026-12-15-a : refaite depuis ses sources après « la grâce au comptoir » (88f7abe5d) et « hors des effectifs » (f63e49a33) : une place proposée peut finir jusqu'à une heure après la fermeture, le jour même et tout décembre, sans jamais commencer à la fermeture (depassementDeLaFermeture) ; une payeuse seulement est écartée comme une passante, ni cadence ni relance (horsDesTetes). Et le mot du 30 octobre 2026 (« Reprise des racines », Yéman) là où Perle disait encore l'ancien : le soin de secours de la famille des racines et « votre première reprise des racines ». */
 /* 2026-12-18-a : « avant » et « envie » ne s'accordent plus au soin (« le moment de votre {{2}} approche : nous vous attendons {{3}} », « d’ici votre {{2}}, que nous prévoyons {{3}} ») ; mêmes modèles chez Meta, modifiés et repassés en revue, mêmes variables. */
 /* 2026-12-18-b : refaite depuis ses sources après « la confirmation déplacée a sa propre clé » (arret-d-avance-pur, l’arrêt d’avance) ; rien ne change pour elle. */
-const VERSION = '2026-12-18-b';
+/* 2026-12-24-a : son heure se lit sur ses cinq dernières venues, les plus récentes comptant davantage (heureHabituelle, rdv-fluide-pur), plus sur le total depuis sa première : l'heure que Perle écrit sur une proposition est celle où elle vient ces derniers mois. */
+const VERSION = '2026-12-24-a';
 
 type Ligne = { id: string; branch_id?: string | null; data: Record<string, unknown> };
 // deno-lint-ignore no-explicit-any
