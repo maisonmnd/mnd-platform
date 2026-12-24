@@ -526,7 +526,9 @@ export const heureDite = (hhmm: string): string => {
    « un autre jour », la Retouche à cinq semaines) : quand la Maison a posé
    les venues au Carnet, c'est le Carnet qui parle. */
 
-/** Ce que cette lecture attend d'un rendez-vous. */
+/** Ce que cette lecture attend d'un rendez-vous. La séance elle-même (son rendez-vous
+    au devis, sans semaine) revient en semaine 0 : posée un autre jour que la place
+    choisie, c'est elle que le bilan montre. */
 export type RdvPourLeProgramme = {
   id: string; clientId?: string; devisId?: string; status?: string; date?: string; time?: string;
   semaineDuDevis?: number; serviceIds?: readonly string[]; retoucheComprise?: boolean;
@@ -544,11 +546,11 @@ export function venuesPoseesDuDevis(
   if (!devis) return [];
   const vivants = rdvs.filter((a) => a.status !== 'annulé' && /^\d{4}-\d{2}-\d{2}/.test(String(a.date ?? '')) && String(a.date).slice(0, 10) >= aujourdhui);
   const venues: { semaine: number; iso: string; heure: string; retouche?: boolean }[] = vivants
-    .filter((a) => a.devisId === devis.id && Math.round(Number(a.semaineDuDevis) || 0) > 0)
-    .map((a) => ({ semaine: Math.round(Number(a.semaineDuDevis)), iso: String(a.date).slice(0, 10), heure: heureDite(String(a.time ?? '')) }))
+    .filter((a) => a.devisId === devis.id)
+    .map((a) => ({ semaine: Math.round(Number(a.semaineDuDevis) || 0), iso: String(a.date).slice(0, 10), heure: heureDite(String(a.time ?? '')) }))
     .sort((p, q) => p.semaine - q.semaine || p.iso.localeCompare(q.iso));
   const retouche = vivants
-    .filter((a) => a.clientId === devis.clientId && !(a.devisId === devis.id && Math.round(Number(a.semaineDuDevis) || 0) > 0)
+    .filter((a) => a.clientId === devis.clientId && a.devisId !== devis.id
       && (a.retoucheComprise === true || (a.serviceIds ?? []).some((id) => id === RETOUCHE_ADULTE || id === RETOUCHE_KIDS)))
     .sort((p, q) => String(p.date).localeCompare(String(q.date)) || String(p.time ?? '').localeCompare(String(q.time ?? '')))[0];
   return retouche

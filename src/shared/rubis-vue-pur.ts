@@ -351,11 +351,11 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const RET = 'sv-plt-50-ret-r-c';
     const PROT2 = ['ATL·IV·PROT', -1]; const PC3 = [['PLT·60·PC·C', -1], ['PLT·60·PC·M', -1], ['PLT·60·PC·L', -1]];
     const COMPRIS: any = {
-      'ATL·I·JUM': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1]], dit: ['La préparation', 'DÀNDÀN™ à la pose', 'La sortie', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
-      'ATL·I·MED': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1]], dit: ['La préparation', 'DÀNDÀN™ à la pose', 'La sortie signature', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
-      'ATL·I·MIN': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1], ['ATL·II·E', 6]], dit: ['La préparation', 'DÀNDÀN™ à la pose', 'La sortie signature', 'La Retouche à 4 semaines', 'Une reprise à 6 semaines'], prog: [[4, 'La Retouche'], [6, 'Reprise']] },
-      'ATL·I·MIC': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], ['PLT·40·M', 0], [RET, -1]], dit: ['La préparation', 'DÀNDÀN™ et GBÌGBÌ™ à la pose', 'La sortie signature', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
-      'ATL·I·NAN': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], ['PLT·40·M', 0], [RET, -1], ['ATL·II·E', 6]], dit: ['La préparation', 'DÀNDÀN™ et GBÌGBÌ™ à la pose', 'La sortie signature', 'La Retouche à 4 semaines', 'Une reprise à 6 semaines'], prog: [[4, 'La Retouche'], [6, 'Reprise']] },
+      'ATL·I·JUM': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1]], dit: ['La préparation', 'Le soin hydratant à la pose', 'La sortie', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
+      'ATL·I·MED': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1]], dit: ['La préparation', 'Le soin hydratant à la pose', 'La sortie signature', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
+      'ATL·I·MIN': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1], ['ATL·II·E', 6]], dit: ['La préparation', 'Le soin hydratant à la pose', 'La sortie signature', 'La Retouche à 4 semaines', 'Une reprise à 6 semaines'], prog: [[4, 'La Retouche'], [6, 'Reprise']] },
+      'ATL·I·MIC': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], ['PLT·40·M', 0], [RET, -1]], dit: ['La préparation', 'Le soin hydratant et le soin anti-casse à la pose', 'La sortie signature', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
+      'ATL·I·NAN': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], ['PLT·40·M', 0], [RET, -1], ['ATL·II·E', 6]], dit: ['La préparation', 'Le soin hydratant et le soin anti-casse à la pose', 'La sortie signature', 'La Retouche à 4 semaines', 'Une reprise à 6 semaines'], prog: [[4, 'La Retouche'], [6, 'Reprise']] },
       'ATL·IV·GBE·C': { ids: [['PLT·20·C', 0], ['PLT·40·M', 0], [RET, -1], PROT2].concat(PC3), dit: ['WÈWÈ™ puis GBÌGBÌ™', 'Votre plan de soin, trois mois', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
       'ATL·IV·GBP·C': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1]], dit: ['Votre bilan écrit', 'Deux Retouches en 6 semaines', 'Un DÀNDÀN™ entre les séances'], prog: [[3, 'La Retouche'], [6, 'La Retouche']] },
       'ATL·IV·ALA·C': { ids: [['PLT·40·M', 0], ['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1], ['PLT·50·STY·S', 0], PROT2].concat(PC3), dit: ['GBÌGBÌ™ et DÀNDÀN™ à chaque séance', 'Votre plan de soin, six mois', 'Deux Retouches, semaines 4 et 10', 'La coiffure de sortie'], prog: [[4, 'La Retouche'], [10, 'La Retouche']] },
@@ -681,6 +681,9 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const dateIso = (iso: any) => { const d = new Date(+String(iso).slice(0, 4), +String(iso).slice(5, 7) - 1, +String(iso).slice(8, 10), 12); return isNaN(d.getTime()) ? null : d; };
     const POSEES: any[] = (ctx.venuesPosees || []).filter((p: any) => p && /^\d{4}-\d{2}-\d{2}$/.test(String(p.iso || '')) && dateIso(p.iso));
     const poseeDe = (w: any, retouche?: any) => POSEES.find((p: any) => (retouche ? p.retouche : !p.retouche && Number(p.semaine) === w)) || null;
+    /* La séance posée au Carnet passe avant la place choisie à la consultation : son jour et son heure sont les vrais. */
+    const posee0 = poseeDe(0); const d0 = posee0 ? dateIso(posee0.iso) : null;
+    const placeAuCarnet = d0 || place; const heureSe = d0 ? posee0.heure : HEURES[dateI];
     const relanceJour = jourDit(dans(3)) + ', 10 h';
     const issue = S.issue === 'choisit' || S.issue === 'reflechit' || S.issue === 'plus_tard' ? S.issue : null;
 
@@ -1117,17 +1120,17 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const docProg = prog.map((x) => {
       const quoi = (x.quoi.length > 1 ? x.quoi.filter((t: any) => t !== 'Votre venue') : x.quoi.slice()).sort((p: any, q: any) => rangDe(p) - rangDe(q));
       /* Posée au Carnet, la venue dit son jour ; la Retouche comprise se reconnaît à son nom, quelle que soit sa semaine. */
-      const posee = x.w > 0 ? poseeDe(x.w, quoi.indexOf('Retouche') >= 0) : null; const dP = posee ? dateIso(posee.iso) : null;
+      const posee = x.w > 0 ? poseeDe(x.w, quoi.indexOf('Retouche') >= 0) : x.w === 0 ? posee0 : null; const dP = posee ? dateIso(posee.iso) : null;
       const d = dP || (x.w > 0 && place && !autre(x.w) ? dans(7 * x.w, place) : null);
       const etat = dP && x.etat !== 'Comprise' ? 'Réservée' : x.etat;
-      return { w: x.w, quand: x.w < 0 ? 'Avant la création' : !x.w ? (place ? jourDit(place) + ' · ' + HEURES[dateI] : 'Votre séance') : dP ? jourDit(dP) + ' · ' + posee.heure : autre(x.w) ? 'Un autre jour' : d ? jourDit(d) : 'Dans ' + x.w + ' semaines', quoi: quoi.join(' · '), etat, dit: etat.indexOf('Dans v') === 0 ? 'Au devis' : etat,
+      return { w: x.w, quand: x.w < 0 ? 'Avant la création' : !x.w ? (dP ? jourDit(dP) + ' · ' + posee.heure : place ? jourDit(place) + ' · ' + HEURES[dateI] : 'Votre séance') : dP ? jourDit(dP) + ' · ' + posee.heure : autre(x.w) ? 'Un autre jour' : d ? jourDit(d) : 'Dans ' + x.w + ' semaines', quoi: quoi.join(' · '), etat, dit: etat.indexOf('Dans v') === 0 ? 'Au devis' : etat,
         date: x.w < 0 ? 'Avant' : dP ? jourMois(dP) : autre(x.w) ? 'Un autre jour' : d ? jourMois(d) : x.w + ' semaines', sous: x.w < 0 ? 'la création' : dP ? jourNom(dP) + ' · ' + posee.heure : autre(x.w) ? 'après le défaisage' : d ? jourNom(d) : 'après votre séance', titre: quoi[0], plus: quoi.slice(1).map((t: any) => ({ t })), sPlus: quoi.length > 1 ? 'display:flex;flex-wrap:wrap;gap:6px' : 'display:none', sEtat: sDit(etat, ';padding-top:6px'),
         sPoint: 'flex:0 0 auto;width:11px;height:11px;box-sizing:border-box;margin-top:11px;border-radius:2px;border:1px solid ' + (etat === 'À réserver' ? '#B97A4A' : '#1E2150') + ';background:' + (etat === 'À réserver' ? '#FFFFFF' : '#1E2150'), sFil: 'flex:1 1 auto;width:1px;background:#D3D5E5' };
     });
     const docAvant = docProg.filter((x) => x.w < 0); const docVenues = docProg.filter((x) => x.w > 0);
     docVenues.forEach((x, i) => { if (i === docVenues.length - 1) x.sFil = 'flex:1 1 auto;width:1px;background:transparent'; });
     const s0 = docProg.find((x) => x.w === 0);
-    const docSeance = { a: !!s0, date: place ? jourMois(place) : 'À choisir', sous: place ? jourNom(place) + ' · ' + HEURES[dateI] : 'votre place', titre: s0 ? s0.titre : '', plus: s0 ? s0.plus : [], sPlus: s0 ? s0.sPlus : 'display:none', etat: place ? 'Réservée' : '', sEtat: place ? 'font-size:14px;font-weight:500;color:#D6A06F;white-space:nowrap' : 'display:none' };
+    const docSeance = { a: !!s0, date: placeAuCarnet ? jourMois(placeAuCarnet) : 'À choisir', sous: placeAuCarnet ? jourNom(placeAuCarnet) + ' · ' + heureSe : 'votre place', titre: s0 ? s0.titre : '', plus: s0 ? s0.plus : [], sPlus: s0 ? s0.sPlus : 'display:none', etat: placeAuCarnet ? 'Réservée' : '', sEtat: placeAuCarnet ? 'font-size:14px;font-weight:500;color:#D6A06F;white-space:nowrap' : 'display:none' };
     /* La nouvelle mesure : à la venue la plus proche des douze semaines, sinon à douze semaines */
     const wBilan = (prog.filter((y) => y.w >= 10).sort((p, q) => q.w - p.w)[0] || { w: 12 }).w;
     const dBilan = place ? dans(7 * wBilan, place) : null;
@@ -1201,8 +1204,8 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const moins = [E[choix || 0] && suivable && E[choix].rem ? 'la remise' : '', deduit ? 'la consultation' : '', 'l’acompte', essaiDu ? 'l’Essai' : ''].filter(Boolean);
     const pasS: any[] = !suivable ? [] : ((acompte ? [{ cle: 'acompte', date: jourMois(AUJ), sous: 'Aujourd’hui', titre: 'Acompte', plus: [], du: acompte, note: '30 % · place tenue 24 h' }] : []) as any[])
       .concat(essaiL ? [{ cle: 'essai', date: 'Avant', sous: 'la création', titre: 'Essai', plus: [], du: essaiDu, note: 'Déduit de la création' }] : [])
-      .concat([{ cle: 'seance', date: jourMois(place), sous: jourNom(place) + ' · ' + HEURES[dateI], titre: s0 ? s0.titre : 'Votre séance', plus: (s0 ? s0.plus : []).concat(gamme0 ? [{ t: 'La Gamme' }] : []), du: dus[0] || 0, dit: 'Déjà réglée', note: !dus[0] ? '' : fmt(parW[0] || 0) + ', moins ' + moins.join(', ').replace(/, ([^,]*)$/, ' et $1') }])
-      .concat(semainesS.map((w) => { const x = docVenues.find((y) => y.w === w); const d = dans(7 * w, place); const v = parW[w] || 0; const ns = (nomsW[w] || []).filter((t: any, i: any, a: any) => a.indexOf(t) === i);
+      .concat([{ cle: 'seance', date: jourMois(placeAuCarnet), sous: jourNom(placeAuCarnet) + ' · ' + heureSe, titre: s0 ? s0.titre : 'Votre séance', plus: (s0 ? s0.plus : []).concat(gamme0 ? [{ t: 'La Gamme' }] : []), du: dus[0] || 0, dit: 'Déjà réglée', note: !dus[0] ? '' : fmt(parW[0] || 0) + ', moins ' + moins.join(', ').replace(/, ([^,]*)$/, ' et $1') }])
+      .concat(semainesS.map((w) => { const x = docVenues.find((y) => y.w === w); const pw = poseeDe(w); const d = (pw ? dateIso(pw.iso) : null) || dans(7 * w, place); const v = parW[w] || 0; const ns = (nomsW[w] || []).filter((t: any, i: any, a: any) => a.indexOf(t) === i);
         return { cle: 'w' + w, date: jourMois(d), sous: jourNom(d), titre: x ? x.titre : ns[0], plus: x ? x.plus : ns.slice(1).map((t: any) => ({ t })), du: dus[w] || 0, note: dus[w] && dus[w] < v ? fmt(v) + ', une part déjà réglée' : '', dit: dus[w] ? '' : v ? 'Déjà réglée' : x && x.etat === 'À réserver' ? 'Hors devis' : 'Comprise' }; }));
     const payes = pasS.filter((x) => x.du > 0);
     /* Les moyens de la Caisse, leurs frais, la caisse où l'argent se range */

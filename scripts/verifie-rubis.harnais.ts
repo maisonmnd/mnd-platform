@@ -369,7 +369,7 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     const premiere = venues.find((x) => x.w > 0);
     dit('le programme a une venue d après à dater', true, !!premiere);
     if (premiere) {
-      const posees = [{ semaine: premiere.w, iso: '2026-12-28', heure: '10 h 30' }, { semaine: 0, iso: '2027-01-08', heure: '9 h', retouche: true }];
+      const posees = [{ semaine: 0, iso: '2026-12-26', heure: '10 h 30' }, { semaine: premiere.w, iso: '2026-12-28', heure: '10 h 30' }, { semaine: 0, iso: '2027-01-08', heure: '9 h', retouche: true }];
       const avec = rend({ ...SUIVI, issue: 'choisit', choix: 1, date: 1 }, donnees(), contexte({ venuesPosees: posees }));
       const v2 = (avec.docVenues as { w: number; date: string; sous: string; etat: string; quand: string; titre: string }[]);
       const laMeme = v2.find((x) => x.w === premiere.w);
@@ -377,6 +377,12 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
       dit('… les autres venues gardent leur date calculée', venues.filter((x) => x.w !== premiere.w).map((x) => [x.w, x.date, x.etat]), v2.filter((x) => x.w !== premiere.w && !/Retouche/.test(x.titre)).map((x) => [x.w, x.date, x.etat]));
       const retouche = v2.find((x) => /Retouche/.test(x.titre));
       dit('… la Retouche posée prend son jour, et reste comprise', retouche ? ['8 janv.', 'Vendredi · 9 h', retouche.etat === 'Comprise' ? 'Comprise' : 'Au devis'] : 'pas de Retouche', retouche ? [retouche.date, retouche.sous, retouche.etat] : 'pas de Retouche');
+      const se = avec.docSeance as { date: string; sous: string; etat: string };
+      dit('… la séance posée un autre jour que la place dit le jour du Carnet', ['26 déc.', 'Samedi · 10 h 30', 'Réservée'], [se.date, se.sous, se.etat]);
+      const dv = ((avec.docVersements || []) as { d: string; t: string }[]);
+      dit('… et son versement, comme celui de la venue posée, suit le Carnet', true, dv.every((x) => (x.t !== 'Votre séance' || x.d === '26 déc.') && (x.t !== laMeme?.titre || x.d === '28 déc.')));
+      const seSans = sansCarnet.docSeance as { date: string };
+      dit('… sans Carnet, la place choisie reste', true, !!seSans.date && seSans.date !== '26 déc.');
       const fAvec = avec.aEcrire as FaitsDeRubis;
       dit('… la prochaine visite du bilan dit le jour posé', true, fAvec.doc.prochaine.startsWith('Lun. 28 déc. · 10 h 30'));
       const tordue = rend({ ...SUIVI, issue: 'choisit', choix: 1, date: 1 }, donnees(), contexte({ venuesPosees: [{ semaine: premiere.w, iso: 'demain', heure: '' }] }));
@@ -398,8 +404,8 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
       { id: 'rp', clientId: 'c-k', status: 'honoré', date: '2026-11-02', time: '09:00', retoucheComprise: true },
       { id: 'rx', clientId: 'c-z', status: 'confirmé', date: '2027-01-05', time: '09:00', retoucheComprise: true },
     ];
-    dit('les venues posées d un devis : la semaine N, puis la Retouche à venir de cette tête', [
-      { semaine: 1, iso: '2026-12-28', heure: '10 h 30' }, { semaine: 0, iso: '2027-01-08', heure: '9 h', retouche: true },
+    dit('les venues posées d un devis : la séance, la semaine N, puis la Retouche à venir de cette tête', [
+      { semaine: 0, iso: '2026-12-26', heure: '10 h 30' }, { semaine: 1, iso: '2026-12-28', heure: '10 h 30' }, { semaine: 0, iso: '2027-01-08', heure: '9 h', retouche: true },
     ], venuesPoseesDuDevis({ id: 'd1', clientId: 'c-k' }, rdvs, '2026-12-23'));
     dit('… sans devis, rien ; un autre devis, rien que sa Retouche', [[], [{ semaine: 0, iso: '2027-01-08', heure: '9 h', retouche: true }]],
       [venuesPoseesDuDevis(null, rdvs, '2026-12-23'), venuesPoseesDuDevis({ id: 'd2', clientId: 'c-k' }, rdvs, '2026-12-23')]);
