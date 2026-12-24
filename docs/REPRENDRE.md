@@ -12,7 +12,16 @@
 - **Pas couvert.** Rien ne part chez la cliente : ces PDF restent à la Maison, sauf si on les envoie à la main. Pas de PDF des propositions d'un devis fait au module « Devis en direct » (il n'a pas de carnet).
 - **Bancs.** verifie-rubis section 10 (10a1 à 10e1, 246 contrôles, « Tout passe ») ; carnet-des-consultations 79/79, consultation-dit-vrai, devis-remis, devis-lisible, consultation-reglement, remise-suit-sa-prestation, devis-en-direct 148 verts ; tsc 0 ; banc-rubis et banc-le-trone-au-telephone : voir le titre une fois EN LIGNE. verifie-la-consultation-ouverte 25/26 : le même rouge que sur le tronc.
 
-## L'ACOMPTE ATTEND SON OUI — 24 décembre 2026, SUR LA COPIE, À SERVIR (aucun SQL, aucune fonction, aucun secret)
+## LA PLACE POSÉE VAUT SA PLACE — 24 décembre 2026, EN LIGNE (aucun SQL, aucune fonction, aucun secret)
+
+Vu en relisant la consultation de la veille, rouverte par l'archive (`#/la-consultation?cliente=…&jour=…`) : le pas « Le bilan » refusait de s'ouvrir, Rubis disait « Il manque sa place », le panneau « Sa place » proposait trois places neuves… alors que la séance était posée au Carnet.
+
+- **La cause.** L'état de la consultation ne garde de la place choisie que son index (`date` : 0, 1 ou 2) dans les trois places calculées *ce jour-là*. Rouverte un autre jour, les places se recalculent et l'index ne vaut plus rien (`dateI` nul).
+- **La règle** (`rubis-vue-pur.ts`) : la séance posée au Carnet (`venuesPosees`, semaine 0, `posee0`) vaut sa place. `issueFaite` l'accepte (le pas 4 s'ouvre, Rubis dit « La suite est posée »), « Sa place » la montre seule, épinglée, « … · au Carnet » ; la suite du bilan, le panneau du Trône, son téléphone (temps 2 et 4) disent le jour et l'heure du Carnet (`placeAuCarnet`, `heureSe`). Sans Carnet ni index, il manque toujours sa place.
+- **La ligne sous « Sa place »** vient désormais de la vue (`placeTenueDit`) : « Sa séance est au Carnet. » / « L'acompte se demande après son oui au devis. » / « Place tenue 24 h, le temps de l'acompte. » (la place tenue n'existe qu'après son oui, cf. fiche suivante).
+- **Bancs** : `verifie-rubis` (cinq épreuves « La place posée vaut sa place »), `verifie-le-carnet-des-consultations` 79/79, `verifie-le-programme-du-devis` 88/88, typecheck 0.
+
+## L'ACOMPTE ATTEND SON OUI — 24 décembre 2026, EN LIGNE (Trône build 20261224025749 @ 8843a363d, gh-pages trone 928a8af11, servi 661/661 ; aucun SQL, aucune fonction, aucun secret)
 
 « Ne demande plus d'acompte. […] Je ne veux pas demander l'acompte tant que le devis n'est pas accepté. Uniquement après. » (Yéman, 24 décembre 2026, après un mot de bilan parti avec « Acompte : 73 200 F » pour une cliente qui n'avait pas encore dit oui.)
 

@@ -474,6 +474,26 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     dit('… la suite du bilan dit « après votre oui au devis », sans place tenue', [true, false, true], [(sansOui.docSuite as { k: string; v: string }[]).some((x) => x.k === 'Acompte' && /oui au devis/i.test(x.v)), (sansOui.docSuite as { k: string }[]).some((x) => x.k === 'Place tenue'), (avecOui.docSuite as { k: string }[]).some((x) => x.k === 'Place tenue')]);
     dit('… sans contexte, pas d acompte non plus (la règle vaut par défaut)', 0, (rend({ ...SUIVI, issue: 'choisit', choix: 1, date: 1 }, donnees(), contexte({ ouiAuDevis: undefined })).aEcrire as FaitsDeRubis).acompte);
   }
+  /* ══ LA PLACE POSÉE VAUT SA PLACE (24 décembre 2026) ═════════════════
+     Une consultation rouverte un autre jour a perdu l'index de la place choisie
+     (les trois places se recalculent) ; mais sa séance est au Carnet. Le pas
+     « Le bilan » s'ouvre, et la place dite est celle du Carnet. */
+  {
+    const posees = [{ semaine: 0, iso: '2026-12-26', heure: '10 h 30' }];
+    const sansIndex = rend({ ...SUIVI, issue: 'choisit', choix: 1, date: null }, donnees(), contexte({ venuesPosees: posees, ouiAuDevis: false }));
+    const fil = sansIndex.fil as { nom: string; style: string }[];
+    dit('rouverte sans index de place mais la séance au Carnet : le pas « Le bilan » s ouvre, Rubis ne réclame plus sa place', [true, 'La suite est posée.'], [/cursor:pointer/.test(fil[3].style), rend({ ...SUIVI, issue: 'choisit', choix: 1, date: null, temps: 2 }, donnees(), contexte({ venuesPosees: posees, ouiAuDevis: false })).rubis]);
+    dit('… « Sa place » montre la séance du Carnet, seule, épinglée', ['sam. 26 déc. · 10 h 30 · au Carnet'], (sansIndex.dates as { t: string }[]).map((x) => x.t));
+    dit('… la suite du bilan, le panneau du Trône et son téléphone disent ce jour-là', [true, true, true], [
+      (sansIndex.docSuite as { k: string; v: string }[]).some((x) => x.k === 'Votre séance' && x.v === 'Sam. 26 déc. · 10 h 30'),
+      (sansIndex.ecrits as { k: string; v: string }[]).some((x) => x.k === 'Rendez-vous' && x.v.startsWith('Sam. 26 déc. · 10 h 30')),
+      /26 déc\./.test(JSON.stringify(rend({ ...SUIVI, issue: 'choisit', choix: 1, date: null, temps: 2 }, donnees(), contexte({ venuesPosees: posees })).tel)),
+    ]);
+    dit('… la ligne sous « Sa place » : au Carnet, sinon après son oui, sinon la place tenue', ['Sa séance est au Carnet.', 'L’acompte se demande après son oui au devis.', 'Place tenue 24 h, le temps de l’acompte.'], [
+      sansIndex.placeTenueDit, rend({ ...SUIVI, issue: 'choisit', choix: 1, date: 1 }, donnees(), contexte({ ouiAuDevis: false })).placeTenueDit, rend({ ...SUIVI, issue: 'choisit', choix: 1, date: 1 }).placeTenueDit]);
+    const sansRien = rend({ ...SUIVI, issue: 'choisit', choix: 1, date: null }, donnees(), contexte({ ouiAuDevis: false }));
+    dit('… sans Carnet ni index, il manque toujours sa place', [false, 'Il manque sa place.'], [/cursor:pointer/.test((sansRien.fil as { style: string }[])[3].style), rend({ ...SUIVI, issue: 'choisit', choix: 1, date: null, temps: 2 }, donnees(), contexte({ ouiAuDevis: false })).rubis]);
+  }
   dit('les bilans de consultation ont leur série', ['MND-BC-2026-0008', 'MND-BC-2027-0001'], [
     prochainNumeroDeConsultation([{ numero: 'MND-BC-2026-0007' }, { numero: 'MND-BS-2026-0099' }, { numero: 'MND-BC-2025-0031' }, {}], 2026),
     prochainNumeroDeConsultation([{ numero: 'MND-BC-2026-0007' }], 2027),

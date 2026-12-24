@@ -478,7 +478,7 @@ function SaDecision({ v }: Zone) {
                 <button key={i} type="button" onClick={da.on} style={st(da.style)}>{da.t}</button>
               ))}
             </div>
-            <div style={st('font-size:14px;color:#4A4D6B')}>Place tenue 24 h, le temps de l’acompte.</div>
+            <div style={st('font-size:14px;color:#4A4D6B')}>{v.placeTenueDit || 'Place tenue 24 h, le temps de l’acompte.'}</div>
             {v.aKoko ? (
               <button type="button" onClick={v.kokoOn} style={st(v.kokoStyle)}>{v.kokoLabel}</button>
             ) : null}
