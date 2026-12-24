@@ -10,6 +10,8 @@ import { invoicesStore, nouvelleFacture, quiEncaisse, useInvoices, type Invoice 
 import { invoiceTotal } from '../../../../../shared/finance-pur';
 import { bilansStore, remettreBilan, useBilans } from '../../../../../shared/bilans';
 import { useCategories, useProducts, useServices, type Service } from '../../../../../shared/catalog';
+import { invoicePdf } from '../../../../../shared/pdf';
+import { useLaPieceEnPdf } from '../../vente/pdf-de-la-piece';
 import { bandForService, personalDurationMin, personalPriceXof, pricingOf, servesBand, useBandSets, useModelBands } from '../../../../../shared/pricing';
 import { plagesBloquees, useBlocages } from '../../../../../shared/blocages';
 import { openingForIso } from '../../../../../shared/settings';
@@ -42,6 +44,7 @@ import {
   lignesDuDevis, motDuBilan, noteDeRubis, noteDuDevis, offreDeRubis, offreMarquee, offrePortee, prochainNumeroDeConsultation, rangDeLaProposition, rangDuDevis,
   regardPrisParLeDevis, remisesDuDevisDeRubis, seanceDesLignes, suiteQuiSeDit,
   REGARD_DU_BILAN, type FaitsDeRubis, type SeancePosee, type TeteDuTrone, venuesPoseesDuDevis,
+  papierDeLaProposition, pieceDeLaProposition, propositionsAArchiver, type PropositionsArchivees,
 } from '../../../../../shared/rubis-effets-pur';
 import { RdvModal, addDaysISO, apptDurationMin, apptNetXof, timeToMin, useServicesById, type RdvInitial } from '../_shared';
 import { placesDuJour, type Occupant } from '../rdv-fluide-pur';
@@ -109,6 +112,8 @@ type Ecrit = {
   ficheCreee?: boolean;
   /** la fenêtre de la séance s'est déjà proposée d'elle-même, une fois */
   seanceProposee?: boolean;
+  /** LES PROPOSITIONS EN PDF (24 décembre 2026) : ce que l'écran a montré, pour la fiche cliente */
+  propositions?: PropositionsArchivees;
 };
 const ecritsStore = createStore<Record<string, Ecrit>>('mnd_rubis_ecrits', {});
 
@@ -173,6 +178,7 @@ export default function LaConsultation() {
   const byId = useServicesById();
   const direction = useEstDirection();
   const navigate = useNavigate();
+  const { buildPdfData } = useLaPieceEnPdf();
   const [avis, setAvis] = useState('');
   const [seance, setSeance] = useState<{ devisId: string; initial: RdvInitial } | null>(null);
   const [rdvOuvert, setRdvOuvert] = useState<string | null>(null);
@@ -526,6 +532,8 @@ export default function LaConsultation() {
     consultationPrise: laConsultationPrise,
     /* La remise d'une ligne au-delà de 49 % : la direction seule (L36). */
     direction,
+    /* LES PROPOSITIONS EN PDF (24 décembre 2026) : chaque carte, et « Écrit dans le Trône », l'ouvrent. */
+    pdfDeLaProposition: (rang) => ouvreLaPropositionEnPdf(rang),
     /* LE PROGRAMME LIT LE CARNET : les venues de son devis déjà posées (la semaine N), et sa Retouche comprise. */
     /* L'acompte attend son oui : dit oui sur son téléphone, ou un versement déjà reçu. */
     ouiAuDevis: !!(lien && (lien.accepteLe || lien.valideLe || lien.place || lien.paiement)) || !!devisEcrit?.choixDeLaCliente || versements.some((x) => x.x > 0),
@@ -594,6 +602,20 @@ export default function LaConsultation() {
     if (produit) return { produitId: produit.id, nom: produit.name };
     const f = ficheDeLaCle(cle, services);
     return f ? { serviceId: f.id, nom: f.name } : undefined;
+  };
+  /* LES PROPOSITIONS EN PDF (24 décembre 2026) : la proposition `rang`, telle que l'écran la montre, au papier de la
+     Maison. Un devis de passage, jamais rangé ; le même gabarit que la pièce ; le fichier se télécharge. */
+  const ouvreLaPropositionEnPdf = (rang: number) => {
+    const a = propositionsAArchiver(faits);
+    const cl = faits.cliente;
+    if (!a || !cl) return;
+    const nouvelle = !!cl.nouvelle;
+    const piece = pieceDeLaProposition(a, rang, {
+      cible, id: () => `il-${uid()}`, jour: jourC, branchId: branch.id,
+      clientId: nouvelle ? '' : String(cl.cle), ...(nouvelle ? { clientNom: (S.nomN || '').trim() || cl.nom } : {}),
+    });
+    if (!piece) return;
+    invoicePdf(papierDeLaProposition(buildPdfData(piece), a, rang, jourLong(jourC))).catch(() => setAvis('Le PDF n’a pas pu s’écrire.'));
   };
   const signature = remis && faits.faite ? JSON.stringify([
     faits.cliente?.cle, S.nomN, S.telN, S.homN, faits.fiche, faits.issue, faits.choix, faits.motif, faits.locks, faits.longueur, faits.recompte,
@@ -874,7 +896,9 @@ export default function LaConsultation() {
       || peutEtreRemisAuFauteuil({ kind: 'devis', clientId, auFauteuil: { le: quand } }, { rdvs: sesRdvs, aujourdhui }).ok;
 
     /* 3 · Le devis : un par consultation. */
-    const suite: Ecrit = { ...(deja ?? {}), signature, clientId, note, ...(creee ? { ficheCreee: true } : {}) };
+    /* Les propositions montrées partent au carnet avec le reste : la fiche cliente en fera les PDF. */
+    const archive = propositionsAArchiver(faits);
+    const suite: Ecrit = { ...(deja ?? {}), signature, clientId, note, ...(creee ? { ficheCreee: true } : {}), ...(archive ? { propositions: archive } : {}) };
     const rang = rangDuDevis(faits);
     const etat = etatDuDevis(faits);
     const existant = deja?.devisId ? invoicesStore.get().find((i) => i.id === deja.devisId) : undefined;

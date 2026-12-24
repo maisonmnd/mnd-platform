@@ -22,7 +22,8 @@
  *
  * PUR : ni magasin, ni React, ni réseau. La page (LaConsultation.tsx) écrit.
  */
-import type { InvoiceLine } from './finance';
+import type { Invoice, InvoiceLine } from './finance';
+import type { InvoicePdfData } from './pdf';
 import type { Bilan, JaugeBilan, TempsRituel } from './bilans';
 import { LIBELLE_DE_LA_CONSULTATION_DEDUITE } from './devis-remis-pur';
 import { ligneDeLaPrivee } from './devis-lisible-pur';
@@ -170,6 +171,93 @@ export function remisesDuDevisDeRubis(f: FaitsDeRubis, rang: number): { globalDi
   if (francs <= 0) return { consultationDeduite: 0 };
   const noms = [deduite ? LIBELLE_DE_LA_CONSULTATION_DEDUITE : '', remise ? f.remise?.nom || 'Remise' : ''].filter(Boolean);
   return { globalDiscountXof: francs, discountLabel: noms.join(' · '), consultationDeduite: deduite };
+}
+
+/* ══ LES PROPOSITIONS EN PDF (Yéman, 24 décembre 2026) ═══════════════════
+   « Une sauvegarde des différentes propositions en PDF sur l'espace
+   consultation, et pouvoir les ouvrir individuellement. » Chaque proposition,
+   prise ou non, s'ouvre au papier de la Maison : le gabarit du devis, titré
+   « PROPOSITION 2 », le nom de la voie à la place du numéro de pièce, ses
+   lignes, ses remises, la consultation déduite si elle la déduit. Rien ne se
+   stocke en fichier : le carnet garde les propositions telles que l'écran les
+   a montrées (`propositionsAArchiver`, dans `ecrit`), et le PDF se refait à la
+   demande, au Trône comme sur la fiche cliente. */
+export type PropositionArchivee = Pick<PropositionEcrite, 'nom' | 'total' | 'remise' | 'net' | 'lignes'> & {
+  /** ce que la consultation réglée déduirait de cette proposition, prise */
+  consultationDeduite: number;
+};
+export type PropositionsArchivees = {
+  /** le nom de la remise ou du code de l'écran, vide sans remise */
+  remiseNom: string;
+  conseillee: number;
+  /** la proposition prise (elle a choisi), sinon null */
+  choix: number | null;
+  propositions: PropositionArchivee[];
+};
+
+/** Ce que le carnet garde des propositions : `null` tant qu'il n'y a pas deux propositions. */
+export function propositionsAArchiver(f: FaitsDeRubis): PropositionsArchivees | null {
+  if (!f.aDevis || f.propositions.length < 2) return null;
+  return {
+    remiseNom: f.remise?.nom ?? '',
+    conseillee: f.conseillee,
+    choix: f.issue === 'choisit' && f.choix != null ? f.choix : null,
+    propositions: f.propositions.map((p) => ({
+      nom: p.nom, total: p.total, remise: p.remise, net: p.net, lignes: p.lignes,
+      consultationDeduite: Math.max(0, Math.round(p.consultationDeduite ?? 0)),
+    })),
+  };
+}
+
+/** Ce qu'elle paierait pour cette proposition : son net, la consultation déduite si elle la déduit. */
+export const aPayerPourLaProposition = (p: Pick<PropositionArchivee, 'net' | 'consultationDeduite'>): number =>
+  Math.max(0, Math.round(p.net)) - Math.min(Math.max(0, Math.round(p.consultationDeduite)), Math.max(0, Math.round(p.net)));
+
+/** LA PROPOSITION EN PIÈCE : un devis de passage, jamais rangé, que le papier
+    de la Maison sait écrire comme les autres (`donneesDuPdfDeLaPiece`). Ses
+    lignes sont celles de la proposition (`lignesDuDevis`), sa remise globale
+    porte la remise de l'écran et la consultation déduite, nommées. */
+export function pieceDeLaProposition(a: PropositionsArchivees, rang: number, o: {
+  cible: (cle: string) => CibleDeLaLigne | undefined;
+  id: () => string;
+  /** le jour de la consultation (AAAA-MM-JJ) */
+  jour: string;
+  branchId: string;
+  clientId: string;
+  /** le nom d'une nouvelle venue, sans fiche encore */
+  clientNom?: string;
+}): Invoice | null {
+  const p = a.propositions[rang];
+  if (!p) return null;
+  const net = Math.max(0, Math.round(p.net));
+  const deduite = Math.min(Math.max(0, Math.round(p.consultationDeduite)), net);
+  const lines = lignesDuDevis(p, { cible: o.cible, id: o.id, consultationDeduite: deduite, jour: o.jour });
+  const remise = Math.max(0, Math.round(p.remise));
+  const noms = [deduite ? LIBELLE_DE_LA_CONSULTATION_DEDUITE : '', remise ? a.remiseNom || 'Remise' : ''].filter(Boolean);
+  return {
+    id: `prop-${rang + 1}`, branchId: o.branchId, kind: 'devis', number: p.nom, clientId: o.clientId,
+    ...(o.clientNom ? { clientName: o.clientNom } : {}),
+    date: o.jour, lines, globalDiscountPct: 0, globalDiscountXof: remise + deduite,
+    ...(noms.length ? { discountLabel: noms.join(' · ') } : {}),
+    theme: 'Aube', status: 'brouillon',
+  };
+}
+
+export const titreDeLaProposition = (rang: number): string => `PROPOSITION ${rang + 1}`;
+export const nomDuFichierDeLaProposition = (rang: number): string => `Proposition-${rang + 1}`;
+
+/** Le papier de la proposition : les données du devis, titrées et sans statut ; son mot dit
+    son rang, le jour de la consultation (déjà dit : « 24 décembre 2026 »), et si elle est
+    conseillée ou prise. */
+export function papierDeLaProposition(d: InvoicePdfData, a: PropositionsArchivees, rang: number, jourDit: string): InvoicePdfData {
+  const { status: _statut, ...reste } = d;
+  const etat = a.choix === rang ? 'celle qu’elle a prise' : a.conseillee === rang ? 'conseillée par la Maison' : '';
+  return {
+    ...reste,
+    titre: titreDeLaProposition(rang),
+    nomDuFichier: nomDuFichierDeLaProposition(rang),
+    note: `Proposition ${rang + 1} sur ${a.propositions.length} · consultation du ${jourDit}${etat ? ' · ' + etat : ''}.`,
+  };
 }
 
 /** LA CONSULTATION QUE CHAQUE BILAN DÉDUIT : sa fiche au Catalogue, d'où le

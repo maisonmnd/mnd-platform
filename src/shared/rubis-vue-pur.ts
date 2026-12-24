@@ -105,6 +105,8 @@ export type ContexteRubis = {
       accepté, place choisie, acompte réglé) ou qu'un versement est déjà reçu. Faux ou absent : le choix fait au
       fauteuil n'est qu'une proposition ; le bilan, le mot, la suite et le suivi disent l'acompte sans le réclamer. */
   ouiAuDevis?: boolean;
+  /** LES PROPOSITIONS EN PDF (24 décembre 2026) : le Trône ouvre la proposition `rang` au papier de la Maison */
+  pdfDeLaProposition?: (rang: number) => void;
 };
 
 /** LES NOMBRES DE LA RÈGLE, nommés (lot 4c, 18 décembre 2026) : le moteur et
@@ -1013,6 +1015,10 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         chercheDit: enMain ? (cherche.length < 2 ? 'Tout le Catalogue et la Gamme : tapez un mot.' : trouves.length ? '' : 'Rien à ce mot, ou déjà dans la proposition.') : '',
         duree: [dureeDit(p.ls), 'Acompte ' + fmt(acompteDe(Math.max(0, p.net - deduitPour(p))))].filter(Boolean).join(' · '),
         on: () => ctx.pose({ issue: 'choisit', choix: p.j, date: null, motif: null }), choisirLabel: choisi ? 'Choisie' : gn('Elle prend celle-ci'),
+        /* La proposition en PDF (24 décembre 2026) : un bouton à côté de « Elle prend celle-ci », quand le Trône sait l'ouvrir. */
+        pdfOn: () => { if (ctx.pdfDeLaProposition) ctx.pdfDeLaProposition(p.j); },
+        pdfLabel: 'PDF',
+        sPdf: ctx.pdfDeLaProposition ? 'flex:0 0 auto;font:inherit;font-size:14px;font-weight:500;min-height:48px;padding:0 14px;border-radius:3px;border:1px solid #7B82AD;background:#FFFFFF;color:#131532' : 'display:none',
         sChoisir: 'font:inherit;font-size:15px;font-weight:500;min-height:48px;border-radius:3px;border:1px solid ' + (choisi ? '#1E2150' : '#7B82AD') + ';background:' + (choisi ? '#1E2150' : '#FFFFFF') + ';color:' + (choisi ? '#F6F1E7' : '#131532'),
         style: 'display:flex;flex-direction:column;gap:10px;background:#FFFFFF;border-radius:3px;padding:18px;border:1px solid ' + (choisi ? '#1E2150' : '#E3DACB') + ';border-top:3px solid ' + (choisi ? '#1E2150' : conseil ? '#B97A4A' : '#E3DACB') };
     });
@@ -1347,6 +1353,8 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       : cl && cl.nouvelle && !((S.nomN || '').trim() && (S.telN || '').trim()) ? 'Il manque son nom ou son WhatsApp.' : 'Tout est écrit. Rien ne se perd.';
 
     /* ── Avancer ── */
+    /* LES PROPOSITIONS EN PDF, dans « Écrit dans le Trône » : une par proposition, prise ou non. */
+    const pdfs = aDevis && ctx.pdfDeLaProposition && E.length >= 2 ? E.map((p) => ({ t: 'Proposition ' + (p.j + 1) + ' · ' + p.nom, on: () => { if (ctx.pdfDeLaProposition) ctx.pdfDeLaProposition(p.j); } })) : [];
     const TITRES = ['La cliente', 'La consultation', 'Son choix', 'Le bilan', 'Son suivi'];
     const peutAller = [true, !!fiche, !!fiche && !tigeSansPrix && !tigeSansTaille && (fid === 'f3' || (aDevis && E.length >= 2)), !!fiche && issueFaite, !!fiche && suivable];
     const fil = TITRES.map((nom, i) => { const ici = i === temps; const ouvert = peutAller[i];
@@ -1386,7 +1394,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       relanceDit: maj(relanceJour), messageRelance, motifs, motifDit, verdictTitre, verdictDit, verdicts,
       docQui: cl ? cl.civ : '', docDate, docNum: ctx.numero || '', docGenre: fiche ? GENRE[S.bilan] + ' · ' + dabord + COURT[S.bilan] : '', docTete, docAJauges: docJauges.length > 0 || docConstat.length > 0, docJauges, docConstat,
       docAEvol: docEvol.length > 0, docEvol, docEvolDit, docRythme, docAMois: !!H && H.mois.length > 0, docMois: H ? moisCases(H.mois) : [], docAProg: docProg.length > 0, docProg, docAvant, docSeance, docVenues, docFin,
-      docHydra, docALavage: docLavage.length > 0, docLavage, docADevis: aDevis, docPropTitre: choix != null ? 'Votre choix · ' + E[choix].nom : 'Vos propositions', docProps, docChoix, docComptes, docCompris: !aDevis ? '' : [rem && choix == null ? (rem.code ? 'Votre code ' + rem.code + ' : ' + gain(rem) + ', compté, jusqu’à ' + finDit(rem) : 'Votre remise : ' + gain(rem) + ', comptée') : '', comprisDit(LV).length ? 'Compris : ' + comprisDit(LV).join(' · ') : ''].filter(Boolean).join(' · '), docSuite, ecrits: temps === 4 ? ecritsSuivi : ecrits,
+      docHydra, docALavage: docLavage.length > 0, docLavage, docADevis: aDevis, docPropTitre: choix != null ? 'Votre choix · ' + E[choix].nom : 'Vos propositions', docProps, docChoix, docComptes, docCompris: !aDevis ? '' : [rem && choix == null ? (rem.code ? 'Votre code ' + rem.code + ' : ' + gain(rem) + ', compté, jusqu’à ' + finDit(rem) : 'Votre remise : ' + gain(rem) + ', comptée') : '', comprisDit(LV).length ? 'Compris : ' + comprisDit(LV).join(' · ') : ''].filter(Boolean).join(' · '), docSuite, ecrits: temps === 4 ? ecritsSuivi : ecrits, pdfs, aPdfs: pdfs.length > 0,
       envoye: !!S.envoye, envoyer: () => ctx.pose({ envoye: true }), envoyerLabel: S.envoye ? 'Envoyé' : 'Envoyer sur WhatsApp', envoyerStyle: 'font:inherit;border-radius:3px;padding:12px 22px;min-height:52px;font-size:16px;font-weight:500;border:1px solid ' + (S.envoye ? '#1E2150' : '#B97A4A') + ';background:' + (S.envoye ? '#1E2150' : '#B97A4A') + ';color:' + (S.envoye ? '#F6F1E7' : '#131532'),
       tel, rubis, retour, retourStyle, suite, suiteStyle, suiteLabel, suiteDit, demandePlaces,
       /* Ce que la consultation écrit dans le Trône quand le bilan est remis : des faits, sans style.

@@ -80,7 +80,10 @@ import {
   fromISO, predictNextVisit, relDays, timeToMin, todayISO, useBranchAppointmentsAvecEssais, useBranchClients, useServicesById, useClefDuTarif,
   type Cadence, frJourAn, frShortAn, PortesWhatsApp, lienDeLaConsultation } from './_shared';
 import { useConsultationsRubis } from '../../../../shared/consultations-rubis';
-import { consultationDite, sesConsultations } from '../../../../shared/consultations-rubis-pur';
+import { consultationDite, sesConsultations, type ConsultationRubis } from '../../../../shared/consultations-rubis-pur';
+import { aPayerPourLaProposition, papierDeLaProposition, pieceDeLaProposition } from '../../../../shared/rubis-effets-pur';
+import { ficheDeLaCle } from '../../../../shared/rubis-catalogue-pur';
+import { useLaPieceEnPdf } from '../vente/pdf-de-la-piece';
 import { enClairDe, nomEtEnClair } from '../../../../shared/en-clair-pur';
 import { ecrituresDeLaTete, ecrituresDuCompte, lignesImpayees, soldeDuCompte, tetesDuCompte, rendezVousAVenirDuFoyer } from '../../../../shared/compte';
 import { survivantDe, fusionnerFiches } from '../../../../shared/fusion';
@@ -2980,6 +2983,21 @@ function Customer360({
   /* L'ARCHIVE (23 décembre 2026) : ses consultations menées à l'écran de Rubis, à rouvrir. */
   const [lignesRubis] = useConsultationsRubis();
   const consultationsDeRubis = useMemo(() => sesConsultations(lignesRubis, client.id), [lignesRubis, client.id]);
+  /* LES PROPOSITIONS EN PDF (24 décembre 2026) : chaque consultation du carnet garde ses propositions ;
+     la fiche en ouvre une au papier de la Maison, d'un toucher, sans rouvrir le formulaire. */
+  const { buildPdfData: papierDeLaPiece } = useLaPieceEnPdf();
+  const cibleDeRubis = (cle: string) => {
+    const produit = products.find((p) => p.id === cle);
+    if (produit) return { produitId: produit.id, nom: produit.name };
+    const f = ficheDeLaCle(cle, tousServices);
+    return f ? { serviceId: f.id, nom: f.name } : undefined;
+  };
+  const ouvreLaProposition = (c: ConsultationRubis, rang: number) => {
+    const a = c.ecrit?.propositions;
+    if (!a) return;
+    const piece = pieceDeLaProposition(a, rang, { cible: cibleDeRubis, id: () => `il-${uid()}`, jour: c.jour, branchId: c.branchId, clientId: client.id });
+    if (piece) void invoicePdf(papierDeLaProposition(papierDeLaPiece(piece), a, rang, frLongAn(c.jour)));
+  };
   const [noteText, setNoteText] = useState(parsedNotes.free);
   const noteDirty = noteText.trim() !== parsedNotes.free;
   const saveNote = () => {
@@ -4819,6 +4837,15 @@ function Customer360({
                       <div className="trc-consult-rubis__texte">
                         <div className="trc-consult-rubis__jour">{d.titre}</div>
                         {d.details.length > 0 && <div className="trc-consult-rubis__details">{d.details.join(' · ')}</div>}
+                        {(c.ecrit?.propositions?.propositions.length ?? 0) > 1 && (
+                          <div className="trc-consult-rubis__pdfs" data-propositions-en-pdf>
+                            {c.ecrit!.propositions!.propositions.map((p, i) => (
+                              <button key={i} type="button" className="trc-consult-rubis__pdf" onClick={() => ouvreLaProposition(c, i)} title={`Ouvrir la proposition ${i + 1} en PDF`}>
+                                {i + 1} · {p.nom} · {fmtMoney(aPayerPourLaProposition(p), currency)}{c.ecrit!.propositions!.choix === i ? ' · prise' : ''} · PDF
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                       <button
                         type="button"

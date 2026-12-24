@@ -26,11 +26,16 @@
 
 export const TABLE_DES_CONSULTATIONS = 'consultations_rubis';
 
+import type { PropositionsArchivees } from './rubis-effets-pur';
+
 /** Ce que la consultation a écrit pour cette tête, ce jour. */
 export type EcritDeLaConsultation = {
   signature?: string; clientId?: string; devisId?: string; devisNumero?: string; devisRemis?: boolean;
   bilanId?: string; bilanNumero?: string; note?: string; rdvId?: string; code?: string; whatsapp?: string;
   ficheCreee?: boolean; seanceProposee?: boolean;
+  /** LES PROPOSITIONS EN PDF (24 décembre 2026) : les propositions telles que l'écran les a montrées,
+      pour que la fiche cliente ouvre chacune au papier de la Maison, sans le moteur. */
+  propositions?: PropositionsArchivees;
 };
 
 /** Une consultation de Rubis : une tête, un jour. */

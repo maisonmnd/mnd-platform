@@ -955,6 +955,10 @@ const voies14 = await textes('[data-rubis-marche]');
 dit('quatre voies, au prix du Catalogue', voies14.length === 4 && ['70 000', '110 000', '140 000', '165 000'].every((x, i) => voies14[i]?.includes(x)), JSON.stringify(voies14.map((x) => x.slice(0, 80))));
 dit('… la creation est comptee sur les 100 locks souhaitees', /100 locks/.test(voies14[3] ?? '') && /100 000/.test(voies14[3] ?? ''), (voies14[3] ?? '').slice(0, 300));
 await photo('rubis-23-les-quatre-voies');
+/* Les propositions en PDF (24 décembre 2026) : chaque carte porte « PDF », et un toucher écrit le papier sans erreur de page. */
+dit('chaque voie porte son bouton « PDF »', (await evalue(`[...document.querySelectorAll('[data-rubis-marche] button')].filter((b) => b.textContent.trim() === 'PDF').length`)) === 4, '');
+dit('« PDF » sur la reparation complete s ouvre sans erreur', await evalue(`(() => { const b = [...document.querySelectorAll('[data-rubis-marche="Réparation complète"] button')].find((x) => x.textContent.trim() === 'PDF'); if (b) b.click(); return !!b; })()`));
+await attend(1500);
 await photo('rubis-24-les-quatre-voies-telephone', 390, 844, true);
 dit('elle prend le nouveau depart', await evalue(`(() => { const b = [...document.querySelectorAll('[data-rubis-marche="Nouveau départ"] button')].find((x) => /Elle prend celle-ci/.test(x.textContent)); if (b) b.click(); return !!b; })()`));
 await attend(800);
@@ -970,6 +974,10 @@ dit('son bilan garde les zones, ce qui a ete vu et ce que la Maison propose', /A
 const devis14 = ((await lu('mnd_invoices')) ?? []).find((p) => p.kind === 'devis');
 dit('son devis : le nouveau depart, 165 000 F moins les 10 000 F de sa consultation, relie au Catalogue', !!devis14 && totalDe(devis14) === 155000 && devis14.lines.some((l) => l.serviceId === 'sv-crea' && l.unitXof === 100000 && l.semaine === 1), JSON.stringify(devis14?.lines.map((l) => [l.label, l.serviceId, l.unitXof])));
 dit('a l ecran : « Votre bilan de réparation »', await attendQue(`!!document.querySelector('[data-rubis-reparation]')`, 5000), plat(await evalue(`document.querySelector('[data-rubis-reparation]')?.innerText ?? ''`)).slice(0, 300));
+const pdfs14 = await textes('[data-rubis-pdf]');
+dit('« Écrit dans le Trône » liste les quatre propositions en PDF', pdfs14.length === 4 && /Proposition 1 · Réparation douce/.test(pdfs14[0] ?? '') && /Proposition 4 · Nouveau départ/.test(pdfs14[3] ?? ''), pdfs14.join(' | '));
+const ecrit14 = Object.values((await lu('mnd_rubis_ecrits')) ?? {}).find((e) => e && e.propositions && e.propositions.propositions.some((p) => p.nom === 'Nouveau départ'));
+dit('le carnet garde les quatre propositions, la prise et ce que chacune deduit', !!ecrit14 && ecrit14.propositions.propositions.length === 4 && ecrit14.propositions.choix === 3 && ecrit14.propositions.propositions.map((p) => p.consultationDeduite).join() === '0,0,0,10000', JSON.stringify(ecrit14?.propositions ?? null).slice(0, 300));
 await photo('rubis-25-le-bilan-de-reparation', 1360, 2400);
 await photo('rubis-26-le-bilan-de-reparation-telephone', 390, 844, true);
 

@@ -1556,6 +1556,14 @@
 .trc-consult-rubis__texte { min-width: 0; flex: 1 1 200px; }
 .trc-consult-rubis__jour { font-family: var(--font-sans); font-size: 13px; font-weight: var(--weight-medium); color: var(--ink); }
 .trc-consult-rubis__details { font-family: var(--font-sans); font-size: 12px; color: var(--ink-soft); line-height: 1.4; }
+/* Les propositions en PDF (24 décembre 2026) : une par proposition, ouverte d'un toucher */
+.trc-consult-rubis__pdfs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.trc-consult-rubis__pdf {
+  font-family: var(--font-sans); font-size: 12px; font-weight: var(--weight-medium); color: var(--ink);
+  min-height: 36px; padding: 4px 10px; border: 1px solid var(--hairline); border-radius: var(--radius-sm);
+  background: var(--surface-card); cursor: pointer; text-align: left;
+}
+.trc-consult-rubis__pdf:hover { border-color: #B97A4A; }
 
 /* Boutons remise / allocation acompte dans la modale RDV */
 .trc-disc {

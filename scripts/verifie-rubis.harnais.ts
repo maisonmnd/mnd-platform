@@ -37,7 +37,8 @@ import {
   bilanDeRubis, clienteDeRubis, etatDuDevis, ficheApresRubis, heureDite, lignesDuDevis, motDuBilan, noteDeRubis, noteDuDevis,
   prochainNumeroDeConsultation, rangDuDevis, regardPrisParLeDevis, remisesDuDevisDeRubis, seanceDesLignes, suiteQuiSeDit,
   ACOMPTE_DE_RUBIS_PCT, empreinteDe, etapeDuTelephone, idDeLaProposition, lienApresLeTrone, marqueDeLOffre, offreDeRubis, offreMarquee, offrePortee, rangDeLaProposition,
-  REGARD_DU_BILAN, type FaitsDeRubis, venuesPoseesDuDevis } from '../src/shared/rubis-effets-pur';
+  REGARD_DU_BILAN, type FaitsDeRubis, venuesPoseesDuDevis,
+  aPayerPourLaProposition, papierDeLaProposition, pieceDeLaProposition, propositionsAArchiver, titreDeLaProposition, nomDuFichierDeLaProposition } from '../src/shared/rubis-effets-pur';
 import {
   acompteAttendu, lignesDuChoix, lignesDuModele, pageDuDevisEnDirect, totalDeLOffre, totalDeLaPieceDuDevis, type OffreDuDevis,
 } from '../src/shared/devis-en-direct';
@@ -1096,6 +1097,51 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
       /consultationPrise: laConsultationPrise,\n(?:\s*\/\*[^\n]*\*\/\n)?\s*direction,\n/.test(lis9('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
       /const direction = useEstDirection\(\);/.test(lis9('src/apps/trone/routes/clients/rubis/LaConsultation.tsx'))]);
     dit('9g2 la page des règles le dit', true, reglesDuDevis({ fiches: [], produits: [], frais: [], argent: (x) => `${x} F` }).some((s) => s.id === 'remise' && s.lignes.some((t) => /Sur une ligne, en ajustant/.test(t))));
+
+    /* ══ 10 · LES PROPOSITIONS EN PDF (Yéman, 24 décembre 2026) ═══════════
+       « Une sauvegarde des différentes propositions en PDF sur l'espace consultation,
+       et pouvoir les ouvrir individuellement. » Chaque proposition en pièce de passage,
+       le carnet les garde, la fiche cliente et la consultation les ouvrent. */
+    {
+      const prise = contexte({ consultationPrise: 9000, consultation: () => 12000 });
+      const fP = faitsDe(scene, DV, prise);
+      const a = propositionsAArchiver(fP);
+      dit('10a1 le carnet garde les quatre propositions, la prise, la conseillée, la déduction de chacune', [4, 3, 3, [0, 0, 0, 9000], ''],
+        [a?.propositions.length, a?.choix, a?.conseillee, a?.propositions.map((p) => p.consultationDeduite), a?.remiseNom]);
+      dit('10a2 … rien à garder sans deux propositions', null, propositionsAArchiver({ ...fP, aDevis: false }));
+      let nL = 0;
+      const pieces = [0, 1, 2, 3].map((r) => pieceDeLaProposition(a!, r, { cible, id: () => `l${++nL}`, jour: AUJOURDHUI, branchId: 'b', clientId: 'c-k' }));
+      dit('10b1 chaque proposition s écrit en devis de passage, au nom de sa voie, au total de l écran', [true, a!.propositions.map((p) => p.nom), a!.propositions.map((p) => aPayerPourLaProposition(p))],
+        [pieces.every((p) => p?.kind === 'devis' && p.status === 'brouillon' && p.date === AUJOURDHUI), pieces.map((p) => p?.number), pieces.map((p) => (p ? invoiceTotal(p) : null))]);
+      dit('10b2 … le Nouveau départ déduit la consultation, nommée ; une réparation non', [[false, false, false, true], true, 0],
+        [pieces.map((p) => (p?.discountLabel ?? '').includes('Consultation')), pieces[3]!.lines.some((l) => l.evaluation?.sorte === 'privee'), pieces[0]!.globalDiscountXof]);
+      dit('10b3 … un rang hors des propositions ne fait rien', null, pieceDeLaProposition(a!, 7, { cible, id: () => 'x', jour: AUJOURDHUI, branchId: 'b', clientId: 'c-k' }));
+      const papier = papierDeLaProposition({ kind: 'devis', number: 'Nouveau départ', houseName: 'Maison', date: '24 décembre 2026', clientName: 'Awa du banc', lines: [], subtotal: '0', total: '0', status: 'brouillon' }, a!, 3, '24 décembre 2026');
+      dit('10c1 le papier : titré, nommé, sans statut, son mot dit le rang, le jour et qu elle l a prise', ['PROPOSITION 4', 'Proposition-4', undefined, 'Proposition 4 sur 4 · consultation du 24 décembre 2026 · celle qu’elle a prise.'],
+        [papier.titre, papier.nomDuFichier, papier.status, papier.note]);
+      dit('10c2 … la conseillée se dit, une autre ne dit rien', ['conseillée par la Maison', ''], [
+        papierDeLaProposition({ kind: 'devis', number: '', houseName: '', date: '', clientName: '', lines: [], subtotal: '', total: '' }, { ...a!, choix: null }, 3, 'j').note.replace(/^.* · /, '').replace(/\.$/, ''),
+        papierDeLaProposition({ kind: 'devis', number: '', houseName: '', date: '', clientName: '', lines: [], subtotal: '', total: '' }, a!, 1, 'j').note.replace(/^Proposition 2 sur 4 · consultation du j/, '').replace(/\.$/, '')]);
+      dit('10c3 titre et fichier, au rang', ['PROPOSITION 1', 'Proposition-1'], [titreDeLaProposition(0), nomDuFichierDeLaProposition(0)]);
+      const ouverts: number[] = [];
+      const avecPdf = contexte({ consultationPrise: 9000, consultation: () => 12000, pdfDeLaProposition: (r) => { ouverts.push(r); } });
+      const w = rend({ ...scene, temps: 2 }, DV, avecPdf) as any;
+      w.marches[1].pdfOn(); w.marches[3].pdfOn();
+      dit('10d1 chaque carte porte « PDF » quand le Trône sait l ouvrir, et l ouvre à son rang', [[true, true, true, true], [1, 3]],
+        [w.marches.map((m: any) => m.sPdf !== 'display:none' && m.pdfLabel === 'PDF'), ouverts]);
+      dit('10d2 … sans le Trône, le bouton se tait', true, (rend({ ...scene, temps: 2 }, DV, prise) as any).marches.every((m: any) => m.sPdf === 'display:none'));
+      const w3 = rend(scene, DV, avecPdf) as any;
+      w3.pdfs[0].on();
+      dit('10d3 « Écrit dans le Trône » liste les propositions en PDF, nommées', [true, ['Proposition 1 · Réparation douce', 'Proposition 4 · Nouveau départ'], [1, 3, 0]],
+        [w3.aPdfs, [w3.pdfs[0].t, w3.pdfs[3].t], ouverts]);
+      dit('10e1 la consultation et la fiche cliente sont branchées', [true, true, true, true, true, true], [
+        /pdfDeLaProposition: \(rang\) => ouvreLaPropositionEnPdf\(rang\),/.test(lis9('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
+        /\.\.\.\(archive \? \{ propositions: archive \} : \{\}\)/.test(lis9('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
+        /onClick=\{ma\.pdfOn\}/.test(lis9('src/apps/trone/routes/clients/rubis/VueDeRubis.tsx')) && /\(v\.pdfs \|\| \[\]\)\.map/.test(lis9('src/apps/trone/routes/clients/rubis/VueDeRubis.tsx')),
+        /ouvreLaProposition\(c, i\)/.test(lis9('src/apps/trone/routes/clients/Customers.tsx')) && /className="trc-consult-rubis__pdf"/.test(lis9('src/apps/trone/routes/clients/Customers.tsx')),
+        /propositions\?: PropositionsArchivees;/.test(lis9('src/shared/consultations-rubis-pur.ts')),
+        /\.trc-consult-rubis__pdf \{/.test(lis9('src/apps/trone/routes/clients/clients.css'))]);
+    }
   }
 }
 

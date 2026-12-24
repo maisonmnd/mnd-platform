@@ -382,7 +382,10 @@ function SesPropositions({ v, telephone }: AvecTelephone) {
               </div>
             ) : null}
             <div style={st('font-size:13px;color:#4A4D6B')}>{ma.duree}</div>
-            <button type="button" onClick={ma.on} style={st(ma.sChoisir)}>{ma.choisirLabel}</button>
+            <div style={st('display:flex;gap:8px')}>
+              <button type="button" onClick={ma.on} style={st(ma.sChoisir + ';flex:1 1 auto;min-width:0')}>{ma.choisirLabel}</button>
+              <button type="button" onClick={ma.pdfOn} aria-label={ma.rang + ' en PDF'} title={ma.rang + ' en PDF'} style={st(ma.sPdf)}>{ma.pdfLabel}</button>
+            </div>
           </div>
         ))}
       </div>
@@ -1065,6 +1068,16 @@ function LeCote({ v }: Zone) {
               <span style={st('min-width:0')}>{ec.v}</span>
             </div>
           ))}
+          {v.aPdfs ? (
+            <div style={st('display:flex;gap:10px;font-size:14px;line-height:1.45')}>
+              <span style={st('flex:0 0 104px;font-weight:500')}>En PDF</span>
+              <div style={st('display:flex;flex-wrap:wrap;gap:6px;min-width:0')}>
+                {(v.pdfs || []).map((pf: any, i: number) => (
+                  <button key={i} type="button" onClick={pf.on} data-rubis-pdf="" style={st('font:inherit;font-size:13px;font-weight:500;min-height:44px;padding:6px 12px;border-radius:3px;border:1px solid #7B82AD;background:#FFFFFF;color:#131532')}>{pf.t}</button>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>
