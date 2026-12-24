@@ -24,7 +24,7 @@ import { MODELE_DES_PROPOSITIONS } from '../../../../../shared/relance-du-devis-
 import { consultationsRubisStore, noteLaConsultation, useConsultationsRubis } from '../../../../../shared/consultations-rubis';
 import {
   ceQueSaFicheSait, derniereConsultationDite, ecritsReunis, empreinteDeLaConsultation, etatAReprendre, etatRepris, idDeLaConsultation,
-  jourDeLaConsultation, ligneDeLaConsultation, repriseDite, repriseDuJour, rouvertureDite, sesConsultationsPassees, type ConsultationRubis,
+  jourDeLaConsultation, joursEcritsDe, ligneDeLaConsultation, repriseDite, repriseDuJour, rouvertureDite, sesConsultationsPassees, type ConsultationRubis,
 } from '../../../../../shared/consultations-rubis-pur';
 import { LIBELLE_DE_LA_CONSULTATION_DEDUITE, marqueDeLaRemise, peutEtreRemisAuFauteuil } from '../../../../../shared/devis-remis-pur';
 import { devisApresLaSeance, estUneVenueDApres, refuseLeDevis, seanceDuDevis } from '../../../../../shared/devis-lisible-pur';
@@ -190,7 +190,9 @@ export default function LaConsultation() {
   /* Le jour sur lequel l'écran travaille : celui-ci, ou celui d'une consultation rouverte.
      Il commande la clé des écrits, la ligne du carnet, le comptage, la note et le bilan ;
      les places, les rendez-vous du jour et le devis restent à ce jour-ci. */
-  const jourC = jourDeLaConsultation(rouverte, S.client, aujourdhui);
+  /* La veille remise reste la veille (24 décembre 2026) : le brouillon porte son jour ; sans lui, les jours déjà écrits pour cette tête parlent. */
+  const joursDeSesEcrits = typeof S.client === 'string' ? joursEcritsDe(S.client, Object.keys(ecritsStore.get()), consultationsRubisStore.get()) : [];
+  const jourC = jourDeLaConsultation(rouverte, S.client, aujourdhui, S, joursDeSesEcrits);
   const argent = (n: number) => fmtMoney(n, currency);
   const cleDuJour = (cle: string | number) => `${cle}|${jourC}`;
   /* Les écrits gardés sur ce poste : ceux de ce jour-ci, et ceux du jour rouvert. */
@@ -386,6 +388,8 @@ export default function LaConsultation() {
   /* ── Le moteur ── */
   const pose = (morceau: Record<string, unknown>) => {
     let m = { ...morceau };
+    /* Le jour du brouillon : posé quand une tête s'assoit, effacé quand elle se lève. */
+    if ('client' in m) m = { ...m, jour: m.client == null ? null : jourC };
     let reprise = '';
     setAvis('');
     /* L'onglet « Son écran » n'existe pas encore ici : on reste sur le devis. */

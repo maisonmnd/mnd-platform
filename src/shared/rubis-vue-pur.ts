@@ -101,7 +101,7 @@ export const CIBLES_DE_RUBIS = { confort: 1.4, signature: 1.75 } as const;
 export const REMISE_SANS_LA_DIRECTION_PCT = 49;
 export const LOCKS_PAR_PAQUET = 75;
 
-export const ETAT_INITIAL: EtatRubis = { temps: 0, client: null, recherche: '', bilan: null, bloc: 0, locks: null, longueur: null, recompte: false, rep: {}, dernier: null, horizon: null, env: null, ajuste: false, edits: {}, issue: null, choix: null, motif: null, date: null, onglet: 0, module: 0, exp: null, nomN: '', telN: '', homN: false, loin: 0, rem: '', prixO: {}, prixM: {}, prevoirRetires: [], brouillons: {} };
+export const ETAT_INITIAL: EtatRubis = { temps: 0, client: null, jour: null, recherche: '', bilan: null, bloc: 0, locks: null, longueur: null, recompte: false, rep: {}, dernier: null, horizon: null, env: null, ajuste: false, edits: {}, issue: null, choix: null, motif: null, date: null, onglet: 0, module: 0, exp: null, nomN: '', telN: '', homN: false, loin: 0, rem: '', prixO: {}, prixM: {}, prevoirRetires: [], brouillons: {} };
 
 
 

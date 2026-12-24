@@ -111,6 +111,7 @@ export function etatRepris(local: Record<string, unknown>, ligne: ConsultationRu
   return {
     ...etatPourLaLigne(ligne.etat ?? {}),
     client: ligne.clientId,
+    jour: ligne.jour,
     brouillons,
     recherche: local.recherche ?? '',
     onglet: local.onglet ?? 0,
@@ -238,8 +239,40 @@ export function consultationDite(c: ConsultationRubis, aujourdhui: string): { ti
 
 /** Le jour sur lequel l'écran travaille : celui d'une consultation rouverte
     pour la tête assise, sinon ce jour-ci. */
-export function jourDeLaConsultation(rouverte: { clientId: string; jour: string } | null | undefined, client: unknown, aujourdhui: string): string {
-  return rouverte && typeof client === 'string' && rouverte.clientId === client && /^\d{4}-\d{2}-\d{2}$/.test(rouverte.jour) ? rouverte.jour : aujourdhui;
+const JOUR_ISO = /^\d{4}-\d{2}-\d{2}$/;
+/* LA VEILLE REMISE RESTE LA VEILLE — 24 décembre 2026. Une consultation remise
+   le 23 au soir, encore à l'écran après minuit : le brouillon ne portait pas
+   son jour, l'écran l'a prise pour celle du 24 et lui a réécrit un devis et un
+   bilan (doublons retirés à la main). Désormais le brouillon porte `jour`
+   (posé quand la tête s'assoit) ; remis (temps ≥ 3) un jour passé, il reste
+   ce jour-là. Un brouillon d'avant cette date n'a pas de `jour` : on lit
+   alors les jours déjà écrits pour cette tête (les écrits du poste, les
+   lignes du carnet qui portent un écrit) ; s'il n'y en a pas pour ce jour-ci
+   et qu'il y en a d'avant, c'est le dernier d'avant. */
+export function jourDeLaConsultation(
+  rouverte: { clientId: string; jour: string } | null | undefined, client: unknown, aujourdhui: string,
+  brouillon?: { jour?: unknown; temps?: unknown } | null, joursEcrits?: readonly string[],
+): string {
+  if (rouverte && typeof client === 'string' && rouverte.clientId === client && JOUR_ISO.test(rouverte.jour)) return rouverte.jour;
+  if (typeof client === 'string' && Number(brouillon?.temps) >= 3) {
+    const j = brouillon?.jour;
+    if (typeof j === 'string' && JOUR_ISO.test(j)) return j < aujourdhui ? j : aujourdhui;
+    if (j == null) {
+      const jours = (joursEcrits ?? []).filter((d) => JOUR_ISO.test(d));
+      const dAvant = jours.filter((d) => d < aujourdhui).sort().pop();
+      if (dAvant && !jours.includes(aujourdhui)) return dAvant;
+    }
+  }
+  return aujourdhui;
+}
+
+/** Les jours où cette tête a déjà un écrit : les clés `<tête>|<jour>` du poste, et les lignes du carnet qui portent un écrit. */
+export function joursEcritsDe(client: string, cles: readonly string[], lignes: readonly { clientId?: string; jour?: string; ecrit?: unknown }[]): string[] {
+  const prefixe = `${client}|`;
+  const s = new Set<string>();
+  for (const k of cles) if (k.startsWith(prefixe) && JOUR_ISO.test(k.slice(prefixe.length))) s.add(k.slice(prefixe.length));
+  for (const l of lignes) if (l && l.clientId === client && typeof l.jour === 'string' && JOUR_ISO.test(l.jour) && l.ecrit && typeof l.ecrit === 'object') s.add(l.jour);
+  return [...s].sort();
 }
 
 /** Ce que l'écran dit d'une consultation rouverte : court. */

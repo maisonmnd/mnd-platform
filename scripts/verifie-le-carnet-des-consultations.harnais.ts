@@ -25,7 +25,7 @@ import { readFileSync } from 'node:fs';
 import {
   REPONSES_QUI_RESTENT, TABLE_DES_CONSULTATIONS, ceQueSaFicheSait, derniereConsultationDite, ecritsReunis, empreinteDeLaConsultation,
   etatAReprendre, etatPourLaLigne, etatRepris, idDeLaConsultation, ligneDeLaConsultation, repriseDite, repriseDuJour, sesConsultationsPassees,
-  consultationDite, jourDeLaConsultation, rouvertureDite, sesConsultations,
+  consultationDite, jourDeLaConsultation, joursEcritsDe, rouvertureDite, sesConsultations,
   type ConsultationRubis,
 } from '../src/shared/consultations-rubis-pur';
 import { ETAT_INITIAL, vueRubis, type ClienteRubis, type ContexteRubis, type DonneesRubis, type EtatRubis } from '../src/shared/rubis-vue-pur';
@@ -103,7 +103,7 @@ dit('A1 une ligne par tete et par jour', ['cr-c-k-2026-12-18', 'cr-c-k-2026-12-1
   const repris = etatRepris({ temps: 0, client: 'c-k', recherche: 'Mme', onglet: 1, brouillons: { 'c-k': { rep: { z: 1 } }, 'c-t': { rep: { y: 1 } } } },
     { ...duJour, etat: { ...duJour.etat, brouillons: { 'c-x': {} }, recherche: 'autre', onglet: 0 } });
   dit('B3 l etat repris : celui de la ligne, ses brouillons a lui (sans celui de cette tete), sa recherche, son onglet',
-    { temps: 2, client: 'c-k', bilan: 4, rep: { a: 1, b: 2 }, brouillons: { 'c-t': { rep: { y: 1 } } }, recherche: 'Mme', onglet: 1 }, repris);
+    { temps: 2, client: 'c-k', bilan: 4, rep: { a: 1, b: 2 }, jour: '2026-12-18', brouillons: { 'c-t': { rep: { y: 1 } } }, recherche: 'Mme', onglet: 1 }, repris);
   dit('B4 ce qu un autre poste a ecrit s apprend (son devis : jamais un second)', { devisId: 'inv-banc', bilanNumero: 'MND-BC-0007' },
     ecritsReunis(undefined, { devisId: 'inv-banc', bilanNumero: 'MND-BC-0007' }));
   dit('B4 ce que ce poste sait ne se perd pas', { devisId: 'inv-ici', bilanNumero: 'MND-BC-0007', rdvId: 'rdv-ici' },
@@ -242,10 +242,21 @@ dit('A1 une ligne par tete et par jour', ['cr-c-k-2026-12-18', 'cr-c-k-2026-12-1
   dit('G3b une autre tete assise : ce jour-ci', '2026-12-23', jourDeLaConsultation({ clientId: 'c-1', jour: '2026-12-22' }, 'c-2', '2026-12-23'));
   dit('G3c rien de rouvert : ce jour-ci', '2026-12-23', jourDeLaConsultation(null, 'c-1', '2026-12-23'));
   dit('G3d un jour mal forme ne commande rien', '2026-12-23', jourDeLaConsultation({ clientId: 'c-1', jour: 'hier' }, 'c-1', '2026-12-23'));
+  /* La veille remise reste la veille (24 décembre 2026). */
+  dit('G3e remise hier (temps 4, jour d hier) : hier', '2026-12-23', jourDeLaConsultation(null, 'c-1', '2026-12-24', { jour: '2026-12-23', temps: 4 }));
+  dit('G3f commencee hier, pas remise (temps 2) : ce jour-ci', '2026-12-24', jourDeLaConsultation(null, 'c-1', '2026-12-24', { jour: '2026-12-23', temps: 2 }));
+  dit('G3g remise ce jour-ci : ce jour-ci', '2026-12-24', jourDeLaConsultation(null, 'c-1', '2026-12-24', { jour: '2026-12-24', temps: 4 }));
+  dit('G3h un brouillon d avant (sans jour), remis, des ecrits d hier seulement : hier', '2026-12-23', jourDeLaConsultation(null, 'c-1', '2026-12-24', { temps: 4 }, ['2026-12-22', '2026-12-23']));
+  dit('G3i … mais un ecrit de ce jour-ci aussi : ce jour-ci', '2026-12-24', jourDeLaConsultation(null, 'c-1', '2026-12-24', { temps: 4 }, ['2026-12-23', '2026-12-24']));
+  dit('G3j … sans aucun ecrit : ce jour-ci', '2026-12-24', jourDeLaConsultation(null, 'c-1', '2026-12-24', { temps: 4 }, []));
+  dit('G3k la consultation rouverte passe avant le brouillon', '2026-12-20', jourDeLaConsultation({ clientId: 'c-1', jour: '2026-12-20' }, 'c-1', '2026-12-24', { jour: '2026-12-23', temps: 4 }));
+  dit('G3l les jours ecrits d une tete : ses cles du poste et ses lignes avec un ecrit, tries', ['2026-12-21', '2026-12-23', '2026-12-24'],
+    joursEcritsDe('c-1', ['c-1|2026-12-24', 'c-2|2026-12-23', 'c-1|hier'], [{ clientId: 'c-1', jour: '2026-12-23', ecrit: { devisId: 'd' } }, { clientId: 'c-1', jour: '2026-12-22' }, { clientId: 'c-1', jour: '2026-12-21', ecrit: {} }, { clientId: 'c-2', jour: '2026-12-20', ecrit: {} }]));
+  dit('G3m le brouillon repris d une ligne rouverte porte son jour', '2026-12-22', etatRepris({}, { id: 'cr-c-1-2026-12-22', branchId: 'b', clientId: 'c-1', jour: '2026-12-22', etat: {}, commenceeLe: 't', majLe: 't' } as never).jour);
   dit('G4 ce que l ecran dit en rouvrant', 'Consultation du 22 décembre 2026, rouverte : ce qu’elle réécrit retouche le même devis.', rouvertureDite('2026-12-22'));
   const page = lis('src/apps/trone/routes/clients/rubis/LaConsultation.tsx');
   dit('G5 l ecran travaille sur le jour de la consultation : la cle des ecrits, la ligne, le comptage, la note, le bilan', [true, true, true, true, true, true],
-    [page.includes('const jourC = jourDeLaConsultation(rouverte, S.client, aujourdhui);'), page.includes('const cleDuJour = (cle: string | number) => `${cle}|${jourC}`;'),
+    [page.includes('const jourC = jourDeLaConsultation(rouverte, S.client, aujourdhui, S, joursDeSesEcrits);'), page.includes('const cleDuJour = (cle: string | number) => `${cle}|${jourC}`;'),
       page.includes('branchId: branch.id, clientId: clientDeLaLigne, jour: jourC, etat, ecrit: ecritAlors, bilanNom,'), page.includes('poseUnComptage(clientId, { iso: jourC, locks: appris.locks,'),
       page.includes('const note = noteDeRubis(faits, jourLong(jourC), argent);'), page.includes('const champs = bilanDeRubis(faits, { branchId: branch.id, clientId, numero, jour: jourC, devisRemis: !!suite.devisRemis,')]);
   dit('G5b le devis et les places restent a ce jour-ci', [true, true],
