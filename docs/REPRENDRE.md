@@ -19,7 +19,7 @@
 - **Piège payé** : plusieurs `scripts/*-copie-serveur.mjs` n'ont PAS de `--verifie` ; lancés avec ce mot, ils réécrivent leur fonction (en LF). Lire le script avant de le lancer ; `git diff --quiet` puis `git checkout --` pour rendre le fichier.
 - **Pas vu à l'écran avec Yéman.** À regarder avec elle sur la prochaine séance réglée d'une habituée.
 
-## LE JOUR SE CHANGE DEPUIS LE BILAN — 24 décembre 2026, sur le tronc, À METTRE EN LIGNE (le Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
+## LE JOUR SE CHANGE DEPUIS LE BILAN — 24 décembre 2026, EN LIGNE (Trône build 20261224022420 @ aa53c6bd7, publié le 24 décembre à 02:40Z, gh-pages trone 1e49dd3a08c675b41911e6ca0c1f0f0c36518bcd, servi 660/660 ; retour arrière : republier le Trône depuis une copie détachée à 06082357b) (le Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
 
 « Je veux pouvoir modifier les dates directement depuis le bilan » (Yéman, 24 décembre 2026, écran « Ses venues, ses versements » de la consultation, devant une création dont la séance était posée le samedi et la création comptée le lundi).
 
