@@ -27,7 +27,9 @@ import {
   jourDeLaConsultation, joursEcritsDe, ligneDeLaConsultation, repriseDite, repriseDuJour, rouvertureDite, sesConsultationsPassees, type ConsultationRubis,
 } from '../../../../../shared/consultations-rubis-pur';
 import { LIBELLE_DE_LA_CONSULTATION_DEDUITE, marqueDeLaRemise, peutEtreRemisAuFauteuil } from '../../../../../shared/devis-remis-pur';
-import { devisApresLaSeance, estUneVenueDApres, refuseLeDevis, seanceDuDevis } from '../../../../../shared/devis-lisible-pur';
+import { devisApresLaSeance, estUneVenueDApres, refuseLeDevis, seanceDuDevis, venueDuDevis, venueDuDevisAPoser } from '../../../../../shared/devis-lisible-pur';
+import { acompteDuDevisALaVenue } from '../../../../../shared/programme-du-devis-pur';
+import { RETOUCHE_ADULTE } from '../../../../../shared/retouche-comprise-pur';
 import { acompteDuDevisALaSeance } from '../../../../../shared/programme-du-devis-pur';
 import { jetonDuDevis, parametreDuDevis } from '../../../../../shared/devis-en-direct';
 import { fmtMoney } from '../../../../../shared/currency';
@@ -173,6 +175,9 @@ export default function LaConsultation() {
   const [avis, setAvis] = useState('');
   const [seance, setSeance] = useState<{ devisId: string; initial: RdvInitial } | null>(null);
   const [rdvOuvert, setRdvOuvert] = useState<string | null>(null);
+  /* LE JOUR SE CHANGE DEPUIS LE BILAN (24 décembre 2026) : une venue d'après ou la Retouche comprise
+     à poser, par la fenêtre du rendez-vous (la seule porte de pose), préremplie. */
+  const [venueAPoser, setVenueAPoser] = useState<{ devisId: string; semaine: number; titre: string; initial: RdvInitial } | null>(null);
   const [envoi, setEnvoi] = useState(false);
   /* Une nouvelle venue dont le numéro est déjà au carnet : sa fiche prise (son identifiant), ou « neuve » (une autre tête). */
   const [ficheChoisie, setFicheChoisie] = useState<Record<string, string>>({});
@@ -522,6 +527,33 @@ export default function LaConsultation() {
     direction,
     /* LE PROGRAMME LIT LE CARNET : les venues de son devis déjà posées (la semaine N), et sa Retouche comprise. */
     venuesPosees: venuesPoseesDuDevis(devisEcrit ? { id: devisEcrit.id, clientId: devisEcrit.clientId } : null, rdvs, aujourdhui),
+    /* LE JOUR SE CHANGE DEPUIS LE BILAN (Yéman, 24 décembre 2026) : la date d'une venue ouvre la fenêtre du
+       rendez-vous — le rendez-vous posé tel quel ; sinon la séance par « Planifier la séance », la Retouche
+       comprise ou la semaine N préremplies au jour compté, la Maison choisit l'heure et la place. */
+    ...(devisEcrit ? {
+      ouvreLaVenue: (venue: { semaine: number; retouche?: boolean; rdvId?: string; iso?: string }) => {
+        const d = invoicesStore.get().find((i) => i.id === devisEcrit.id);
+        if (!d) return;
+        const tous = appointmentsStore.get();
+        if (venue.rdvId && tous.some((a) => a.id === venue.rdvId && a.status !== 'annulé')) { setRdvOuvert(venue.rdvId); return; }
+        const seance = seanceDuDevis(d, tous);
+        if (venue.retouche) {
+          setVenueAPoser({ devisId: d.id, semaine: 0, titre: 'Poser la Retouche comprise', initial: {
+            clientId: d.forClientId ?? d.clientId, serviceIds: [RETOUCHE_ADULTE], note: `Retouche comprise · devis ${d.number}.`,
+            ...(venue.iso ? { date: venue.iso } : {}), ...(seance?.master ? { master: seance.master } : d.master ? { master: d.master } : {}),
+          } });
+          return;
+        }
+        if (venue.semaine <= 0) { proposeLaSeance(d.id); return; }
+        if (!seance) { setAvis('Posez d’abord la séance : les venues d’après se comptent depuis elle.'); return; }
+        const deja = venueDuDevis(d, tous, venue.semaine);
+        if (deja) { setRdvOuvert(deja.id); return; }
+        setVenueAPoser({ devisId: d.id, semaine: venue.semaine, titre: `Poser la venue · semaine ${venue.semaine}`, initial: {
+          ...venueDuDevisAPoser(d, venue.semaine, (nom) => services.find((s) => s.name === nom)?.id, { seance, aujourdhui }),
+          ...(venue.iso ? { date: venue.iso } : {}),
+        } });
+      },
+    } : {}),
     /* L'ARCHIVE : « Dernière consultation », dans sa carte, rouvre la dernière d'un toucher. */
     rouvre: (clientId) => {
       const derniere = sesConsultationsPassees(consultationsRubisStore.get(), clientId, aujourdhui)[0];
@@ -959,6 +991,19 @@ export default function LaConsultation() {
       },
     });
   };
+  /* La venue d'après posée depuis le bilan : la part de l'acompte qui lui revient (L37) s'y écrit, comme à Factures. */
+  const finDeLaVenue = () => {
+    const s = venueAPoser;
+    setVenueAPoser(null);
+    if (!s || s.semaine <= 0) return;
+    const devis = invoicesStore.get().find((i) => i.id === s.devisId);
+    if (!devis) return;
+    const tous = appointmentsStore.get();
+    const rdv = venueDuDevis(devis, tous, s.semaine);
+    if (!rdv) { setAvis(`Semaine ${s.semaine} non posée : son jour, dans le bilan, rouvre la fenêtre.`); return; }
+    const porte = acompteDuDevisALaVenue(devis, rdv, tous);
+    if (porte) appointmentsStore.set((prev) => prev.map((a) => (a.id === rdv.id ? { ...a, ...porte } : a)));
+  };
   /* La fenêtre se referme : la séance posée se relie au devis, avec l'acompte montré à l'écran. */
   const finDeLaSeance = () => {
     const s = seance;
@@ -1172,6 +1217,7 @@ export default function LaConsultation() {
       ) : null}
       <VueDeRubis v={vue} telephone={carteDuTelephone} />
       {seance ? <RdvModal initial={seance.initial} title="Planifier la séance" onClose={finDeLaSeance} /> : null}
+      {venueAPoser ? <RdvModal initial={venueAPoser.initial} title={venueAPoser.titre} onClose={finDeLaVenue} /> : null}
       {rdvOuvert ? (() => { const a = rdvs.find((x) => x.id === rdvOuvert); return a ? <RdvModal appt={a} onClose={() => setRdvOuvert(null)} /> : null; })() : null}
     </>
   );

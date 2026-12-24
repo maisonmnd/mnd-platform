@@ -89,7 +89,12 @@ export type ContexteRubis = {
   /** LE PROGRAMME LIT LE CARNET (23 décembre 2026) : les venues de ce devis déjà posées — la semaine N du
       devis, et la Retouche comprise de cette tête. Le bilan dit alors leur jour et leur heure, jamais une
       date calculée. `heure` est déjà dite (« 10 h 30 »). */
-  venuesPosees?: { semaine: number; iso: string; heure: string; retouche?: boolean }[];
+  venuesPosees?: { semaine: number; iso: string; heure: string; retouche?: boolean; id?: string }[];
+  /** LE JOUR SE CHANGE DEPUIS LE BILAN (Yéman, 24 décembre 2026 : « Je veux pouvoir modifier les dates
+      directement depuis le bilan ») : la date de chaque venue du suivi est un toucher, et le Trône ouvre
+      SA fenêtre du rendez-vous — la seule porte de pose — sur le rendez-vous posé (`rdvId`), ou en
+      création préremplie (la semaine du devis, la Retouche comprise, le jour compté). Absent : rien à toucher. */
+  ouvreLaVenue?: (venue: { semaine: number; retouche?: boolean; rdvId?: string; iso?: string }) => void;
 };
 
 /** LES NOMBRES DE LA RÈGLE, nommés (lot 4c, 18 décembre 2026) : le moteur et
@@ -1114,6 +1119,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const RANG = ['Création', 'Réparation', 'Grand jour', 'Reprise', 'Couleur', 'Retouche', 'Votre venue', 'Coiffure'];
     const rangDe = (t: any) => { const i = RANG.indexOf(t); return i >= 0 ? i : t === 'Lavage' ? 98 : t === 'En privé' ? 99 : 20; };
     const jourMois = (d: any) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    const isoDe = (d: any) => (d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : undefined);
     const jourNom = (d: any) => maj(d.toLocaleDateString('fr-FR', { weekday: 'long' }));
     const ATTEND = ['À réserver', 'À prendre'];
     const sDit = (e: any, plus?: any) => (e ? 'font-size:14px;line-height:1.35;white-space:nowrap;' + (ATTEND.indexOf(e) >= 0 ? 'color:#7C4C2C;font-weight:500' : 'color:#4A4D6B') + (plus || '') : 'display:none');
@@ -1204,9 +1210,12 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const moins = [E[choix || 0] && suivable && E[choix].rem ? 'la remise' : '', deduit ? 'la consultation' : '', 'l’acompte', essaiDu ? 'l’Essai' : ''].filter(Boolean);
     const pasS: any[] = !suivable ? [] : ((acompte ? [{ cle: 'acompte', date: jourMois(AUJ), sous: 'Aujourd’hui', titre: 'Acompte', plus: [], du: acompte, note: '30 % · place tenue 24 h' }] : []) as any[])
       .concat(essaiL ? [{ cle: 'essai', date: 'Avant', sous: 'la création', titre: 'Essai', plus: [], du: essaiDu, note: 'Déduit de la création' }] : [])
-      .concat([{ cle: 'seance', date: jourMois(placeAuCarnet), sous: jourNom(placeAuCarnet) + ' · ' + heureSe, titre: s0 ? s0.titre : 'Votre séance', plus: (s0 ? s0.plus : []).concat(gamme0 ? [{ t: 'La Gamme' }] : []), du: dus[0] || 0, dit: 'Déjà réglée', note: !dus[0] ? '' : fmt(parW[0] || 0) + ', moins ' + moins.join(', ').replace(/, ([^,]*)$/, ' et $1') }])
-      .concat(semainesS.map((w) => { const x = docVenues.find((y) => y.w === w); const pw = poseeDe(w); const d = (pw ? dateIso(pw.iso) : null) || dans(7 * w, place); const v = parW[w] || 0; const ns = (nomsW[w] || []).filter((t: any, i: any, a: any) => a.indexOf(t) === i);
-        return { cle: 'w' + w, date: jourMois(d), sous: jourNom(d), titre: x ? x.titre : ns[0], plus: x ? x.plus : ns.slice(1).map((t: any) => ({ t })), du: dus[w] || 0, note: dus[w] && dus[w] < v ? fmt(v) + ', une part déjà réglée' : '', dit: dus[w] ? '' : v ? 'Déjà réglée' : x && x.etat === 'À réserver' ? 'Hors devis' : 'Comprise' }; }));
+      .concat([{ cle: 'seance', date: jourMois(placeAuCarnet), sous: jourNom(placeAuCarnet) + ' · ' + heureSe, titre: s0 ? s0.titre : 'Votre séance', plus: (s0 ? s0.plus : []).concat(gamme0 ? [{ t: 'La Gamme' }] : []), du: dus[0] || 0, dit: 'Déjà réglée', note: !dus[0] ? '' : fmt(parW[0] || 0) + ', moins ' + moins.join(', ').replace(/, ([^,]*)$/, ' et $1'),
+        venue: { semaine: 0, rdvId: posee0 ? posee0.id : undefined, iso: isoDe(placeAuCarnet) } }])
+      /* La Retouche comprise se reconnaît à son nom, comme au programme : posée au Carnet, c'est SON rendez-vous qui donne le jour. */
+      .concat(semainesS.map((w) => { const x = docVenues.find((y) => y.w === w); const retoucheIci = !!x && (x.titre === 'Retouche' || (x.plus || []).some((p: any) => p.t === 'Retouche')); const pw = poseeDe(w, retoucheIci); const d = (pw ? dateIso(pw.iso) : null) || dans(7 * w, place); const v = parW[w] || 0; const ns = (nomsW[w] || []).filter((t: any, i: any, a: any) => a.indexOf(t) === i);
+        return { cle: 'w' + w, date: jourMois(d), sous: jourNom(d), titre: x ? x.titre : ns[0], plus: x ? x.plus : ns.slice(1).map((t: any) => ({ t })), du: dus[w] || 0, note: dus[w] && dus[w] < v ? fmt(v) + ', une part déjà réglée' : '', dit: dus[w] ? '' : v ? 'Déjà réglée' : x && x.etat === 'À réserver' ? 'Hors devis' : 'Comprise',
+          venue: Object.assign({ semaine: w }, retoucheIci ? { retouche: true } : {}, { rdvId: pw ? pw.id : undefined, iso: isoDe(d) }) }; }));
     const payes = pasS.filter((x) => x.du > 0);
     /* Les moyens de la Caisse, leurs frais, la caisse où l'argent se range */
     const MOY: any = {
@@ -1260,6 +1269,9 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         prix: x.du ? fmt(x.du) : '', sPrix: x.du ? 'font-family:' + SERIF + ';font-size:26px;line-height:1.2;font-variant-numeric:lining-nums tabular-nums;white-space:nowrap' : 'display:none',
         etat, sEtat: etat ? 'font-size:14px;line-height:1.35;white-space:nowrap;' + (fait ? 'font-weight:500;color:#131532' : 'color:#4A4D6B') : 'display:none',
         par, sPar: par ? 'font-size:13px;line-height:1.35;color:#4A4D6B' : 'display:none', aBouton: tour && !pan, bouton: x.eu ? 'Encaisser le reste' : 'Encaisser', sBouton: bRecu, on: () => posePan({}), aPanneau: tour && !!pan,
+        /* Le jour se change ici : le Trône ouvre sa fenêtre du rendez-vous sur cette venue. */
+        aJour: !!(ctx.ouvreLaVenue && x.venue), jourLabel: x.venue && x.venue.rdvId ? 'Changer le jour' : 'Poser au Carnet', jour: () => { if (ctx.ouvreLaVenue && x.venue) ctx.ouvreLaVenue(x.venue); },
+        sJour: 'font:inherit;font-size:13px;font-weight:500;line-height:1.3;min-height:44px;margin:2px 0 0 -4px;padding:4px;border:0;background:transparent;color:#7C4C2C;text-decoration:underline;text-underline-offset:3px;text-align:left;cursor:pointer',
         style: 'display:flex;gap:16px;align-items:stretch;padding:0 14px', sBloc: 'border-radius:3px;background:' + (tour ? '#FAF6EE' : 'transparent') + ';box-shadow:inset 3px 0 0 ' + (tour ? '#B97A4A' : 'transparent'),
         sPoint: 'flex:0 0 auto;width:11px;height:11px;box-sizing:border-box;margin-top:27px;border-radius:2px;border:1px solid ' + (tour ? '#B97A4A' : '#1E2150') + ';background:' + (fait ? '#1E2150' : tour ? '#B97A4A' : '#FFFFFF'),
         sFil: 'flex:1 1 auto;width:1px;background:' + (i === pasS.length - 1 ? 'transparent' : '#D3D5E5') }; });

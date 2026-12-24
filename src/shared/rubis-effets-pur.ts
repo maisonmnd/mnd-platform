@@ -542,19 +542,20 @@ export function venuesPoseesDuDevis(
   devis: { id: string; clientId: string } | null | undefined,
   rdvs: readonly RdvPourLeProgramme[],
   aujourdhui: string,
-): { semaine: number; iso: string; heure: string; retouche?: boolean }[] {
+): { semaine: number; iso: string; heure: string; retouche?: boolean; id?: string }[] {
   if (!devis) return [];
   const vivants = rdvs.filter((a) => a.status !== 'annulé' && /^\d{4}-\d{2}-\d{2}/.test(String(a.date ?? '')) && String(a.date).slice(0, 10) >= aujourdhui);
-  const venues: { semaine: number; iso: string; heure: string; retouche?: boolean }[] = vivants
+  /* `id` : LE JOUR SE CHANGE DEPUIS LE BILAN (24 décembre 2026) — le bilan rouvre ce rendez-vous. */
+  const venues: { semaine: number; iso: string; heure: string; retouche?: boolean; id?: string }[] = vivants
     .filter((a) => a.devisId === devis.id)
-    .map((a) => ({ semaine: Math.round(Number(a.semaineDuDevis) || 0), iso: String(a.date).slice(0, 10), heure: heureDite(String(a.time ?? '')) }))
+    .map((a) => ({ semaine: Math.round(Number(a.semaineDuDevis) || 0), iso: String(a.date).slice(0, 10), heure: heureDite(String(a.time ?? '')), id: a.id }))
     .sort((p, q) => p.semaine - q.semaine || p.iso.localeCompare(q.iso));
   const retouche = vivants
     .filter((a) => a.clientId === devis.clientId && a.devisId !== devis.id
       && (a.retoucheComprise === true || (a.serviceIds ?? []).some((id) => id === RETOUCHE_ADULTE || id === RETOUCHE_KIDS)))
     .sort((p, q) => String(p.date).localeCompare(String(q.date)) || String(p.time ?? '').localeCompare(String(q.time ?? '')))[0];
   return retouche
-    ? venues.concat([{ semaine: 0, iso: String(retouche.date).slice(0, 10), heure: heureDite(String(retouche.time ?? '')), retouche: true }])
+    ? venues.concat([{ semaine: 0, iso: String(retouche.date).slice(0, 10), heure: heureDite(String(retouche.time ?? '')), retouche: true, id: retouche.id }])
     : venues;
 }
 

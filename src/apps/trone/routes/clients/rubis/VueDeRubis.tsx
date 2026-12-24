@@ -890,6 +890,9 @@ function SonSuivi({ v }: Zone) {
                 <div style={st('flex:0 0 96px;min-width:0;padding:16px 0')}>
                   <div style={st("font-family:'Cormorant Garamond','MND Fon',serif;font-size:26px;line-height:1.2;font-variant-numeric:lining-nums;white-space:nowrap")}>{su.date}</div>
                   <div style={st('font-size:13px;line-height:1.35;color:#4A4D6B')}>{su.sous}</div>
+                  {su.aJour ? (
+                    <button type="button" onClick={su.jour} style={st(su.sJour)} title="Ouvrir le rendez-vous de cette venue">{su.jourLabel}</button>
+                  ) : null}
                 </div>
                 <div style={st('flex:0 0 11px;display:flex;flex-direction:column;align-items:center')}>
                   <span style={st(su.sPoint)} />

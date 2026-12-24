@@ -404,11 +404,59 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
       { id: 'rp', clientId: 'c-k', status: 'honoré', date: '2026-11-02', time: '09:00', retoucheComprise: true },
       { id: 'rx', clientId: 'c-z', status: 'confirmé', date: '2027-01-05', time: '09:00', retoucheComprise: true },
     ];
-    dit('les venues posées d un devis : la séance, la semaine N, puis la Retouche à venir de cette tête', [
-      { semaine: 0, iso: '2026-12-26', heure: '10 h 30' }, { semaine: 1, iso: '2026-12-28', heure: '10 h 30' }, { semaine: 0, iso: '2027-01-08', heure: '9 h', retouche: true },
+    dit('les venues posées d un devis : la séance, la semaine N, puis la Retouche à venir de cette tête, chacune avec son rendez-vous', [
+      { semaine: 0, iso: '2026-12-26', heure: '10 h 30', id: 'r0' }, { semaine: 1, iso: '2026-12-28', heure: '10 h 30', id: 'r1' }, { semaine: 0, iso: '2027-01-08', heure: '9 h', retouche: true, id: 'rr' },
     ], venuesPoseesDuDevis({ id: 'd1', clientId: 'c-k' }, rdvs, '2026-12-23'));
-    dit('… sans devis, rien ; un autre devis, rien que sa Retouche', [[], [{ semaine: 0, iso: '2027-01-08', heure: '9 h', retouche: true }]],
+    dit('… sans devis, rien ; un autre devis, rien que sa Retouche', [[], [{ semaine: 0, iso: '2027-01-08', heure: '9 h', retouche: true, id: 'rr' }]],
       [venuesPoseesDuDevis(null, rdvs, '2026-12-23'), venuesPoseesDuDevis({ id: 'd2', clientId: 'c-k' }, rdvs, '2026-12-23')]);
+  }
+
+  /* ══ LE JOUR SE CHANGE DEPUIS LE BILAN (24 décembre 2026) ═════════════
+     « Je veux pouvoir modifier les dates directement depuis le bilan. » La
+     date de chaque venue du suivi est un toucher qui ouvre la fenêtre du
+     rendez-vous du Trône : sur le rendez-vous posé, ou en création préremplie.
+     L'acompte et l'Essai n'ont pas de jour à changer. */
+  {
+    type Pas = { titre: string; date: string; aJour: boolean; jourLabel: string; jour: () => void };
+    const S4: EtatRubis = { ...SUIVI, issue: 'choisit', choix: 1, date: 1 };
+    const sansPorte = rend(S4).suiviPas as Pas[];
+    dit('J1 sans porte du Trône, rien à toucher sur le suivi', true, sansPorte.length > 2 && sansPorte.every((p) => !p.aJour));
+    const premiere = (rend(S4).docVenues as { w: number }[]).find((x) => x.w > 0);
+    const appels: unknown[] = [];
+    const posees = [{ semaine: 0, iso: '2026-12-26', heure: '10 h 30', id: 'r0' }, { semaine: premiere?.w ?? 1, iso: '2026-12-28', heure: '10 h 30', id: 'r1' }];
+    const avec = rend(S4, donnees(), contexte({ venuesPosees: posees, ouvreLaVenue: (v) => appels.push(v) })).suiviPas as Pas[];
+    const acompte = avec.find((p) => p.titre === 'Acompte');
+    dit('J2 l acompte n a pas de jour à changer', [true, false], [!!acompte, !!acompte?.aJour]);
+    const seance = avec.find((p) => p.date === '26 déc.');
+    dit('J3 la séance posée dit « Changer le jour » et ouvre SON rendez-vous', [true, 'Changer le jour'], [!!seance?.aJour, seance?.jourLabel]);
+    seance?.jour();
+    dit('… avec sa semaine 0, son rendez-vous et son jour', { semaine: 0, rdvId: 'r0', iso: '2026-12-26' }, appels[0]);
+    const posee = avec.find((p) => p.date === '28 déc.');
+    dit('J4 la venue posée aussi', ['Changer le jour'], [posee?.jourLabel]);
+    posee?.jour();
+    dit('… avec sa semaine et son rendez-vous', { semaine: premiere?.w ?? 1, rdvId: 'r1', iso: '2026-12-28' }, appels[1]);
+    const libre = avec.find((p) => p.aJour && p.jourLabel === 'Poser au Carnet');
+    dit('J5 une venue pas encore posée dit « Poser au Carnet »', true, !!libre);
+    libre?.jour();
+    const dernier = appels[2] as { semaine: number; rdvId?: string; iso?: string } | undefined;
+    dit('… et donne sa semaine et le jour compté, sans rendez-vous', [true, true, undefined], [!!dernier && dernier.semaine > 0, /^\d{4}-\d{2}-\d{2}$/.test(String(dernier?.iso)), dernier?.rdvId]);
+    /* La Retouche comprise posée : son propre rendez-vous, et le suivi en prend le jour (le programme le faisait déjà). */
+    const CREA2: EtatRubis = { client: 'c-a', bilan: 0, locks: 120, longueur: 0, rep: {}, temps: 3, issue: 'choisit', choix: 0, date: 1 };
+    const appelsR: unknown[] = [];
+    const crea = rend(CREA2, donnees(), contexte({ venuesPosees: [{ semaine: 0, iso: '2027-01-08', heure: '9 h', retouche: true, id: 'rr' }], ouvreLaVenue: (v) => appelsR.push(v) })).suiviPas as Pas[];
+    const retouche = crea.find((p) => p.titre === 'Retouche');
+    dit('J6 la Retouche comprise posée prend le jour de SON rendez-vous sur le suivi', ['8 janv.', 'Changer le jour'], [retouche?.date, retouche?.jourLabel]);
+    retouche?.jour();
+    const r = appelsR[0] as { retouche?: boolean; rdvId?: string; iso?: string } | undefined;
+    dit('… et l ouvre comme Retouche', [true, 'rr', '2027-01-08'], [r?.retouche, r?.rdvId, r?.iso]);
+    const lisJ = (rel: string) => readFileSync(rel, 'utf8').replace(/\r\n/g, '\n');
+    dit('J7 la page porte le bouton sous la date, et le Trône ouvre sa fenêtre (rendez-vous posé, séance, Retouche, semaine N)', [true, true, true, true, true], [
+      /onClick=\{su\.jour\}/.test(lisJ('src/apps/trone/routes/clients/rubis/VueDeRubis.tsx')),
+      /setRdvOuvert\(venue\.rdvId\)/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
+      /if \(venue\.semaine <= 0\) \{ proposeLaSeance\(d\.id\); return; \}/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
+      /serviceIds: \[RETOUCHE_ADULTE\]/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
+      /venueDuDevisAPoser\(d, venue\.semaine,/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
+    ]);
   }
   dit('les bilans de consultation ont leur série', ['MND-BC-2026-0008', 'MND-BC-2027-0001'], [
     prochainNumeroDeConsultation([{ numero: 'MND-BC-2026-0007' }, { numero: 'MND-BS-2026-0099' }, { numero: 'MND-BC-2025-0031' }, {}], 2026),

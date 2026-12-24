@@ -2,6 +2,16 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE JOUR SE CHANGE DEPUIS LE BILAN — 24 décembre 2026, sur le tronc, À METTRE EN LIGNE (le Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
+
+« Je veux pouvoir modifier les dates directement depuis le bilan » (Yéman, 24 décembre 2026, écran « Ses venues, ses versements » de la consultation, devant une création dont la séance était posée le samedi et la création comptée le lundi).
+
+- **La date de chaque venue est un toucher.** Sous le jour de la séance, de chaque venue d'après et de la Retouche comprise, un lien cuivre : « Changer le jour » quand le rendez-vous est au Carnet, « Poser au Carnet » sinon. L'acompte et l'Essai n'ont pas de jour à changer. Le Trône ouvre alors SA fenêtre du rendez-vous — la seule porte de pose, celle qui juge la place, le maître et la durée (`verifie-une-seule-regle-de-pose`) : sur le rendez-vous posé tel quel (`setRdvOuvert`) ; la séance pas encore posée par « Planifier la séance » (`proposeLaSeance`, le Regard tenu comme d'habitude) ; une semaine N par `venueDuDevisAPoser` (les soins de la semaine, le devis et sa semaine, le maître de la séance) au jour compté par le bilan ; la Retouche comprise en création avec la prestation retouche (`RETOUCHE_ADULTE`) et une note « Retouche comprise · devis N ». Une venue d'après posée ainsi prend la part de l'acompte qui lui revient (`acompteDuDevisALaVenue`, comme à Factures). Fenêtre refermée, le bilan relit le Carnet : le nouveau jour s'affiche, « Réservée » aussi.
+- **Où ça vit.** `ContexteRubis.ouvreLaVenue` (rubis-vue-pur) ; `venuesPoseesDuDevis()` rend désormais l'identifiant du rendez-vous (`id`) ; chaque pas du suivi porte `venue` ({ semaine, retouche?, rdvId?, iso }) et `aJour / jourLabel / jour / sJour` ; `VueDeRubis.tsx` pose le bouton sous la date ; `LaConsultation.tsx` tient la porte (`ouvreLaVenue`, `venueAPoser`, `finDeLaVenue`).
+- **Au passage.** Sur le suivi, la ligne de la Retouche comprise prenait la venue posée de SA semaine (`poseeDe(w)`) et non son propre rendez-vous : elle lit maintenant le rendez-vous de la Retouche, comme « Votre programme » le faisait déjà.
+- **Pas couvert.** Pas de saisie de date dans le bilan lui-même (le jour se choisit dans la fenêtre du rendez-vous, qui connaît les places) ; une venue dont le devis n'est pas encore écrit n'a pas de bouton ; la Retouche d'une tête Kids ouvrirait la retouche adulte.
+- **Bancs** : `verifie-rubis` J1 à J7 (Tout passe), typecheck 0 ; `banc-rubis` (Chrome) pas rejoué. Rien vu à l'écran.
+
 ## LE BILAN LIT LE CARNET, ET PARLE FRANÇAIS — 23 décembre 2026, EN LIGNE (Trône build 20261223175119 @ 5961ab0a3, puis la séance posée dans le commit qui suit, servi dans la foulée ; aucun SQL, aucune fonction, aucun secret)
 
 « Avant d'envoyer change les dates de réservations. Samedi pour le défaisage et lundi pour la création », « La retouche comprise devrait être le 8 janvier », « Au niveau de votre hydratation le client ne comprend pas les codes de Kloklo, dandan... Mets les noms français ? » (Yéman, 23 décembre 2026, écran « Votre programme » et « Votre hydratation » du bilan).
