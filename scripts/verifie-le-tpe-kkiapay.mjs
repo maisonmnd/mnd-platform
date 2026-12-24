@@ -53,7 +53,7 @@ const PANNES = [
   ['[C] une reservation d un credit ne compte plus', TPE, '  for (const r of autres) ajoute(r);\n', ''],
   ['[C] la forme normalisee ne compte plus', TPE, '    const n = normaliseLaReferenceKkiapay(r);\n    if (n) s.add(n);\n', ''],
   ['[C] « rcp_ » reste dans la forme', TPE, ".replace(/^rcp_/i, '').toUpperCase();", '.toUpperCase();'],
-  ['[C] l ecran oublie les reservations', ECRAN, '[...(dejaDansLePaiement ?? []), ...reservees]', '[...(dejaDansLePaiement ?? [])]'],
+  ['[C] l ecran oublie les reservations', ECRAN, '[...(dejaDansLePaiement ?? []), ...reservees, ...prisParUnCredit.keys()]', '[...(dejaDansLePaiement ?? []), ...prisParUnCredit.keys()]'],
   ['le bon montant n est plus en tete', TPE, '.sort((a, b) => Number(b.juste) - Number(a.juste) || Date.parse(b.at) - Date.parse(a.at));', '.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));'],
   ['l heure n est plus celle de Cotonou', TPE, '  const d = new Date(t + 60 * 60_000);', '  const d = new Date(t);'],
   ['la fonction ne verifie plus le personnel', FN, "  if (errStaff || estPersonnel !== true) return json({ ok: false, raison: 'refusee', version: VERSION }, 403);\n", ''],
@@ -62,7 +62,7 @@ const PANNES = [
   /* 1er décembre 2026 (A6) : un paiement court du filet (cibleVisee) se rangerait au comptoir. */
   ['un paiement court se rend comme un paiement du TPE', FN, " || String(deja.data?.cibleVisee ?? '').trim()", ''],
   ['le navigateur ne la lit plus', FN, "  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });\n", ''],
-  ['l ecran redemande le n° d autorisation', ECRAN, "      ) : famille === 'kkiapay' ? (\n        <ChampsDuTpe t={t} pose={pose} branchId={branchId} montantXof={montantXof} id={id} dejaDansLePaiement={dejaDansLePaiement} />\n", ''],
+  ['l ecran redemande le n° d autorisation', ECRAN, "      ) : famille === 'kkiapay' ? (\n        <ChampsDuTpe t={t} pose={pose} branchId={branchId} montantXof={montantXof} id={id} dejaDansLePaiement={dejaDansLePaiement} pourUnCredit={pourUnCredit} />\n", ''],
   ['une reference deja prise se revérifie', ECRAN, '    if (estDejaPrise(pris, ref)) {', '    if (false) {'],
   ['l encaissement juge sans le montant', ENC, 'traceSuffit(famPay, traceCaisse, partSaisie > 0 && partSaisie < resteApresParts ? partSaisie : resteApresParts)', 'traceSuffit(famPay, traceCaisse)'],
   ['[C] un credit passe sans sa reference', ENC, '    && (!fournisseurDuCredit || laReferenceDuCreditSuffit(fournisseurDuCredit, traceCaisse)));', ');'],
