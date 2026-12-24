@@ -2,6 +2,14 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## L'ACOMPTE ATTEND SON OUI — 24 décembre 2026, SUR LA COPIE, À SERVIR (aucun SQL, aucune fonction, aucun secret)
+
+« Ne demande plus d'acompte. […] Je ne veux pas demander l'acompte tant que le devis n'est pas accepté. Uniquement après. » (Yéman, 24 décembre 2026, après un mot de bilan parti avec « Acompte : 73 200 F » pour une cliente qui n'avait pas encore dit oui.)
+
+- **La règle.** Le choix fait au fauteuil (« Elle choisit ») n'est pas son oui : c'est la proposition de la Maison. L'acompte (30 % de ce qui reste après la consultation déduite) ne se réclame qu'une fois le devis accepté par la cliente : sur son téléphone (validé, accepté, place choisie, acompte réglé : `lienDuDevis`, `choixDeLaCliente`) ou dès qu'un versement est reçu. `ContexteRubis.ouiAuDevis`, posé par `ctxDeBase` dans `LaConsultation.tsx` ; absent = non.
+- **Sans son oui** (`rubis-vue-pur.ts`) : `acompte` vaut 0 (la séance porte tout, `reste = aPayer`), les comptes disent « Acompte · 30 % : N F · après son oui », la suite du bilan dit « Acompte · Après votre oui au devis » au lieu de « Place tenue · 24 h », le panneau « C'est réservé » et le suivi ne montrent ni lien d'acompte ni place tenue, aucune ligne « Acompte » dans les versements, et le mot du bilan (`motDuBilan`) ne parle plus d'acompte. La note de Rubis dit « acompte après son oui ». Le devis garde `acomptePct` 30 : c'est la page de son téléphone (devis-en-direct) qui demande l'acompte APRÈS son oui, comme avant.
+- **Avec son oui** : rien ne change (bancs d'avant inchangés, `contexte()` du harnais passe `ouiAuDevis: true`).
+- **Bancs** : `verifie-rubis` (cinq épreuves « L'acompte attend son oui »), `verifie-le-carnet-des-consultations` 79/79, `verifie-le-programme-du-devis` 88/88, `banc-rubis` (Chrome), typecheck 0.
 ## LE PRIX DES TIGES VIENT DU CATALOGUE — 24 décembre 2026, sur le tronc, pas encore servi (le Trône seul ; aucun SQL, aucune fonction, aucun secret)
 
 « le prix de la taille des tiges doit dépendre des prix au catalogue de ce service. Si ca n'exisste pas je dois creer le service. Quand on le touche qu'il modifie le prix dans la consultation. » (Yéman, 24 décembre 2026, écran `/la-consultation` › Les extensions.)

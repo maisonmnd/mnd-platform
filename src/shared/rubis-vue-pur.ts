@@ -100,6 +100,11 @@ export type ContexteRubis = {
   /** LES TIGES AU CATALOGUE (24 décembre 2026) : ouvrir sa fiche au Catalogue pour en poser ou changer le prix, ou la
       créer quand elle manque (`fiche` null). Absent : pas la direction, le prix se lit sans geste. */
   auCatalogue?: (cle: string, fiche: string | null) => void;
+  /** L'ACOMPTE ATTEND SON OUI (24 décembre 2026, Yéman : « je ne veux pas demander l'acompte tant que le devis
+      n'est pas accepté. Uniquement après »). Vrai quand la cliente a dit oui au devis (sur son téléphone : validé,
+      accepté, place choisie, acompte réglé) ou qu'un versement est déjà reçu. Faux ou absent : le choix fait au
+      fauteuil n'est qu'une proposition ; le bilan, le mot, la suite et le suivi disent l'acompte sans le réclamer. */
+  ouiAuDevis?: boolean;
 };
 
 /** LES NOMBRES DE LA RÈGLE, nommés (lot 4c, 18 décembre 2026) : le moteur et
@@ -1028,11 +1033,14 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     /* La consultation se déduit d'abord ; l'acompte est la part de ce qui reste dû */
     const netChoisi = choix != null ? E[choix].net : 0;
     const deduit = choix != null ? deduitPour(E[choix]) : 0;
-    const acompte = acompteDe(netChoisi - deduit);
+    /* L'ACOMPTE ATTEND SON OUI : avant, il se dit (30 %) mais ne se réclame pas ; la séance porte tout. */
+    const ouiAuDevis = !!ctx.ouiAuDevis;
+    const acompteDit = acompteDe(netChoisi - deduit);
+    const acompte = ouiAuDevis ? acompteDit : 0;
     const reste = netChoisi - deduit - acompte;
     const auFil = choix != null && E[choix].ls.some((l) => !l.pdt && (l.w > 0 || l.ven || (l.inc && l.inc.some((x: any) => x[1] > 0))));
     const kokoOn = () => ctx.pose({ koko: !(S.koko ?? kokoAuto) });
-    const comptes = choix == null ? [] : [{ k: E[choix].nom, v: fmt(totalChoisi) }].concat(rem ? [{ k: rem.nom, v: '− ' + fmt(E[choix].rem) }, { k: 'À payer', v: fmt(netChoisi) }] : []).concat(deduit ? [{ k: 'Consultation déduite', v: '− ' + fmt(deduit) }] : []).concat([{ k: 'Acompte · 30 %', v: fmt(acompte) }, { k: auFil ? 'Reste, au fil des venues' : 'Reste à la séance', v: fmt(reste) }]);
+    const comptes = choix == null ? [] : [{ k: E[choix].nom, v: fmt(totalChoisi) }].concat(rem ? [{ k: rem.nom, v: '− ' + fmt(E[choix].rem) }, { k: 'À payer', v: fmt(netChoisi) }] : []).concat(deduit ? [{ k: 'Consultation déduite', v: '− ' + fmt(deduit) }] : []).concat([{ k: 'Acompte · 30 %', v: ouiAuDevis ? fmt(acompte) : fmt(acompteDit) + ' · après son oui' }, { k: auFil ? 'Reste, au fil des venues' : 'Reste à la séance', v: fmt(reste) }]);
     const MOTIFS = [['Le prix', 'Relance sur l’Essentiel.'], ['La date', 'D’autres places à proposer.'], ['En parler', 'Le devis part sur WhatsApp, à montrer.'], ['Plus tard', 'Rappel à dater dans Aujourd’hui.'], ['Un doute', 'Le maître rappelle.' + (fid === 'f1' && LG['SUP·30'] ? ' L’Essai proposé : ' + fmt(prix('SUP·30')).replace(/\u00A0/g, ' ') + '.' : '')], ['Ailleurs', 'Fiche fermée. Aucune relance.']];
     const motifI = Number.isInteger(S.motif) && MOTIFS[S.motif] ? S.motif : null;
     const motifs = MOTIFS.map((m, i) => ({ t: m[0], style: pile(motifI === i), on: () => ctx.pose({ motif: i }) }));
@@ -1194,7 +1202,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       : autre(prochaineW) ? 'Un autre jour, pour la création' : place ? maj(jourDit(dans(7 * prochaineW, place))) : 'Dans ' + prochaineW + ' semaines';
     const suiteCommune = [{ k: 'Votre bilan', v: 'Dans Ma Couronne' }];
     const docSuite = (fid === 'f3' ? [{ k: 'Notre verdict', v: verdictTitre }].concat(R.f3_priorite ? [{ k: 'Quand', v: PRIO[R.f3_priorite] || String(R.f3_priorite) }] : []).concat([{ k: 'La suite', v: verdict === 'Couronne saine' ? 'Votre suivi, toutes les ' + conseille + ' semaines' : verdict === 'Soin' ? 'Votre plan de soin, à réserver' : 'Votre restauration, à réserver' }]).concat(relanceF3 ? [{ k: 'Notre rappel', v: maj(relanceJour) + ' · une fois' }] : [])
-      : issue === 'choisit' && choix != null ? [{ k: 'Votre séance', v: place ? maj(jourDit(place)) + ' · ' + HEURES[dateI] : 'À choisir' }, { k: 'Place tenue', v: '24 h' }]
+      : issue === 'choisit' && choix != null ? [{ k: 'Votre séance', v: place ? maj(jourDit(place)) + ' · ' + HEURES[dateI] : 'À choisir' }, ouiAuDevis ? { k: 'Place tenue', v: '24 h' } : { k: 'Acompte', v: 'Après votre oui au devis' }]
       : issue === 'plus_tard' ? [{ k: 'Vos propositions', v: 'Gardées dans Ma Couronne' }]
       : [{ k: 'Votre réponse', v: 'D’un toucher, sur WhatsApp' }, { k: 'Trois places', v: PLACES.map(jourDit).join(' · ') }, { k: 'Notre rappel', v: maj(relanceJour) + ' · une fois' }, { k: 'Acompte', v: '30 % à votre oui' }])
       .concat(LV.some((l) => l.ded) ? [{ k: 'L’Essai', v: 'Avant la création · ' + fmt(prix('SUP·30')) + ', déduits' }] : []).concat(suiteCommune);
@@ -1206,7 +1214,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       .concat(Object.keys(prixO).filter((id) => typeof prixO[id] === 'number' && prixO[id] !== prixMaison(id) && LV.some((l) => l.id === id)).map((id) => ({ k: 'Prix convenu', v: LG[id].n + ' : ' + fmt(prixO[id]) + ', ce devis seulement.' })))
       .concat(Object.keys(prixM).filter((id) => prixM[id] !== prixCatalogue(id) && LV.some((l) => l.id === id)).map((id) => ({ k: 'Catalogue', v: LG[id].n + ' : ' + fmt(prixM[id]) + ' pour toutes.' })))
       .concat(aDevis && rem ? [{ k: rem.code ? 'Code' : 'Remise', v: rem.code ? rem.code + ' · ' + gain(rem) + (issue === 'choisit' ? ' · utilisé, il se ferme.' : ' · gardé jusqu’à ' + finDit(rem) + '.') : gain(rem) + ' · au nom du maître.' }] : [])
-      .concat(issue === 'choisit' && place ? [{ k: 'Rendez-vous', v: maj(jourDit(place)) + ' · ' + HEURES[dateI] + ' · place tenue 24 h.' }, { k: 'Acompte', v: fmt(acompte) + ' · lien envoyé.' }] : [])
+      .concat(issue === 'choisit' && place ? [{ k: 'Rendez-vous', v: maj(jourDit(place)) + ' · ' + HEURES[dateI] + (ouiAuDevis ? ' · place tenue 24 h.' : '.') }, { k: 'Acompte', v: ouiAuDevis ? fmt(acompte) + ' · lien envoyé.' : fmt(acompteDit) + ' · après son oui au devis.' }] : [])
       .concat(issue === 'choisit' && reserves.length ? [{ k: 'La Gamme', v: 'Réservé : ' + reserves.join(', ') + '.' }] : [])
       .concat(issue === 'choisit' && besoinAchat.length ? [{ k: 'Achats', v: 'Besoin posé : ' + besoinAchat.join(', ') + '.' }] : [])
       .concat(relanceOui || relanceF3 ? [{ k: 'Relance', v: maj(relanceJour) + ' · une seule, annulée dès sa réponse.' }] : [])
@@ -1321,7 +1329,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const tel = temps === 0 ? { etat: 'En attente', titre: 'Bienvenue', lignes: L1([cl ? cl.civ : 'Maison MND', fiche ? '' : 'Votre consultation commence.']), cartes: [], bulles: [], pied: 'La Maison MND · Cotonou' }
       : temps === 1 ? { etat: 'En direct', titre: 'Votre consultation', lignes: L1((pourElle.length ? ['Pour vous'] : ['Nous regardons votre couronne.']).concat(pourElle)), cartes: [], bulles: [], pied: fid === 'f3' ? 'Votre maître vous explique la suite.' : 'Vos propositions arrivent.' }
       : temps === 2 && fid === 'f3' ? { etat: 'En direct', titre: 'Votre expertise', lignes: L1([verdict ? verdictTitre : 'Nous regardons votre couronne.', verdict && R.f3_priorite ? PRIO[R.f3_priorite] || '' : '']), cartes: [], bulles: [], pied: 'Votre maître vous explique la suite.' }
-      : temps === 2 && issue === 'choisit' && choix != null && dateI != null ? { etat: 'Réservé', titre: 'C’est réservé', lignes: L1([maj(jourDit(place)) + ' · ' + HEURES[dateI], E[choix].nom + ' · ' + fmt(netChoisi), 'Acompte : ' + fmt(acompte), 'Place tenue 24 h']), cartes: [], bulles: [], pied: 'Le lien de l’acompte est dans WhatsApp.' }
+      : temps === 2 && issue === 'choisit' && choix != null && dateI != null ? { etat: 'Réservé', titre: 'C’est réservé', lignes: L1([maj(jourDit(place)) + ' · ' + HEURES[dateI], E[choix].nom + ' · ' + fmt(netChoisi)].concat(ouiAuDevis ? ['Acompte : ' + fmt(acompte), 'Place tenue 24 h'] : ['Acompte : après son oui au devis'])), cartes: [], bulles: [], pied: ouiAuDevis ? 'Le lien de l’acompte est dans WhatsApp.' : 'L’acompte se demande quand elle a dit oui au devis.' }
       : temps === 2 && issue === 'choisit' && choix != null ? { etat: 'En direct', titre: 'Votre place', lignes: L1([E[choix].nom + ' · ' + fmt(netChoisi)]), cartes: PLACES.map(carteDate), bulles: [], pied: 'Touchez votre jour.' }
       : temps === 2 && issue === 'reflechit' ? { etat: 'WhatsApp', titre: 'Vos propositions', lignes: [], cartes: [], bulles: [{ texte: messageDevis, signe: ctx.devise }, { texte: messageRelance, signe: ctx.devise }], pied: 'La Maison MND · Cotonou' }
       : temps === 2 && issue === 'plus_tard' ? { etat: 'Fermé', titre: 'Merci de votre visite', lignes: L1(['Vos propositions restent dans Ma Couronne.']), cartes: [], bulles: [], pied: 'La Maison MND · Cotonou' }

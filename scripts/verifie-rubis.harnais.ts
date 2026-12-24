@@ -139,7 +139,7 @@ const tetes: ClienteRubis[] = [
 ] as unknown as ClienteRubis[];
 const PLACES = [{ d: new Date(2026, 11, 21, 12), h: '10 h', iso: '2026-12-21', heure: '10:00' }, { d: new Date(2026, 11, 23, 12), h: '14 h', iso: '2026-12-23', heure: '14:00' }, { d: new Date(2026, 11, 28, 12), h: '10 h', iso: '2026-12-28', heure: '10:00' }];
 const contexte = (o: Partial<ContexteRubis> = {}): ContexteRubis => ({
-  maintenant: MAINTENANT, pose: () => {}, clientes: tetes, cleNouvelle: 'nouvelle', numero: 'MND-BC-2026-0001', devise: DEVISE_COMPLETE,
+  maintenant: MAINTENANT, pose: () => {}, clientes: tetes, cleNouvelle: 'nouvelle', numero: 'MND-BC-2026-0001', devise: DEVISE_COMPLETE, ouiAuDevis: true,
   ferme: (d) => d.getDay() === 0,
   places: () => PLACES,
   lisLeCode: (code, cl) => (code === 'ECLAT15A7K' ? { promo: { code: 'ECLAT15-A7K', pct: 15, j: 1, h: '14 h' }, aElle: !!cl && cl.cle === 'c-k' } : null),
@@ -457,6 +457,21 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
       /serviceIds: \[RETOUCHE_ADULTE\]/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
       /venueDuDevisAPoser\(d, venue\.semaine,/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
     ]);
+  }
+  /* ══ L'ACOMPTE ATTEND SON OUI (24 décembre 2026) ═════════════════════
+     « Je ne veux pas demander l'acompte tant que le devis n'est pas accepté.
+     Uniquement après. » Le choix au fauteuil n'est pas son oui. */
+  {
+    const fr = (n: number) => `${n} F`;
+    const seance = { jour: 'samedi 26 décembre', heure: '10 h 30' };
+    const avecOui = rend({ ...SUIVI, issue: 'choisit', choix: 1, date: 1 });
+    const sansOui = rend({ ...SUIVI, issue: 'choisit', choix: 1, date: 1 }, donnees(), contexte({ ouiAuDevis: false }));
+    const fOui = avecOui.aEcrire as FaitsDeRubis; const fSans = sansOui.aEcrire as FaitsDeRubis;
+    dit('avec son oui, l acompte de 30 % se réclame : le mot le dit', [true, true], [fOui.acompte > 0, /Acompte :/.test(motDuBilan(fOui, fr, seance))]);
+    dit('… sans son oui, aucun acompte n est réclamé : ni dans les faits, ni dans le mot', [0, false], [fSans.acompte, /Acompte/.test(motDuBilan(fSans, fr, seance))]);
+    dit('… ni dans les versements du bilan ; la séance porte tout', [true, false, true], [(avecOui.docVersements as { t: string }[]).some((x) => x.t === 'Acompte'), (sansOui.docVersements as { t: string }[]).some((x) => x.t === 'Acompte'), fSans.reste === fSans.aPayer]);
+    dit('… la suite du bilan dit « après votre oui au devis », sans place tenue', [true, false, true], [(sansOui.docSuite as { k: string; v: string }[]).some((x) => x.k === 'Acompte' && /oui au devis/i.test(x.v)), (sansOui.docSuite as { k: string }[]).some((x) => x.k === 'Place tenue'), (avecOui.docSuite as { k: string }[]).some((x) => x.k === 'Place tenue')]);
+    dit('… sans contexte, pas d acompte non plus (la règle vaut par défaut)', 0, (rend({ ...SUIVI, issue: 'choisit', choix: 1, date: 1 }, donnees(), contexte({ ouiAuDevis: undefined })).aEcrire as FaitsDeRubis).acompte);
   }
   dit('les bilans de consultation ont leur série', ['MND-BC-2026-0008', 'MND-BC-2027-0001'], [
     prochainNumeroDeConsultation([{ numero: 'MND-BC-2026-0007' }, { numero: 'MND-BS-2026-0099' }, { numero: 'MND-BC-2025-0031' }, {}], 2026),

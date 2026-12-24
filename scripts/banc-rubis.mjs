@@ -382,7 +382,8 @@ const seance6 = rdvs6.find((a) => a.devisId === devis?.id);
 dit('un rendez-vous est au Carnet, relié à son devis, avec ses prestations', !!seance6 && seance6.clientId === 'cl-k' && (seance6.serviceIds ?? []).length > 0, JSON.stringify(seance6 ? [seance6.date, seance6.time, seance6.status, seance6.serviceIds] : rdvs6.map((a) => [a.id, a.devisId])));
 const devis6 = ((await lu('mnd_invoices')) ?? []).find((p) => p.id === devis?.id);
 dit('le devis passe « confirmé », relié à la séance', devis6?.status === 'confirmé' && devis6?.apptId === seance6?.id, JSON.stringify([devis6?.status, devis6?.apptId]));
-dit('l acompte de l écran est demandé sur le rendez-vous : 30 %', !!seance6 && !!devis && seance6.depositXof === Math.round(totalDe(devis) * 0.3), JSON.stringify([seance6?.depositXof, devis ? Math.round(totalDe(devis) * 0.3) : null]));
+/* L'ACOMPTE ATTEND SON OUI (24 décembre 2026) : le choix au fauteuil n'est pas son oui, le rendez-vous ne porte aucun acompte tant qu'elle n'a pas accepté le devis. */
+dit('aucun acompte sur le rendez-vous tant qu elle n a pas dit oui au devis', !!seance6 && !!devis && !(seance6.depositXof > 0) && !seance6.depositConfirmed, JSON.stringify([seance6?.depositXof, seance6?.depositConfirmed]));
 const bilan6 = ((await lu('mnd_bilans')) ?? [])[0];
 dit('son bilan dit enfin sa séance : le jour et l heure du Carnet', /Votre séance : /.test(bilan6?.resume ?? '') && !!seance6 && (bilan6?.resume ?? '').includes(`${+seance6.time.slice(0, 2)} h`), bilan6?.resume ?? '');
 const vu6 = await ecran();

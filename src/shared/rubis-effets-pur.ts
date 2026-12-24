@@ -411,7 +411,7 @@ export function noteDeRubis(f: FaitsDeRubis, jourDit: string, argent: (n: number
   if (f.propositions.length) qa.push(['Propositions', f.propositions.map((p) => `${p.nom} ${argent(p.net)}`).join(' · ')]);
   if (f.remise) qa.push([f.remise.code ? 'Code' : 'Remise', f.remise.nom]);
   const suite = f.issue === 'choisit' && f.choix != null && f.propositions[f.choix]
-    ? `Elle choisit ${f.propositions[f.choix].nom}${f.place ? ` · séance ${f.place.iso ?? ''} ${f.place.heure ?? f.place.h}`.trimEnd() : ''} · acompte ${argent(f.acompte)}`
+    ? `Elle choisit ${f.propositions[f.choix].nom}${f.place ? ` · séance ${f.place.iso ?? ''} ${f.place.heure ?? f.place.h}`.trimEnd() : ''}${f.acompte > 0 ? ` · acompte ${argent(f.acompte)}` : ' · acompte après son oui'}`
     : f.issue === 'reflechit' ? 'Elle réfléchit'
     : f.issue === 'plus_tard' ? `Pas pour l’instant${f.motif ? ` : ${f.motif}` : ''}`
     : '';
