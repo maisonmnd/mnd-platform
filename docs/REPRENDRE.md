@@ -2,9 +2,11 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LES PORTES DU PAIEMENT, VAGUE C — LA RÉFÉRENCE D'UN CRÉDIT (0299) : **0299 PASSÉE à 03:57:05Z, NE PAS LA RELANCER ; Trône pas encore publié** (24 décembre 2026, @ 2dff0afcb, sommet d'origin/main ; construite le 18 décembre, contre-relue et corrigée ; reste : publier le Trône, puis recharger tous les postes ; aucune fonction Edge, aucun secret, aucun réglage, aucun modèle Meta)
+## LES PORTES DU PAIEMENT, VAGUE C — LA RÉFÉRENCE D'UN CRÉDIT (0299) : **EN LIGNE** (0299 PASSÉE le 24 décembre 2026 à 03:57:05Z, NE PAS LA RELANCER ; Trône build 20261225080932 @ abf9c9884, servi le 25 décembre ; reste : recharger tous les postes, puis l'essai réel ; aucune fonction Edge, aucun secret, aucun réglage, aucun modèle Meta)
 
-**Passée le 24 décembre 2026, par l'agent de mise en ligne, au commit 2dff0afcb** (étapes 1 à 4 ci-dessous ; le Trône n'est PAS publié, une question de publication est en suspens sur un autre commit du tronc).
+**Le Trône, publié le 25 décembre 2026** depuis la tête du tronc abf9c9884, sur le mot de Yéman, par la session de la consultation (cette tête portait aussi « Les propositions en PDF » et « La place posée vaut sa place ») : build 20261225080932, gh-pages c205b3670, 665 fichiers vérifiés, « Publié, vérifié, ET SERVI ». Relu par la session des Portes sur la copie servie : le build est bien celui-là, et le morceau `reference-d-un-credit` appelle `reserve_la_reference_d_un_credit` et `libere_la_reference_d_un_credit`.
+
+**Passée le 24 décembre 2026, par l'agent de mise en ligne, au commit 2dff0afcb** (étapes 1 à 4 ci-dessous).
 - **Relu juste avant (03:53Z–03:55Z).** Un seul fichier 0299 sur toutes les branches, locales et distantes, et dans tous les worktrees ; aucun passage de 0299 au journal de l'outil ni dans ce fichier. `references_kkiapay` absente. Les trois empreintes de 0281 en base (d9d78eef…, 418ba32d…, 624a40c7…). Aucune des fonctions neuves. `references_mtn` : 8 colonnes, une politique, et **2 lignes, pas 0** : deux réservations de PIÈCES faites au Trône le 23 décembre (16:50Z et 18:06Z, « MTN noté », par un compte connecté), chacune écrite sur sa pièce. La session a remplacé le point « 0 ligne » par « les lignes présentes sont des pièces écrites » : la migration ajoute `porteur` ('piece' par défaut) et `porteur_id` sans toucher aux lignes, et `references_mtn_porteur_lie` tient pour une ligne 'piece' qui a sa `piece_id`.
 - **L'essai à blanc** (03:56:05Z–03:56:10Z) : `ESSAI 0299 : TIENT (tout est annulé)`, rien de sauté. Relu après : rien de resté (aucune ligne `essai-0299` dans `references_mtn`, `payments`, `invoices`, `subscribers`, `cartes_cadeaux`, `credit_movements`, `collectes_mtn`, `traces` ; `references_kkiapay` toujours absente, empreintes de 0281 toujours en base, les 2 lignes identiques).
 - **0299 PASSÉE à 03:57:05Z** (journal de l'outil : « passé, 0 ligne(s) rendue(s), commit 2dff0afc »), une seule fois, avec `--destructif`.
@@ -31,7 +33,7 @@
 - **M3.** Une référence KkiaPay ne paie un crédit que vérifiée (`verifieeLe`, par `kkiapay-tpe`) ou choisie au registre. KkiaPay muet : « Réessayez dans un instant, ou encaissez en espèces » ; une référence qu'il ne connaît pas est refusée. Le MTN noté reste tel quel.
 - **Les mineurs** m1, m2, m4, m7, m10 et m11 sont faits. m5 et m6 sont écrits ici et dans l'en-tête de 0299 ; m3, m8 et m9 sont dans les limites et l'essai réel ci-dessous.
 
-**À mettre en ligne, dans cet ordre.** (Étapes 1 à 4 FAITES le 24 décembre 2026, voir en tête de section ; restent 5 et 6.)
+**À mettre en ligne, dans cet ordre.** (Étapes 1 à 4 FAITES le 24 décembre 2026, étape 5 FAITE le 25 décembre, voir en tête de section ; reste 6.)
 1. Relire juste avant :
    - le numéro : au 24 décembre, 0298 et 0299 ne sont sur aucune autre branche, 0300 à 0304 sont passées ;
    - la base : `references_mtn` doit avoir 0 ligne (vide le 18 décembre), et `references_kkiapay` ne doit pas exister.
