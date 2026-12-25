@@ -39,7 +39,7 @@ L'ordre est celui que la mission recommandait : garde-fous, puis détection et p
 - `vente.css` : le volet des taux replié partout ; au bureau (≥ 1 101 px) trois colonnes, le bloc du ticket défile dans son bloc, la tête se resserre, le règlement colle au bas. Sous 1 101 px, rien ne change (barre du pouce, blocs empilés).
 - Bancs : `verifie-la-caisse-simplifiee`, `verifie-l-ordre-de-la-sortie`, `verifie-le-paiement`, `verifie-la-caisse-fluide`, `verifie-les-moyens-du-serveur-dans-la-vente` ; banc Chrome `banc-la-caisse-simplifiee.mjs` avec la scène 8 (1366 × 768 et 1920 × 1080 sans défilement global, règlement collant, un seul net, aucun « Suivant », taux repliés) ; `banc-l-ordre-de-la-sortie.mjs` mis à jour.
 
-## Lot 6 · la mémoire des prix (ce commit ; construit sur son « construis » du 25 décembre, première option d'O06)
+## Lot 6 · la mémoire des prix (823a6ebce ; construit sur son « construis » du 25 décembre, première option d'O06)
 
 - `src/shared/memoire-des-prix-pur.ts` : une décision de prix = le prix, la portée, qui, quand, pourquoi, ce que le bureau lisait, et la décision qu'elle remplace (`avant`). Trois portées : **ce rendez-vous** (défaut), **cette cliente**, **le catalogue**. `refusDuPrixDit` dit pourquoi un prix dit ne se garde pas (sans raison, à virgule, plusieurs prestations pour un accord, un comptage au catalogue). Une décision par clé ; le ménage oublie les venues au-delà de 120 jours, jamais les accords. `memoireDuDossier` : trois lignes au plus pour la carte.
 - `src/shared/memoire-des-prix.ts` : le document partagé `mnd_memoire_des_prix` (RLS de 0130, aucune migration) ; la direction seule écrit, par le bureau.
