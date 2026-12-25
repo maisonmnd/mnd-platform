@@ -39,6 +39,9 @@ globalThis.CustomEvent = class { constructor(t, o) { this.type = t; Object.assig
 }
 
 const PUR = 'src/shared/carte-du-prochain-rituel-pur.ts';
+const CARTE_CSS = 'src/apps/trone/routes/vente/son-prochain-rituel.css';
+const CAISSE_CSS = 'src/apps/trone/routes/vente/vente.css';
+const ECRAN = 'src/apps/trone/routes/vente/SonProchainRituel.tsx';
 const PANNES = [
   ['la date se pose d office', PUR, "return { depart: o.depart, place: o.depart, rdvId: null, dejaLa: false, valide: false,", "return { depart: o.depart, place: o.depart, rdvId: null, dejaLa: false, valide: true,"],
   ['la confirmation part a chaque deplacement', PUR, "return { etat: { ...e, place: g.place, modif: false }, effets: [{ genre: 'deplacer', rdvId: e.rdvId, place: g.place }] };", "return { etat: { ...e, place: g.place, modif: false }, effets: [{ genre: 'deplacer', rdvId: e.rdvId, place: g.place }, { genre: 'confirmer', rdvId: e.rdvId }] };"],
@@ -72,6 +75,12 @@ const PANNES = [
   ['un rendez-vous deja la promet une confirmation de plus', PUR, "  if (e.dejaLa) return { genre: 'deja',", "  if (false) return { genre: 'deja',"],
   ['sans numero, une confirmation promise', PUR, "  if (!o.aUnNumero) return { genre: 'sans-numero',", "  if (false) return { genre: 'sans-numero',"],
   ['le rendez-vous deja la tait sa source', PUR, "const ou = o.source && D_OU_VIENT[o.source] ? ` ${D_OU_VIENT[o.source]}` : '';", "const ou = '';"],
+  /* La feuille de la carte (25 décembre 2026) : ses règles vivent avec elle, pas dans la feuille de la Caisse. */
+  ['une regle de la carte retourne dans la feuille de la Caisse', CAISSE_CSS, "/* SON PROCHAIN RITUEL : ses règles ne sont plus ici (25 décembre 2026). Les", ".trv-prochain__rituel { color: inherit; }\n/* SON PROCHAIN RITUEL : ses règles ne sont plus ici (25 décembre 2026). Les"],
+  ['les puces de ses rituels sans regle', CARTE_CSS, ".trv-prochain__rituel {\n", ".trv-prochain__puce-de-rituel {\n"],
+  ['le rituel choisi perd son indigo', CARTE_CSS, ".trv-prochain__rituel.is-on { background: var(--color-indigo);", ".trv-prochain__rituel.est-pris { background: var(--color-indigo);"],
+  ['les places sans regle', CARTE_CSS, ".trv-prochain__place {\n", ".trv-prochain__une-place {\n"],
+  ['la carte n importe plus sa feuille', ECRAN, "import './son-prochain-rituel.css';\n", ''],
 ];
 
 const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');

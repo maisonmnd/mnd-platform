@@ -202,5 +202,27 @@ dit('le rendez-vous déjà là dit d’où il vient',
 const pur = readFileSync('src/shared/carte-du-prochain-rituel-pur.ts', 'utf8');
 dit('pas de tiret cadratin, pas le mot banni', [false, false], [pur.includes(String.fromCharCode(0x2014)), /\bsalons?\b/i.test(pur)]);
 
+/* ── 6. La feuille de la carte (25 décembre 2026) ──
+   Les règles de la carte vivent dans SA feuille, celle qu'elle importe. Sur
+   une fiche (« Suggérer un rendez-vous »), au Carnet ou au tableau de bord,
+   `vente.css` n'est pas chargée : les puces de ses rituels, réglées là
+   depuis le 2 novembre, s'y affichaient en boutons bruts du navigateur
+   (vu à l'écran, sur le Trône servi : gris, Arial, sans le choisi en indigo). */
+const feuilleDeLaCarte = readFileSync('src/apps/trone/routes/vente/son-prochain-rituel.css', 'utf8');
+const feuilleDeLaCaisse = readFileSync('src/apps/trone/routes/vente/vente.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const ecranDeLaCarte = readFileSync('src/apps/trone/routes/vente/SonProchainRituel.tsx', 'utf8');
+dit('la carte importe sa feuille, et la feuille de la Caisse ne règle plus rien de la carte',
+  [true, false],
+  [ecranDeLaCarte.includes("import './son-prochain-rituel.css';"), feuilleDeLaCaisse.includes('.trv-prochain')]);
+dit('les puces de ses rituels, le rituel choisi et les places sont réglés avec la carte',
+  [true, true, true, true],
+  [
+    /* En début de ligne : « .trv-prochain__trois .trv-prochain__place { » n'est pas le socle. */
+    /^\.trv-prochain__rituel \{/m.test(feuilleDeLaCarte),
+    /^\.trv-prochain__rituel\.is-on \{/m.test(feuilleDeLaCarte),
+    /^\.trv-prochain__place \{/m.test(feuilleDeLaCarte),
+    /^\.trv-prochain__place-titre \{/m.test(feuilleDeLaCarte),
+  ]);
+
 console.log(ko === 0 ? '\nLa carte du prochain rituel tient.' : `\n${ko} ECHEC(S)`);
 if (ko) process.exitCode = 1;
