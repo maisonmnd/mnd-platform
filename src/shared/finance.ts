@@ -2241,6 +2241,9 @@ export const creditBalanceOf = (moves: CreditMovement[], holder: CreditHolder): 
 export const creditMovementsStore = createStore<CreditMovement[]>('mnd_credits', []);
 export const useCredits = () => useStore(creditMovementsStore);
 
+/** L'usage d'un avoir, une fois par pièce : la règle vit dans `finance-pur` (25 décembre 2026). */
+export { avecLUsageDAvoir } from './finance-pur';
+
 /* ---------- Paiements en ligne (KkiaPay) ----------
    Registre des transactions encaissées hors comptoir. ÉCRIT PAR LE SERVEUR
    UNIQUEMENT (fonctions Edge `kkiapay-verify` / `kkiapay-webhook`, clé de

@@ -23,7 +23,7 @@ import { ClientPicker, RdvModal, useBranchAppointments, apptLabel, apptLabelDit,
 import { SonProchainRituel } from './SonProchainRituel';
 import { honoreALEncaissement, prixFigeAuReglement } from '../clients/actions';
 import { appointmentsStore, useAppointments, venuesHonorees, type Appointment } from '../../../../shared/agenda';
-import { useInvoices, useCashboxes, cashboxesStore, caissesPourLaDate, usePaymentMethods, invoiceTotal, invoiceReglements, ligneNetXof, cashboxCurrency, nouvelleFacture, ligneFacture, ligneProduit, invoiceRegleXof, useCredits, creditMovementsStore, creditBalanceOf, quiEncaisse, type Invoice, type InvoiceLine, type InvoicePayment, type PaymentMethod, type CreditHolder, caisseParDefaut } from '../../../../shared/finance';
+import { useInvoices, useCashboxes, cashboxesStore, caissesPourLaDate, usePaymentMethods, invoiceTotal, invoiceReglements, ligneNetXof, cashboxCurrency, nouvelleFacture, ligneFacture, ligneProduit, invoiceRegleXof, useCredits, creditMovementsStore, avecLUsageDAvoir, creditBalanceOf, quiEncaisse, type Invoice, type InvoiceLine, type InvoicePayment, type PaymentMethod, type CreditHolder, caisseParDefaut } from '../../../../shared/finance';
 import { holderOf, payerClientIdOf } from '../../../../shared/accounts';
 import type { InvoicePdfData } from '../../../../shared/pdf';
 import {
@@ -3199,12 +3199,13 @@ export default function Caisse() {
          téléphone ; sans sa fiche sur le poste, la soignée. */
       const payeuseP = resteDePiece.piece.forClientId ? branchClients.find((c) => c.id === resteDePiece.piece.clientId) : undefined;
       const destinataireP = payeuseP ?? client;
-      /* Avoir consommé : écriture d'usage sur le compte porteur, la pièce nommée. */
+      /* Avoir consommé : écriture d'usage sur le compte porteur, la pièce nommée
+         (une fois par pièce : `avecLUsageDAvoir`, 25 décembre 2026). */
       if (posAvoir > 0 && posAccount) {
-        creditMovementsStore.set((prev) => [...prev, {
-          id: uid(), branchId: branch.id, holderType: posAccount.type, holderId: posAccount.id,
-          kind: 'usage', amountXof: posAvoir, date: dateVente, forClientId: clientId || undefined, invoiceId: inv.id,
-        }]);
+        creditMovementsStore.set((prev) => avecLUsageDAvoir(prev, {
+          branchId: branch.id, holderType: posAccount.type, holderId: posAccount.id,
+          amountXof: posAvoir, date: dateVente, forClientId: clientId || undefined, invoiceId: inv.id,
+        }));
       }
       /* LE REÇU DE CE VERSEMENT : sa clé à lui (`cleDuRecu`) ; le reste d'une
          facture d'un autre jour ne prévient pas la cliente (règle du 18 octobre). */
@@ -3416,12 +3417,12 @@ export default function Caisse() {
           return l ? { ...prod, stock: prod.stock - l.qty } : prod;
         }));
       }
-      /* Avoir consommé : écriture d'usage sur le compte porteur. */
+      /* Avoir consommé : écriture d'usage sur le compte porteur (une fois par pièce). */
       if (posAvoir > 0 && posAccount) {
-        creditMovementsStore.set((prev) => [...prev, {
-          id: uid(), branchId: branch.id, holderType: posAccount.type, holderId: posAccount.id,
-          kind: 'usage', amountXof: posAvoir, date: dateVente, forClientId: clientId || undefined, invoiceId: inv.id,
-        }]);
+        creditMovementsStore.set((prev) => avecLUsageDAvoir(prev, {
+          branchId: branch.id, holderType: posAccount.type, holderId: posAccount.id,
+          amountXof: posAvoir, date: dateVente, forClientId: clientId || undefined, invoiceId: inv.id,
+        }));
       }
       /* LE REÇU DE CE VERSEMENT : sa clé à lui sur une pièce reprise (`cleDuRecu`). */
       const argentEntreR = versementsDuPassage.filter((v) => v.method !== 'Acompte' && v.method !== 'Avoir');
@@ -3815,12 +3816,12 @@ export default function Caisse() {
       }
     }
 
-    /* Avoir consommé : écriture d'usage sur le compte porteur. */
+    /* Avoir consommé : écriture d'usage sur le compte porteur (une fois par pièce). */
     if (posAvoir > 0 && posAccount) {
-      creditMovementsStore.set((prev) => [...prev, {
-        id: uid(), branchId: branch.id, holderType: posAccount.type, holderId: posAccount.id,
-        kind: 'usage', amountXof: posAvoir, date: dateVente, forClientId: clientId || undefined, invoiceId: inv.id,
-      }]);
+      creditMovementsStore.set((prev) => avecLUsageDAvoir(prev, {
+        branchId: branch.id, holderType: posAccount.type, holderId: posAccount.id,
+        amountXof: posAvoir, date: dateVente, forClientId: clientId || undefined, invoiceId: inv.id,
+      }));
     }
     /* LE REÇU, construit une fois : le PDF du « Lien WhatsApp » d'avant et
        celui qui part seul sur son WhatsApp (MND PAY) sont le même papier.

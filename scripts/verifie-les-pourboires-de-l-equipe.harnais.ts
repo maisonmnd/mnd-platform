@@ -421,7 +421,7 @@ dit('Encaissements y mene, sur le filtre Pourboires', true,
   enc.includes("{kind === 'pourboire' && voitLesPourboires && (\n              <Button size=\"sm\" variant=\"ghost\" data-lien=\"pourboires\" onClick={() => navigate('/pourboires')}>"));
 const tips = sansCommentaires(lis('src/shared/tips.ts'));
 dit('chaque part neuve porte l instant de son inscription', [true, true],
-  [/const inscritLe = new Date\(\)\.toISOString\(\);\n  const lignes: Tip\[\] = parts\.map\(\(p\) => \(\{[\s\S]{0,160}inscritLe,\n  \}\)\);/.test(tips),
+  [/const inscritLe = new Date\(\)\.toISOString\(\);\n  const lignes: Tip\[\] = parts\.map\(\(p\) => \(\{[\s\S]{0,240}inscritLe,\n  \}\)\);/.test(tips), /* 240 : l'identifiant dérivé de la pièce (25 décembre 2026) */
     /\.map\(\(l\) => \(\{ \.\.\.l, inscritLe: quand \}\)\)/.test(sansCommentaires(lis('src/apps/trone/shell/useReglementsEnLigne.ts')))]);
 
 console.log(ko === 0 ? '\nLes pourboires de l equipe tiennent.' : `\n${ko} controle(s) en echec.`);

@@ -112,9 +112,17 @@ export function addTipPartage(
 ): { staffId: string; amountXof: number }[] {
   const parts = repartirPourboire(montantXof, membres);
   if (!parts.length) return [];
+  /* UNE PIÈCE NE PARTAGE SON POURBOIRE QU'UNE FOIS — 25 décembre 2026 (audit
+     des encaissements, point 1) : `checkout` rejoué (reprise réseau, `onPayee`
+     rappelé) repartageait le même pourboire, chaque part sous un identifiant
+     neuf. La pièce nommée, la part de chacun porte un identifiant DÉRIVÉ
+     (`tp-<pièce>-<membre>`), que la base upserte sans doublon, et une pièce
+     qui a déjà ses parts n'en reçoit pas d'autres (la garde de
+     `pourboireAPartager`, la-piece-a-regler-pur, vaut désormais ici aussi). */
+  if (invoiceId && tipsStore.get().some((t) => t.invoiceId === invoiceId)) return [];
   const inscritLe = new Date().toISOString();
   const lignes: Tip[] = parts.map((p) => ({
-    id: `tp-${uid()}`, staffId: p.staffId, amountXof: p.amountXof, date, note,
+    id: invoiceId ? `tp-${invoiceId}-${p.staffId}` : `tp-${uid()}`, staffId: p.staffId, amountXof: p.amountXof, date, note,
     ...(invoiceId ? { invoiceId } : {}),
     inscritLe,
   }));

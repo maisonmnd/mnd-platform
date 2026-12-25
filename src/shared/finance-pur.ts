@@ -2,7 +2,7 @@
    Sortis de `finance.ts` (qui tire la synchronisation) pour la fonction
    serveur de l'Assistant Maison : « jamais d'envie ni de remise tant qu'un
    reste est dû ». `finance.ts` les réexporte, un seul juge. */
-import type { Invoice, InvoiceLine, InvoicePayment } from './finance';
+import type { CreditMovement, Invoice, InvoiceLine, InvoicePayment } from './finance';
 
 /** Ce que vaut UNE ligne, remises de ligne comprises — pourcentage d'abord,
     francs ensuite, jamais négatif. Une seule définition : trois écrans
@@ -49,3 +49,22 @@ export const invoiceRegleXof = (inv: Invoice): number =>
     en creux — il se traite ailleurs, il ne se soustrait pas ici. */
 export const invoiceResteXof = (inv: Invoice): number =>
   Math.max(0, invoiceTotal(inv) - invoiceRegleXof(inv));
+
+/** UN AVOIR NE SE CONSOMME QU'UNE FOIS PAR PIÈCE — 25 décembre 2026 (audit des
+    encaissements, point 1). Les trois chemins de la Caisse écrivaient l'usage
+    sous `uid()` : un encaissement rejoué (reprise réseau, `onPayee` rappelé)
+    débitait l'avoir deux fois tant que le solde le couvrait, car le garde
+    serveur `avoir_solde_suffisant` (0015) ne borne que le solde. L'usage porte
+    désormais l'identifiant DÉRIVÉ `usage-<pièce>`, que la base upserte sans
+    doublon, et un registre qui a déjà l'usage de cette pièce ne change pas.
+    Un usage sans pièce garde l'identifiant que l'appelant lui donne. */
+export function avecLUsageDAvoir(
+  prev: readonly CreditMovement[],
+  m: Omit<CreditMovement, 'id' | 'kind'> & { id?: string },
+): CreditMovement[] {
+  const id = m.invoiceId ? `usage-${m.invoiceId}` : m.id ?? `usage-${Math.random().toString(36).slice(2, 10)}`;
+  if (prev.some((x) => x.id === id || (x.kind === 'usage' && !!m.invoiceId && x.invoiceId === m.invoiceId))) return [...prev];
+  const { id: _sansId, ...reste } = m;
+  void _sansId;
+  return [...prev, { ...reste, id, kind: 'usage' }];
+}

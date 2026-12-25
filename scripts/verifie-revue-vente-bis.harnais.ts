@@ -221,8 +221,9 @@ const byId = new Map<string, Service>();
       && lAvoirDeLaVente({ soldeXof: 60_000, aPayerXof: 50_000, partsXof: 0, saisieStr: '60000' }).prisXof === 50_000,
     /\n\s*avoirXof: posAvoir > 0 \? posAvoir : undefined,\n/.test(caisse),
     /const recu = ceQueLeRendezVousRecoit\(\{ partNetteXof: partNette, acompteXof: acompteImpute, avoirXof: posAvoir \}\);/.test(caisse),
-    /* Trois écritures d'usage : la pièce neuve, la pièce reprise (Portes, V3), le reste d'une facture (Portes, V4). */
-    (caisse.match(/kind: 'usage', amountXof: posAvoir,/g) ?? []).length === 3,
+    /* Trois écritures d'usage : la pièce neuve, la pièce reprise (Portes, V3), le reste d'une facture (Portes, V4).
+       Depuis le 25 décembre 2026, chacune passe par `avecLUsageDAvoir` (finance-pur) : une fois par pièce. */
+    (caisse.match(/creditMovementsStore\.set\(\(prev\) => avecLUsageDAvoir\(prev, \{\s*branchId: branch\.id, holderType: posAccount\.type, holderId: posAccount\.id,\s*amountXof: posAvoir,/g) ?? []).length === 3,
     /payment: posCashDue > 0 \? methodeFinale : \(posAvoir > 0 \? 'Avoir' : methodeFinale\),/.test(caisse)
       /* Les parts et l'avoir règlent tout : le moyen de la première part (P6). */
       && /const methodeFinale: PaymentMethod = mndPay \? moyenDeLaPiece\(mndPay\) : partsReglentTout \? parts\[0\]\.methode : pay;/.test(caisse),

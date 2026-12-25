@@ -472,7 +472,7 @@ dit('IV.7 l avoir, une tuile (M12) : posAvoir une seule fois, plafonne au solde 
   [/const avoirDeLaVente = lAvoirDeLaVente\(\{ soldeXof: posAvoirBal, aPayerXof, partsXof, saisieStr: avoirStr \}\);\s*const posAvoir = estUnGenreDeV5\(genre\) \? 0 : avoirDeLaVente\.prisXof;/.test(CAISSE),
     /if \(t === 'avoir'\) \{ if \(avoirOuvert \|\| posAvoir > 0\) \{ setAvoirOuvert\(false\); setAvoirStr\('0'\); \} else \{ setAvoirOuvert\(true\); setAvoirStr\(String\(avoirMaxXof\)\); \} return; \}/.test(CAISSE),
     /setParts\(\(prev\) => \[\.\.\.prev, \{[^}]*methode: 'Avoir'/.test(CAISSE),
-    /kind: 'usage', amountXof: posAvoir, date: dateVente, forClientId: clientId \|\| undefined, invoiceId: inv\.id,/.test(CAISSE)]);
+    /avecLUsageDAvoir\(prev, \{\s*branchId: branch\.id, holderType: posAccount\.type, holderId: posAccount\.id,\s*amountXof: posAvoir, date: dateVente, forClientId: clientId \|\| undefined, invoiceId: inv\.id,/.test(CAISSE)]);
 dit('IV.8 la caisse et la date dites en clair, changees par la direction seule (D8) ; la capture ne date la vente que pour elle', [true, true, true, true],
   /* Sous le verrou d'une pièce émise pour le serveur (Portes, V2, contre-relecture du 10 décembre 2026), la date ne bouge plus non plus. */
   /* V5 (14 décembre 2026) : une carte cadeau se date du jour par son écrivain, la date ne se change pas pour elle. */

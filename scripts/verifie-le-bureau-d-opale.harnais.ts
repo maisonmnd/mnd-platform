@@ -1,0 +1,228 @@
+/* LE BUREAU D'OPALE, ÉPROUVÉ — 25 décembre 2026 (mission « Opale, pilotage
+   autonome des encaissements », phases C et F). Les sept états d'un dossier,
+   les sept boîtes, les gestes sûrs, ce qui attend la direction, le rapport du
+   soir, la relecture avant d'écrire. Aucun nom de cliente : des identifiants. */
+import {
+  BOITES, HORIZON_PAR_DEFAUT_JOURS, RATTRAPAGE_DU_RECU_PAR_DEFAUT_JOURS, PLAFOND_DE_REMISE_PCT,
+  comptesDesBoites, dossiersAValiderEnGroupe, dossiersDuBureau, etatDeLaTransmission, etatDuRendezVous, gesteDuBureauToujoursValable,
+  gestesSeule, prixEstSur, rapportDuSoir, remiseMaxPct, resteDeLaPiece, estElectronique,
+  type DossierDEncaissement, type FaitsDuBureau, type PieceDuBureau, type RdvDuBureau,
+} from '../src/shared/bureau-d-opale-pur';
+import type { FicheLue } from '../src/shared/cloture-du-jour-pur';
+
+let ko = 0;
+let n = 0;
+const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
+  n++;
+  /* Les montants dits portent une espace insécable (francsDits) : le banc les lit comme une espace. */
+  const lisse = (v: unknown) => JSON.stringify(v)?.replace(/\u00a0/g, ' ');
+  const ok = lisse(attendu) === lisse(obtenu);
+  if (!ok) ko++;
+  console.log(`${ok ? 'OK   ' : 'ÉCHEC'} ${nom}${ok ? '' : ` → ${JSON.stringify(obtenu)}\n       attendu ${JSON.stringify(attendu)}`}`);
+};
+const vrai = (nom: string, v: boolean) => dit(nom, true, v);
+
+/* Vendredi 25 décembre 2026, 14 h 00 à Cotonou (13 h 00 UTC). */
+const MAINTENANT = Date.parse('2026-12-25T13:00:00.000Z');
+const AUJ = '2026-12-25';
+const fiches: FicheLue[] = [
+  { id: 'c1', nom: 'Cliente Une', aUnNumero: true },
+  { id: 'c2', nom: 'Cliente Deux', aUnNumero: true, prixConvenus: true },
+  { id: 'c3', nom: 'Cliente Trois', aUnNumero: false },
+  { id: 'c4', nom: 'Cliente Quatre', aUnNumero: true, sansPapiersWa: true },
+];
+const rdv = (o: Partial<RdvDuBureau> & { id: string }): RdvDuBureau => ({
+  branchId: 'b1', clientId: 'c1', date: '2026-12-20', time: '09:00', dureeMin: 120, status: 'honoré', prixXof: 45_000, prixFige: true, ...o,
+});
+const piece = (o: Partial<PieceDuBureau> & { id: string }): PieceDuBureau => ({
+  branchId: 'b1', kind: 'facture', number: `MND-${o.id}`, clientId: 'c1', date: '2026-12-20', status: 'payée',
+  lines: [{ qty: 1, unitXof: 45_000 }], globalDiscountPct: 0,
+  payments: [{ id: `ip-${o.id}`, date: '2026-12-20', amountXof: 45_000, method: 'Espèces' }],
+  ...o,
+});
+const faits = (o: Partial<FaitsDuBureau>): FaitsDuBureau => ({ aujourdhui: AUJ, maintenantMs: MAINTENANT, branchId: 'b1', rdvs: [], pieces: [], fiches, ...o });
+const un = (f: Partial<FaitsDuBureau>): DossierDEncaissement | undefined => dossiersDuBureau(faits(f))[0];
+const etats = (d?: DossierDEncaissement) => d && Object.values(d.etats);
+
+/* ── ① L'ÉTAT DU RENDEZ-VOUS À L'INSTANT ──────────────────────────────── */
+{
+  const base = { aujourdhui: AUJ, maintenantMs: MAINTENANT };
+  dit('annulé → annule ; absente → absente ; honoré → honore', ['annule', 'absente', 'honore'],
+    [etatDuRendezVous(rdv({ id: 'a', status: 'annulé' }), base), etatDuRendezVous(rdv({ id: 'a', status: 'annulé', absente: { le: 'x' } }), base), etatDuRendezVous(rdv({ id: 'a' }), base)]);
+  dit('aujourd hui 15 h, confirmé → a-venir ; 13 h de 2 h → en-cours ; 10 h de 2 h → passe-sans-etat', ['a-venir', 'en-cours', 'passe-sans-etat'], [
+    etatDuRendezVous(rdv({ id: 'a', status: 'confirmé', date: AUJ, time: '15:00' }), base),
+    etatDuRendezVous(rdv({ id: 'a', status: 'confirmé', date: AUJ, time: '13:00' }), base),
+    etatDuRendezVous(rdv({ id: 'a', status: 'confirmé', date: AUJ, time: '10:00' }), base),
+  ]);
+  dit('hier confirmé → passé ; demain → à venir', ['passe-sans-etat', 'a-venir'],
+    [etatDuRendezVous(rdv({ id: 'a', status: 'confirmé', date: '2026-12-24', time: '18:00' }), base), etatDuRendezVous(rdv({ id: 'a', status: 'confirmé', date: '2026-12-26', time: '08:30' }), base)]);
+  dit('un rendez-vous à venir ou en cours ne fait pas de dossier', 0, dossiersDuBureau(faits({ rdvs: [rdv({ id: 'a', status: 'confirmé', date: AUJ, time: '15:00' }), rdv({ id: 'b', status: 'confirmé', date: AUJ, time: '13:00' })] })).length);
+}
+
+/* ── ② PASSÉ SANS ÉTAT : la question à l'équipe, ou Grenat seul ────────── */
+{
+  const d = un({ rdvs: [rdv({ id: 'r1', status: 'confirmé', date: '2026-12-22', time: '10:00' })] });
+  dit('passé sans état, rien reçu : boîte « attend », geste « demander à l équipe », décision « venue »', ['attend', 'demander-a-l-equipe', 'venue', 'enc:rdv:r1'], [d?.boite, d?.gesteSur?.genre, d?.decision?.genre, d?.reference]);
+  dit('... ses sept états', ['passe-sans-etat', 'prevues', 'absent', 'aucune', 'rien', 'sans-objet', 'sans-objet'], etats(d));
+  dit('... l argent en jeu : le prix du rendez-vous ; priorité = 3 jours + 4 points', [45_000, 3 + 5], [d?.argentXof, d?.priorite]);
+  const demande = un({ rdvs: [rdv({ id: 'r1', status: 'confirmé', date: '2026-12-22', time: '10:00' })], demandes: [{ rdvId: 'r1', le: '2026-12-22T18:00:00Z' }] });
+  dit('la question posée : plus de geste, le dossier attend la réponse', ['attend', undefined, 'La question est posée à l’équipe ; Opale attend sa réponse.'], [demande?.boite, demande?.gesteSur, demande?.proposition]);
+  vrai('... et le dossier dit quand elle a été posée', !!demande?.trouve.some((t) => t.includes('2026-12-22')));
+  const repondu = un({ rdvs: [rdv({ id: 'r1', status: 'confirmé', date: '2026-12-22', time: '10:00' })], demandes: [{ rdvId: 'r1', le: '2026-12-22T18:00:00Z', reponse: 'venue', repondueLe: '2026-12-22T18:30:00Z' }] });
+  dit('la réponse « venue » : prêt (la main l applique), proposition honoré puis facture', ['pret', 'Passer honoré, puis préparer la facture.'], [repondu?.boite, repondu?.proposition]);
+  dit('la réponse « absente »', 'Noter absente.', un({ rdvs: [rdv({ id: 'r1', status: 'confirmé', date: '2026-12-22', time: '10:00' })], demandes: [{ rdvId: 'r1', le: 'x', reponse: 'absente' }] })?.proposition);
+  const regle = un({ rdvs: [rdv({ id: 'r2', status: 'confirmé', date: '2026-12-22', time: '10:00', payments: [{ id: 'p', amountXof: 45_000, method: 'Espèces', date: '2026-12-22' }] })] });
+  dit('réglé en entier, encore confirmé : prêt, Grenat le passe honoré seul', ['pret', 'passer-honore', 'honore:r2', 'complet'], [regle?.boite, regle?.gesteSur?.genre, regle?.gesteSur?.cle, regle?.etats.paiement]);
+  const partiel = un({ rdvs: [rdv({ id: 'r3', status: 'confirmé', date: '2026-12-22', time: '10:00', payments: [{ id: 'p', amountXof: 20_000, method: 'Espèces', date: '2026-12-22' }] })] });
+  dit('réglé en partie, sans état : attend quand même l équipe ; l argent en jeu est le reste', ['attend', 25_000, 'partiel'], [partiel?.boite, partiel?.argentXof, partiel?.etats.paiement]);
+}
+
+/* ── ③ HONORÉ SANS FACTURE : émettre au prix sûr, ou trancher ──────────── */
+{
+  const d = un({ rdvs: [rdv({ id: 'h1' })] });
+  dit('honoré sans facture, prix figé : prêt, « émettre la facture » à 45 000 F', ['pret', 'emettre-la-facture', 45_000, 'facture:h1'], [d?.boite, d?.gesteSur?.genre, d?.gesteSur?.genre === 'emettre-la-facture' ? d.gesteSur.montantXof : null, d?.gesteSur?.cle]);
+  dit('... ses états : honoré, déclarées, ticket prêt, aucune facture', ['honore', 'declarees', 'pret', 'aucune', 'rien', 'sans-objet', 'sans-objet'], etats(d));
+  vrai('... la proposition dit le montant', !!d?.proposition.replace(/\u00a0/g, ' ').includes('45 000'));
+  const convenu = un({ rdvs: [rdv({ id: 'h2', clientId: 'c2', prixFige: false })] });
+  dit('prix relu du tarif chez une cliente à prix convenus : arbitrage, décision « prix », deux options', ['arbitrage', 'prix', 2, 'douteux'], [convenu?.boite, convenu?.decision?.genre, convenu?.decision?.genre === 'prix' ? convenu.decision.options.length : 0, convenu?.etats.ticket]);
+  const figeConvenu = un({ rdvs: [rdv({ id: 'h2b', clientId: 'c2', prixFige: true })] });
+  dit('... mais un prix FIGÉ chez elle est sûr', 'pret', figeConvenu?.boite);
+  const deuxRemises = un({ rdvs: [rdv({ id: 'h3', discountPct: 10, codeOffre: 'ROSE15' })] });
+  dit('deux remises (code et main) : arbitrage', ['arbitrage', true], [deuxRemises?.boite, !!deuxRemises?.trouve.some((t) => t.startsWith('deux remises'))]);
+  const forte = un({ rdvs: [rdv({ id: 'h4', discountPct: 60 })] });
+  dit('remise de 60 % : arbitrage, au-delà de 49 %', ['arbitrage', `remise de 60 %, au-delà de ${PLAFOND_DE_REMISE_PCT} %`], [forte?.boite, forte?.trouve[0]]);
+  dit('remiseMaxPct lit l ensemble et les lignes', 30, remiseMaxPct(rdv({ id: 'x', discountPct: 10, remisesLignes: [null, { pct: 30 }] })));
+  dit('prixEstSur : inconnu', ['prix inconnu'], prixEstSur(rdv({ id: 'x', prixXof: undefined })).pourquoi);
+  dit('honoré sans prix ni argent (une séance de suite, un geste) : pas de dossier', 0, dossiersDuBureau(faits({ rdvs: [rdv({ id: 'h5', prixXof: 0 })] })).length);
+  dit('tranché par la direction (sans-facture:h1) : plus de dossier', 0, dossiersDuBureau(faits({ rdvs: [rdv({ id: 'h1' })], decisions: [{ cle: 'sans-facture:h1' }] })).length);
+  const recu = un({ rdvs: [rdv({ id: 'h6', payments: [{ id: 'p', amountXof: 45_000, method: 'MTN MoMo', date: '2026-12-20' }] })] });
+  dit('honoré sans facture, déjà réglé au Carnet : prêt à émettre, paiement complet, l argent reçu dit', ['pret', 'complet', true], [recu?.boite, recu?.etats.paiement, !!recu?.trouve.some((t) => t.includes('déjà reçus'))]);
+}
+
+/* ── ④ L'ORPHELINE : relier quand un seul candidat ─────────────────────── */
+{
+  const d = un({ rdvs: [rdv({ id: 'o1' })], pieces: [piece({ id: 'p1' })] });
+  dit('une facture du même jour, même cliente, même prix, reliée à rien : prêt, « relier la pièce »', ['pret', 'relier-la-piece', 'p1', 'MND-p1'], [d?.boite, d?.gesteSur?.genre, d?.gesteSur?.genre === 'relier-la-piece' ? d.gesteSur.pieceId : null, d?.numero]);
+  dit('... un seul dossier : la pièce reliée ne fait pas le sien', 1, dossiersDuBureau(faits({ rdvs: [rdv({ id: 'o1' })], pieces: [piece({ id: 'p1' })] })).length);
+  const deux = dossiersDuBureau(faits({ rdvs: [rdv({ id: 'o2' })], pieces: [piece({ id: 'p1' }), piece({ id: 'p2' })] }));
+  dit('deux candidates : arbitrage « quelle facture est la sienne »', ['arbitrage', 'trancher', 2], [deux[0]?.boite, deux[0]?.decision?.genre, deux[0]?.trouve.length]);
+  const autrePrix = un({ rdvs: [rdv({ id: 'o3' })], pieces: [piece({ id: 'p1', lines: [{ qty: 1, unitXof: 40_000 }], payments: [{ id: 'x', amountXof: 40_000, method: 'Espèces', date: '2026-12-20' }] })] });
+  dit('une pièce à un autre prix n est pas candidate : le rendez-vous est prêt à facturer', ['pret', 'emettre-la-facture'], [autrePrix?.boite, autrePrix?.gesteSur?.genre]);
+}
+
+/* ── ⑤ HONORÉ AVEC SA FACTURE : paiement, transmission, contradictions ─── */
+{
+  const soldee = un({ rdvs: [rdv({ id: 'f1', invoiceId: 'p1', payments: [{ id: 'ip-p1', amountXof: 45_000, method: 'Espèces', date: '2026-12-20' }] })], pieces: [piece({ id: 'p1', whatsapp: { partieLe: '2026-12-20T12:00:00Z' } })] });
+  dit('soldée et transmise : fait', ['fait', 'honore', 'figees', 'fige', 'soldee', 'complet', 'sans-objet', 'transmise'], [soldee?.boite, ...(etats(soldee) ?? [])]);
+  const recuPasParti = un({ rdvs: [rdv({ id: 'f2', invoiceId: 'p2', payments: [{ id: 'ip-p2', amountXof: 45_000, method: 'Espèces', date: '2026-12-20' }] })], pieces: [piece({ id: 'p2' })] });
+  dit('soldée il y a 5 jours, reçu pas parti : prêt, le reçu part par la salle', ['pret', 'envoyer-le-papier', 'recu', 'a-transmettre'], [recuPasParti?.boite, recuPasParti?.gesteSur?.genre, recuPasParti?.gesteSur?.genre === 'envoyer-le-papier' ? recuPasParti.gesteSur.papier : null, recuPasParti?.etats.transmission]);
+  const vieux = un({ rdvs: [rdv({ id: 'f3', date: '2026-12-01', invoiceId: 'p3', payments: [{ id: 'ip-p3', amountXof: 45_000, method: 'Espèces', date: '2026-12-01' }] })], pieces: [piece({ id: 'p3', date: '2026-12-01', payments: [{ id: 'ip-p3', date: '2026-12-01', amountXof: 45_000, method: 'Espèces' }] })] });
+  dit(`réglée il y a 24 jours (> ${RATTRAPAGE_DU_RECU_PAR_DEFAUT_JOURS}) : le reçu attend son oui, boîte « à transmettre »`, ['a-transmettre', 'a-autoriser', 'autoriser-le-papier', 'recu'], [vieux?.boite, vieux?.etats.transmission, vieux?.decision?.genre, vieux?.gesteSur?.genre === 'envoyer-le-papier' ? vieux.gesteSur.papier : null]);
+  const nonReglee = un({ rdvs: [rdv({ id: 'f4', invoiceId: 'p4', payments: [] })], pieces: [piece({ id: 'p4', status: 'envoyée', payments: [] })] });
+  dit('émise non réglée, pas partie : « à transmettre » sur son oui (règle du 14 novembre), 45 000 dus', ['a-transmettre', 'facture', 45_000, 'emise', 'rien'], [nonReglee?.boite, nonReglee?.gesteSur?.genre === 'envoyer-le-papier' ? nonReglee.gesteSur.papier : null, nonReglee?.argentXof, nonReglee?.etats.facture, nonReglee?.etats.paiement]);
+  const transmiseDue = un({ rdvs: [rdv({ id: 'f5', invoiceId: 'p5', payments: [{ id: 'ip-p5', amountXof: 20_000, method: 'Espèces', date: '2026-12-20' }] })], pieces: [piece({ id: 'p5', status: 'envoyée', payments: [{ id: 'ip-p5', date: '2026-12-20', amountXof: 20_000, method: 'Espèces' }], whatsapp: { partieLe: '2026-12-20T12:00:00Z' } })] });
+  dit('transmise, 25 000 restent : solde à recouvrer, paiement partiel', ['a-recouvrer', 25_000, 'partiel', 'transmise'], [transmiseDue?.boite, transmiseDue?.argentXof, transmiseDue?.etats.paiement, transmiseDue?.etats.transmission]);
+  const sansNumero = un({ rdvs: [rdv({ id: 'f6', clientId: 'c3', invoiceId: 'p6', payments: [{ id: 'ip-p6', amountXof: 45_000, method: 'Espèces', date: '2026-12-20' }] })], pieces: [piece({ id: 'p6', clientId: 'c3' })] });
+  dit('sans numéro sur sa fiche : transmission exceptée, dossier fait', ['fait', 'exceptee'], [sansNumero?.boite, sansNumero?.etats.transmission]);
+  const sansPapiers = un({ rdvs: [rdv({ id: 'f7', clientId: 'c4', invoiceId: 'p7', payments: [{ id: 'ip-p7', amountXof: 45_000, method: 'Espèces', date: '2026-12-20' }] })], pieces: [piece({ id: 'p7', clientId: 'c4' })] });
+  dit('« pas de papiers par WhatsApp » : exceptée', 'exceptee', sansPapiers?.etats.transmission);
+  const enSalle = un({ rdvs: [rdv({ id: 'f8', invoiceId: 'p8', payments: [{ id: 'ip-p8', amountXof: 45_000, method: 'Espèces', date: '2026-12-20' }] })], pieces: [piece({ id: 'p8' })], envois: [{ id: 'env-piece-p8', type: 'papier-de-la-piece', statut: 'en-attente', invoiceId: 'p8' }] });
+  dit('papier déjà en salle : transmise (en route), rien à faire', ['fait', 'transmise'], [enSalle?.boite, enSalle?.etats.transmission]);
+  const prixDiff = un({ rdvs: [rdv({ id: 'f9', invoiceId: 'p9', prixXof: 50_000, payments: [{ id: 'ip-p9', amountXof: 45_000, method: 'Espèces', date: '2026-12-20' }] })], pieces: [piece({ id: 'p9' })] });
+  dit('prix différent entre le Carnet et la pièce : arbitrage', ['arbitrage', 'Prix différent : 50 000 F au rendez-vous, 45 000 F sur MND-p9'], [prixDiff?.boite, prixDiff?.probleme]);
+  const argentDiff = un({ rdvs: [rdv({ id: 'f10', invoiceId: 'p10', payments: [] })], pieces: [piece({ id: 'p10' })] });
+  dit('argent différent (0 au Carnet, 45 000 sur la pièce) : arbitrage « le Carnet ou la facture ? »', ['arbitrage', 'Le Carnet ou la facture ?'], [argentDiff?.boite, argentDiff?.decision?.dit]);
+  dit('... tranché (argent:f10) : le dossier passe au suivant (ici fait, reçu de 5 jours à envoyer → prêt)', 'pret', un({ rdvs: [rdv({ id: 'f10', invoiceId: 'p10', payments: [] })], pieces: [piece({ id: 'p10' })], decisions: [{ cle: 'argent:f10' }] })?.boite);
+  const deuxFactures = un({ rdvs: [rdv({ id: 'f11' })], pieces: [piece({ id: 'p11', apptId: 'f11' }), piece({ id: 'p12', apptId: 'f11' })] });
+  dit('deux factures pour un rendez-vous : arbitrage, facture « plusieurs »', ['arbitrage', 'plusieurs', '2 factures pour un seul rendez-vous'], [deuxFactures?.boite, deuxFactures?.etats.facture, deuxFactures?.probleme]);
+  const brouillon = un({ rdvs: [rdv({ id: 'f12', invoiceId: 'p13', payments: [] })], pieces: [piece({ id: 'p13', status: 'brouillon', payments: [] })] });
+  dit('brouillon au prix sûr : prêt, « émettre la facture » (la terminer)', ['pret', 'emettre-la-facture', 'brouillon'], [brouillon?.boite, brouillon?.gesteSur?.genre, brouillon?.etats.facture]);
+  const signale = un({ rdvs: [rdv({ id: 'f13', invoiceId: 'p14', payments: [] })], pieces: [piece({ id: 'p14', status: 'envoyée', payments: [], signales: [{ id: 's1', pieceId: 'p14', amountXof: 45_000, method: 'MTN MoMo', reference: 'ABC' }] })] });
+  dit('un versement signalé : « paiement à vérifier », la capture ne suffit pas', ['a-verifier', 'a-verifier', 'verifier-le-paiement', 45_000], [signale?.boite, signale?.etats.paiement, signale?.decision?.genre, signale?.argentXof]);
+  const trop = un({ rdvs: [rdv({ id: 'f14', invoiceId: 'p15', payments: [{ id: 'ip-p15', amountXof: 50_000, method: 'Espèces', date: '2026-12-20' }] })], pieces: [piece({ id: 'p15', payments: [{ id: 'ip-p15', date: '2026-12-20', amountXof: 50_000, method: 'Espèces' }] })] });
+  dit('plus reçu que facturé : arbitrage', ['arbitrage', 'trop-percu'], [trop?.boite, trop?.etats.paiement]);
+  const electronique = un({ rdvs: [rdv({ id: 'f15', invoiceId: 'p16', payments: [{ id: 'kkia-1', amountXof: 45_000, method: 'KkiaPay, en ligne', date: '2026-12-20' }] })], pieces: [piece({ id: 'p16', payments: [{ id: 'kkia-1', date: '2026-12-20', amountXof: 45_000, method: 'KkiaPay, en ligne' }], whatsapp: { partieLe: 'x' } })] });
+  dit('argent électronique sur sa pièce : rapproché ; espèces : sans objet', ['rapproche', 'sans-objet'], [electronique?.etats.rapprochement, soldee?.etats.rapprochement]);
+  dit('estElectronique', [true, true, false, false], [estElectronique({ method: 'MTN MoMo' }), estElectronique({ method: 'Carte' }), estElectronique({ method: 'Espèces' }), estElectronique({ method: 'Acompte' })]);
+}
+
+/* ── ⑥ ANNULÉ AVEC DE L'ARGENT ─────────────────────────────────────────── */
+{
+  dit('annulé sans argent : rien', 0, dossiersDuBureau(faits({ rdvs: [rdv({ id: 'x1', status: 'annulé' })] })).length);
+  const acompte = un({ rdvs: [rdv({ id: 'x2', status: 'annulé', depositXof: 10_000, depositConfirmed: true })] });
+  dit('annulé, acompte reçu : arbitrage « que devient cet argent ? »', ['arbitrage', 10_000, 'Annulé, 10 000 F reçus'], [acompte?.boite, acompte?.argentXof, acompte?.probleme]);
+  dit('... tranché (acompte:x2) : rien', 0, dossiersDuBureau(faits({ rdvs: [rdv({ id: 'x2', status: 'annulé', depositXof: 10_000, depositConfirmed: true })], decisions: [{ cle: 'acompte:x2' }] })).length);
+}
+
+/* ── ⑦ PIÈCES SANS RENDEZ-VOUS, DEVIS, COLLECTES ───────────────────────── */
+{
+  const libre = un({ pieces: [piece({ id: 'v1', status: 'envoyée', payments: [] })] });
+  dit('vente libre émise non réglée : à transmettre sur son oui, sans rendez-vous', ['a-transmettre', 'sans-rendez-vous', 'enc:piece:v1', 'piece'], [libre?.boite, libre?.etats.rendezVous, libre?.reference, libre?.genre]);
+  const libreSoldee = un({ pieces: [piece({ id: 'v2' })] });
+  dit('vente libre soldée, reçu de 5 jours pas parti : prêt', ['pret', 'envoyer-le-papier'], [libreSoldee?.boite, libreSoldee?.gesteSur?.genre]);
+  dit('vente libre soldée et transmise : rien', 0, dossiersDuBureau(faits({ pieces: [piece({ id: 'v3', whatsapp: { partieLe: 'x' } })] })).length);
+  const brouillonLibre = un({ pieces: [piece({ id: 'v4', status: 'brouillon', payments: [] })] });
+  dit('un brouillon oublié : attend « terminer ou effacer ? »', ['attend', 'Terminer ou effacer ?'], [brouillonLibre?.boite, brouillonLibre?.decision?.dit]);
+  const devis = un({ pieces: [piece({ id: 'd1', kind: 'devis', number: 'MND-D-1', status: 'acceptée', payments: [] })] });
+  dit('devis accepté sans rendez-vous : attend « poser le rendez-vous ? »', ['attend', 'devis', 'enc:devis:d1', 'Devis accepté sans rendez-vous', 45_000], [devis?.boite, devis?.genre, devis?.reference, devis?.probleme, devis?.argentXof]);
+  dit('devis accepté dont le rendez-vous existe (apptId) : rien', 0, dossiersDuBureau(faits({ pieces: [piece({ id: 'd2', kind: 'devis', status: 'acceptée', apptId: 'r', payments: [] })], rdvs: [rdv({ id: 'r', status: 'confirmé', date: '2027-01-10' })] })).filter((d) => d.genre === 'devis').length);
+  dit('devis accepté dont le rendez-vous le nomme (devisId) : rien', 0, dossiersDuBureau(faits({ pieces: [piece({ id: 'd3', kind: 'devis', status: 'acceptée', payments: [] })], rdvs: [{ ...rdv({ id: 'r', status: 'confirmé', date: '2027-01-10' }), devisId: 'd3' } as RdvDuBureau] })).filter((d) => d.genre === 'devis').length);
+  dit('devis envoyé ou refusé : pas un dossier du bureau', 0, dossiersDuBureau(faits({ pieces: [piece({ id: 'd4', kind: 'devis', status: 'envoyée', payments: [] }), piece({ id: 'd5', kind: 'devis', status: 'refusée', payments: [] })] })).length);
+  const collecte = dossiersDuBureau(faits({ collectes: [{ id: 'k1', montantXof: 25_000, moyen: 'MTN MoMo', le: '2026-12-23T10:00:00Z', clientId: 'c1', reference: 'MP123' }], pieces: [piece({ id: 'p5', status: 'envoyée', payments: [{ id: 'ip-p5', date: '2026-12-20', amountXof: 20_000, method: 'Espèces' }] })] })).find((d) => d.reference === 'enc:collecte:k1');
+  dit('collecte sans pièce : à vérifier, « sur quelle pièce ? », la candidate au même reste nommée, jamais rangée seule', ['a-verifier', 'ranger-la-collecte', 'a-rapprocher', true, true],
+    [collecte?.boite, collecte?.decision?.genre, collecte?.etats.rapprochement, !!collecte?.trouve.some((t) => t.includes('MND-p5')), !!collecte?.proposition.includes('votre oui')]);
+  const inconnue = un({ collectes: [{ id: 'k2', montantXof: 25_000, moyen: 'MTN MoMo', le: '2026-12-23T10:00:00Z' }] });
+  vrai('collecte d une payeuse non identifiée : dit', !!inconnue?.trouve[0].includes('payeuse non identifiée'));
+}
+
+/* ── ⑧ L'HORIZON, LA BRANCHE, L'ORDRE ──────────────────────────────────── */
+{
+  dit(`un rendez-vous de plus de ${HORIZON_PAR_DEFAUT_JOURS} jours ne fait pas de dossier`, 0, dossiersDuBureau(faits({ rdvs: [rdv({ id: 'z', date: '2026-07-01' })] })).length);
+  dit('... sauf réglage de l horizon', 1, dossiersDuBureau(faits({ rdvs: [rdv({ id: 'z', date: '2026-07-01' })], horizonJours: 365 })).length);
+  dit('un reste dû n a pas d horizon', 'a-recouvrer', un({ pieces: [piece({ id: 'z2', date: '2026-01-10', status: 'envoyée', payments: [], whatsapp: { partieLe: 'x' } })] })?.boite);
+  dit('une autre maison : rien', 0, dossiersDuBureau(faits({ rdvs: [rdv({ id: 'z3', branchId: 'b2' })] })).length);
+  const liste = dossiersDuBureau(faits({ rdvs: [rdv({ id: 'a', date: '2026-12-24' }), rdv({ id: 'b', date: '2026-12-01' }), rdv({ id: 'c', date: '2026-12-24', prixXof: 300_000 })] }));
+  dit('l ordre : la priorité d abord (le plus vieux, le plus d argent)', ['enc:rdv:c', 'enc:rdv:b', 'enc:rdv:a'], liste.map((d) => d.reference));
+  dit('le journal du bureau se lit par dossier, dans l ordre', ['hier : demandé', 'ce matin : relancé'], un({ rdvs: [rdv({ id: 'a' })], faits: [{ reference: 'enc:rdv:a', le: '2026-12-25T06:00:00Z', dit: 'ce matin : relancé' }, { reference: 'enc:rdv:a', le: '2026-12-24T18:00:00Z', dit: 'hier : demandé' }] })?.fait);
+}
+
+/* ── ⑨ LES BOÎTES, LE LOT, LES GESTES SEULE, LE RAPPORT ────────────────── */
+{
+  const tout = dossiersDuBureau(faits({
+    rdvs: [
+      rdv({ id: 'h1' }),                                                                                                   // prêt : émettre
+      rdv({ id: 'r1', status: 'confirmé', date: '2026-12-22', time: '10:00' }),                                            // attend : demander
+      rdv({ id: 'h4', discountPct: 60 }),                                                                                  // arbitrage
+      rdv({ id: 'f2', invoiceId: 'p2', payments: [{ id: 'ip-p2', amountXof: 45_000, method: 'Espèces', date: '2026-12-20' }] }), // prêt : reçu
+      rdv({ id: 'f4', invoiceId: 'p4', payments: [] }),                                                                    // à transmettre
+    ],
+    pieces: [piece({ id: 'p2' }), piece({ id: 'p4', status: 'envoyée', payments: [] }), piece({ id: 'z2', date: '2026-10-10', status: 'envoyée', payments: [], whatsapp: { partieLe: 'x' } })],
+    collectes: [{ id: 'k1', montantXof: 25_000, moyen: 'MTN MoMo', le: '2026-12-23T10:00:00Z' }],
+  }));
+  dit('sept boîtes, dans l ordre de la charte', BOITES.map((b) => b.k), comptesDesBoites(tout).map((c) => c.boite));
+  dit('les comptes', [0, 2, 1, 1, 1, 1, 1], comptesDesBoites(tout).map((c) => c.n));
+  dit('l argent des boîtes : à transmettre 45 000, à recouvrer 45 000, à vérifier 25 000', [45_000, 45_000, 25_000], [comptesDesBoites(tout)[5].argentXof, comptesDesBoites(tout)[6].argentXof, comptesDesBoites(tout)[4].argentXof]);
+  dit('le lot à valider d un oui : les deux prêts à geste sûr', ['enc:rdv:f2', 'enc:rdv:h1'], dossiersAValiderEnGroupe(tout).map((d) => d.reference).sort());
+  dit('ce qu Opale fait seule, émission en carte : le reçu, et la question à l équipe ; jamais la facture non réglée', ['demander-a-l-equipe', 'envoyer-le-papier'], gestesSeule(tout, { emissionSeule: false }).map((g) => g.genre).sort());
+  dit('... émission « seule » accordée par la charte : la facture s émet aussi', ['demander-a-l-equipe', 'emettre-la-facture', 'envoyer-le-papier'], gestesSeule(tout, { emissionSeule: true }).map((g) => g.genre).sort());
+  vrai('... et la facture non réglée (règle du 14 novembre) ne part jamais seule', !gestesSeule(tout, { emissionSeule: true }).some((g) => g.genre === 'envoyer-le-papier' && g.papier === 'facture'));
+  dit('le rapport du soir : des nombres, jamais un nom', 'Bureau d’Opale : 3 gestes faits aujourd’hui, 2 dossiers prêts à valider, 1 arbitrage, 1 attend une réponse, 1 paiement à vérifier (25 000 F), 1 papier à transmettre sur votre oui, 1 solde à recouvrer (45 000 F).', rapportDuSoir(tout, 3));
+  dit('rien à dire', 'Bureau d’Opale : tout est en ordre.', rapportDuSoir([], 0));
+  vrai('aucun nom de fiche dans le rapport', !/Cliente/.test(rapportDuSoir(tout, 0)));
+}
+
+/* ── ⑩ RELIRE AVANT D'ÉCRIRE ───────────────────────────────────────────── */
+{
+  const f = faits({ rdvs: [rdv({ id: 'h1' })] });
+  const g = dossiersDuBureau(f)[0].gesteSur!;
+  vrai('le geste vaut sur les faits qui l ont fait naître', gesteDuBureauToujoursValable(g, f));
+  vrai('... plus quand la facture est apparue entre-temps', !gesteDuBureauToujoursValable(g, faits({ rdvs: [rdv({ id: 'h1', invoiceId: 'p1' })], pieces: [piece({ id: 'p1' })] })));
+  vrai('... plus quand la direction a tranché', !gesteDuBureauToujoursValable(g, faits({ rdvs: [rdv({ id: 'h1' })], decisions: [{ cle: 'sans-facture:h1' }] })));
+  const t = etatDeLaTransmission(piece({ id: 'p' }), { fiche: fiches[0], envois: [], aujourdhui: AUJ, rattrapageJours: 7 });
+  dit('etatDeLaTransmission : le reçu de 5 jours part', ['a-transmettre', 'recu'], [t.etat, t.papier]);
+  dit('resteDeLaPiece : « payée » sans versement écrit vaut soldée (lecture ancienne) ; émise sans versement, tout reste', [0, 0, 45_000, 20_000],
+    [resteDeLaPiece(piece({ id: 'p' })), resteDeLaPiece(piece({ id: 'p', payments: [] })), resteDeLaPiece(piece({ id: 'p', status: 'envoyée', payments: [] })), resteDeLaPiece(piece({ id: 'p', status: 'envoyée', payments: [{ id: 'v', date: '2026-12-20', amountXof: 25_000, method: 'Espèces' }] }))]);
+}
+
+console.log(`\n${n - ko}/${n} vérifications tiennent.`);
+process.exit(ko ? 1 : 0);
