@@ -3502,7 +3502,7 @@ const regles: Regle[] = [
       /* 8. Le serveur : le bareme du site, la marge, le Juste Prix sur l Atelier seul, la longueur. */
       const fn = lf(lit(F_AUTO));
       vrai('la fonction lit le bareme et la tete des fiches', fn.includes('return { lignes, agenda, tarif: tarifDesDocuments(docs) };')
-        && fn.includes(".select('id, locks:data->lockCount, longueur:data->>longueur, marge:data->margeCalibre, coef:data->priceCoef, fixes:data->prixFixes')")
+        && fn.includes(".select('id, locks:data->lockCount, longueur:data->>longueur, marge:data->margeCalibre, coef:data->priceCoef, fixes:data->prixFixes, tenus:data->prixTenus')")
         && fn.includes('...depend(s.id),') && fn.includes('...(prixDe ? { prixDe, paliers } : {}),'));
       const a = fn.indexOf('/* ⟨prix-calibre⟩ */');
       const b = fn.indexOf('/* ⟨/prix-calibre⟩ */');
