@@ -39,7 +39,7 @@
    L'horloge est figée au vendredi 18 décembre 2026, 10 h à Cotonou. Toutes les
    données sont inventées. */
 import { createServer } from 'node:http';
-import { readFileSync, existsSync, mkdtempSync, writeFileSync, mkdirSync, rmSync, statSync, renameSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, mkdtempSync, writeFileSync, mkdirSync, rmSync, statSync, renameSync } from 'node:fs';
 import { spawn, execSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -225,6 +225,8 @@ ws.addEventListener('message', (e) => {
 });
 await cdp('Runtime.enable');
 await cdp('Page.enable');
+/* Les téléchargements tombent dans le dossier des captures quand il y en a un (25 décembre 2026) : le PDF d'une proposition s'y retrouve, preuve qu'il s'écrit et papier à montrer. */
+if (captures) await cdp('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: path.resolve(captures) });
 await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
 await cdp('Emulation.setTimezoneOverride', { timezoneId: 'Africa/Porto-Novo' });
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
@@ -959,6 +961,10 @@ await photo('rubis-23-les-quatre-voies');
 dit('chaque voie porte son bouton « PDF »', (await evalue(`[...document.querySelectorAll('[data-rubis-marche] button')].filter((b) => b.textContent.trim() === 'PDF').length`)) === 4, '');
 dit('« PDF » sur la reparation complete s ouvre sans erreur', await evalue(`(() => { const b = [...document.querySelectorAll('[data-rubis-marche="Réparation complète"] button')].find((x) => x.textContent.trim() === 'PDF'); if (b) b.click(); return !!b; })()`));
 await attend(1500);
+if (captures) {
+  const pdfEcrit = await (async () => { for (let t = 0; t < 8000; t += 250) { const f = readdirSync(captures).find((n) => /^Proposition-2.*\.pdf$/.test(n)); if (f && readFileSync(path.join(captures, f)).subarray(0, 4).toString() === '%PDF') return f; await attend(250); } return null; })();
+  dit('le PDF « Proposition-2 » est ecrit dans le dossier des captures', !!pdfEcrit, pdfEcrit ?? '');
+}
 await photo('rubis-24-les-quatre-voies-telephone', 390, 844, true);
 dit('elle prend le nouveau depart', await evalue(`(() => { const b = [...document.querySelectorAll('[data-rubis-marche="Nouveau départ"] button')].find((x) => /Elle prend celle-ci/.test(x.textContent)); if (b) b.click(); return !!b; })()`));
 await attend(800);
