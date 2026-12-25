@@ -61,7 +61,14 @@ Ne jamais chercher la clé ailleurs.
    qui a passé 0109, depuis le 18 novembre 2026).
 3. **Secrets**, s'il y en a.
 4. **Fonctions.** Le rapport doit dire « le serveur dit … » ou « pas de
-   contrôle de santé ». Au moindre écart de version, on s'arrête.
+   contrôle de santé ». Au moindre écart de version, on s'arrête. « Pas de
+   contrôle de santé » n'est vrai que si la source n'a pas de branche GET qui
+   dise sa version : le détecteur (`scripts/sante-des-fonctions.mjs`) reconnaît
+   aussi, depuis le 25 décembre 2026, les fonctions dont l'aide `json()` pose la
+   version sur chaque réponse (regler-la-seance, terminer-et-regler,
+   tpe-de-poche, devis-en-direct, boutique, visio-salle). Si ce mot revient
+   pour une fonction qui répond pourtant `{ version }` au GET, c'est le
+   détecteur qu'il faut corriger, pas la preuve qu'il faut faire à la main.
 5. **Réglages du Trône**, c'est-à-dire ce qu'on lui demandait de « cliquer » ou
    d'« appliquer ». Ils passent par SQL sur les documents concernés, après une
    table `repli_` (RLS comprise) de chaque ligne touchée, puis une relecture.

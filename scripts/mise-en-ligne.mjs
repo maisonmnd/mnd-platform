@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { aUnControleDeSante, laVersion } from './sante-des-fonctions.mjs';
 
 /* MET EN LIGNE SUR SUPABASE CE QUE LA MAISON COLLAIT À LA MAIN — 31 octobre 2026.
 
@@ -109,15 +110,10 @@ function differeDuCommit(chemin) {
   return execFileSync('git', ['status', '--porcelain', '--', relatif], { cwd: racine, encoding: 'utf8' }).trim() !== '';
 }
 
-const laVersion = (source) => source.match(/(?:const|var|let)\s+VERSION\s*=\s*['"]([^'"]+)['"]/)?.[1];
-
 /* Un GET n'est sûr que sur une fonction dont le GET est un contrôle de santé
-   qui dit sa version : ailleurs, une fonction sans garde de méthode pourrait
-   faire son travail (une sauvegarde, une tournée d'envois) sur un simple GET. */
-function aUnControleDeSante(source) {
-  const i = source.search(/method\s*===\s*['"]GET['"]/);
-  return i >= 0 && /version/.test(source.slice(i, i + 1500));
-}
+   qui dit sa version : le détecteur vit dans sante-des-fonctions.mjs (avec
+   son banc), depuis qu'il ne voyait pas les fonctions dont l'aide json() pose
+   la version sur chaque réponse — 25 décembre 2026. */
 
 async function laSanteDit(slug) {
   const { url } = leProjet();
