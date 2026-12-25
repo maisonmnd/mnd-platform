@@ -725,7 +725,7 @@ dit('les deux boutons : l’accord daté de source WhatsApp sur la fiche interro
 const fJournal = wh.slice(wh.indexOf('async function journaliseLAccord('), wh.indexOf('async function demandeLAccordDesNouvelles('));
 dit('... le journal : la porte de l’assistant, la fiche, un fait, jamais un texte de message', [true, false],
   [fJournal.includes("porte: 'assistant', verbe: 'modifie', table: 'clients'"), /e\.texte|texte:/.test(fJournal)]);
-dit('... les trois auteurs automatiques de l’accord sont connus du webhook', true, wh.includes("| 'accord-demande' | 'accord-oui' | 'accord-non';"));
+dit('... les trois auteurs automatiques de l’accord sont connus du webhook', true, wh.includes("| 'accord-demande' | 'accord-oui' | 'accord-non'"));
 
 /* ── 15. L'écran et la barre ── */
 const ecran = sansCommentaires(readFileSync('src/apps/trone/routes/clients/Gerard.tsx', 'utf8'));
