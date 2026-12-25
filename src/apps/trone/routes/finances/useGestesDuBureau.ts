@@ -6,6 +6,14 @@ import { clientsStore, useClients } from '../../../../shared/clients';
 import { isFixedPrice } from '../../../../shared/pricing';
 import { decisionDuPrixDit, refusDuPrixDit, type PorteeDuPrix } from '../../../../shared/memoire-des-prix-pur';
 import { gardeUneDecisionDePrix } from '../../../../shared/memoire-des-prix';
+import { appelDe, prenomDUsage } from '../../../../shared/civilite';
+import { signeLeMessage } from '../../../../shared/identite';
+import { lignesDeLaProgrammation, numeroDuProgramme } from '../../../../shared/envois-programmes-pur';
+import { messageDuBrouillon, type BrouillonDAbonnement } from '../../../../shared/abonnement-propose-pur';
+import { programmeLesLignes } from '../clients/envois-programmes-donnees';
+import { lienMaCouronne } from '../clients/liens-des-qr-codes';
+import { nomDuSoinDit } from '../../../../shared/en-clair-pur';
+import { uid } from '../../../../shared/store';
 import { useBandSets, useModelBands } from '../../../../shared/pricing';
 import { invoicesStore, invoiceTotal } from '../../../../shared/finance';
 import { francsDits, totalDeLaPiece, versementsDeLaPiece } from '../../../../shared/cloture-du-jour-pur';
@@ -177,5 +185,36 @@ export function useGestesDuBureau() {
     return { reference: d.reference, ok: true, dit: `${francsDits(o.prixXof)}${ou} : le dossier passe « prêt », Opale émet la facture sur votre « Valider ».` };
   };
 
-  return { applique, valideEnGroupe, trancheLeDossier, ditLePrix, souverain };
+  /* ══ L'ABONNEMENT PROPOSÉ (O08) ════════════════════════════════════════
+     Le brouillon d'Opale part sur le oui de la direction, par la salle
+     d'attente (une ligne « programme », au nom de Perle, qui passe par le
+     modèle d'ouverture si sa fenêtre est fermée) ; la clé se tranche, la
+     proposition se tait quatre-vingt-dix jours. « Pas pour elle » la tait
+     cent quatre-vingts jours. Rien n'est signé ici : la formule se prend à
+     sa prochaine venue, au comptoir, ou dans Ma Couronne. */
+  const nomDuSoin = (sid: string): string | undefined => { const sv = byId.get(sid); return sv ? nomDuSoinDit(sv) : undefined; };
+  const proposeLAbonnement = (d: DossierDEncaissement, b: BrouillonDAbonnement): ResultatDuGeste => {
+    if (me?.role !== 'souverain' && me?.role !== 'gerant') return { reference: d.reference, ok: false, dit: 'La direction seule propose une formule.' };
+    const c = clients.find((x) => x.id === b.clientId);
+    if (!c) return { reference: d.reference, ok: false, dit: 'Sa fiche n’existe plus.' };
+    const numero = numeroDuProgramme(c.phone || c.phone2 || '');
+    if (!numero) return { reference: d.reference, ok: false, dit: 'Pas de numéro WhatsApp sur sa fiche : rien ne part.' };
+    const texte = messageDuBrouillon(b, { nomDe: nomDuSoin, lienCouronne: lienMaCouronne() });
+    const lignes = lignesDeLaProgrammation({
+      lotId: `prog-${uid()}`, branchId: branch.id, modele: 'libre', texte, prevuMs: Date.now(), repeter: 'jamais',
+      agent: 'perle', mode: 'seul', telephone: 'moi', demander: false, prive: false, auteur: moi, ...(me?.user_id ? { auteurUserId: me.user_id } : {}),
+    }, [{ clientId: c.id, nom: c.name, prenom: prenomDUsage(c) || c.name.trim().split(/\s+/)[0] || c.name, appel: appelDe(c), numero }], Date.now(), signeLeMessage);
+    programmeLesLignes(lignes);
+    tranche({ branchId: branch.id, cle: b.clePropose, par: moi, mot: `Formule « ${b.plan.name} » proposée par WhatsApp (Perle).` });
+    noteLeFaitDuBureau(d.reference, `Formule « ${b.plan.name} » proposée par WhatsApp, au nom de Perle, sur le oui de la direction.`, moi);
+    return { reference: d.reference, ok: true, dit: `Proposition de « ${b.plan.name} » déposée à la salle d’attente : elle part au nom de Perle.` };
+  };
+  const ecarteLAbonnement = (d: DossierDEncaissement, b: BrouillonDAbonnement, mot?: string): ResultatDuGeste => {
+    if (me?.role !== 'souverain' && me?.role !== 'gerant') return { reference: d.reference, ok: false, dit: 'La direction seule écarte une proposition.' };
+    tranche({ branchId: branch.id, cle: b.cleEcarte, par: moi, mot: mot?.trim() || 'Pas de formule à lui proposer pour l’instant.' });
+    noteLeFaitDuBureau(d.reference, `Pas de formule pour elle (six mois)${mot?.trim() ? ` : ${mot.trim()}` : ''}.`, moi);
+    return { reference: d.reference, ok: true, dit: 'Noté : aucune formule ne lui sera proposée pendant six mois.' };
+  };
+
+  return { applique, valideEnGroupe, trancheLeDossier, ditLePrix, proposeLAbonnement, ecarteLAbonnement, souverain };
 }

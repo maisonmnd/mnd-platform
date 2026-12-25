@@ -15,6 +15,10 @@ import { jourDeCotonou } from '../../../../shared/aujourdhui-pur';
 import { useEstDirection } from '../_vie';
 import { useEnvois } from '../equipe/data';
 import { apptDurationMin, apptLabel, apptNetXof, useBranchAppointments, useServicesById } from '../clients/_shared';
+import { usePlans, useSubscribers } from '../../../../shared/abonnements';
+import { releveDeLAbonnee } from '../../../../shared/abonnee-pur';
+import { brouillonsDAbonnement, faitsDuBrouillon, type BrouillonDAbonnement } from '../../../../shared/abonnement-propose-pur';
+import { nomDuSoinDit } from '../../../../shared/en-clair-pur';
 
 /* ══ LE BUREAU D'OPALE, LU AU TRÔNE — 25 décembre 2026 ═══════════════════
    UNE SEULE PRISE pour Aujourd'hui (la boîte dans « À traiter », le panneau
@@ -34,6 +38,8 @@ export type BureauLu = {
   rapport: string;
   /** Les gestes notés au journal aujourd'hui. */
   faitsDuJour: number;
+  /** Les brouillons d'abonnement (O08), par référence de dossier : au Trône seulement. */
+  brouillons: ReadonlyMap<string, BrouillonDAbonnement>;
 };
 
 /** Les collectes MTN reçues que rien ne porte : la direction seule les lit
@@ -78,6 +84,8 @@ export function useLeBureauDOpale(): BureauLu {
   const [journal] = useBureauFaits();
   const maintenantMs = useMinuteDuJour();
   const collectesBrutes = useLesCollectesSansPiece(branch.id, direction);
+  const [plans] = usePlans();
+  const [subs] = useSubscribers();
 
   return useMemo(() => {
     const aujourdhui = jourDeCotonou(maintenantMs);
@@ -106,8 +114,47 @@ export function useLeBureauDOpale(): BureauLu {
       decisions: decisions.filter((d) => d.branchId === branch.id).map((d) => ({ cle: d.cle, par: d.par, le: d.le, mot: d.mot })),
     };
     const dossiers = dossiersDuBureau(faits);
+
+    /* ── LES BROUILLONS D'ABONNEMENT (O08, au Trône seulement) ───────────
+       Depuis son historique : une formule existante qui lui aurait coûté
+       moins. Un dossier « prêt » SANS geste sûr : ni la routine serveur ni
+       « Valider les N prêts » ne le touchent ; la direction seule dit oui
+       (il part par la salle d'attente) ou « pas pour elle ». La direction
+       seule le voit : une proposition commerciale n'est pas l'affaire du
+       comptoir. */
+    const brouillons = new Map<string, BrouillonDAbonnement>();
+    if (direction) {
+      const abonnees = new Set<string>();
+      for (const c of clients) {
+        if (!c.id) continue;
+        const r = releveDeLAbonnee({ jour: aujourdhui, clientId: c.id, subs, plans, appts: [], invoices: [] });
+        if (r.contrats.length) abonnees.add(c.id);
+      }
+      const nomDe = (sid: string) => { const sv = byId.get(sid); return sv ? nomDuSoinDit(sv) : undefined; };
+      for (const b of brouillonsDAbonnement({
+        aujourdhui, plans, abonnees,
+        venues: rdvs.map((a) => ({ clientId: a.clientId, date: a.date, status: a.status, serviceIds: a.serviceIds, prixXof: a.prixXof })),
+        decisions: faits.decisions,
+      })) {
+        brouillons.set(b.reference, b);
+        const age = Math.max(0, Math.round((Date.parse(`${aujourdhui}T12:00:00Z`) - Date.parse(`${b.derniereVenue}T12:00:00Z`)) / 86_400_000));
+        dossiers.push({
+          reference: b.reference, genre: 'abonnement', clientId: b.clientId, jour: b.derniereVenue,
+          libelle: `Formule « ${b.plan.name} »`,
+          etats: { rendezVous: 'sans-rendez-vous', prestations: 'declarees', ticket: 'absent', facture: 'aucune', paiement: 'sans-objet', rapprochement: 'sans-objet', transmission: 'sans-objet' },
+          boite: 'pret', priorite: Math.round(b.economieXof / 10_000) - age, argentXof: 0,
+          probleme: 'Une formule lui ferait garder de l’argent',
+          trouve: faitsDuBrouillon(b, nomDe),
+          fait: journal.filter((x) => x.reference === b.reference).sort((x, y) => x.le.localeCompare(y.le)).map((x) => x.dit),
+          proposition: `Lui proposer « ${b.plan.name} » par WhatsApp, au nom de Perle, sur votre oui seulement.`,
+          decision: { genre: 'trancher', dit: 'Proposer cette formule ?' },
+          cleDeDecision: b.clePropose,
+          manque: ['votre oui'],
+        });
+      }
+    }
     const faitsDuJour = journal.filter((x) => jourDeCotonou(Date.parse(x.le)) === aujourdhui).length;
-    return { dossiers, comptes: comptesDesBoites(dossiers), faits, rapport: rapportDuSoir(dossiers, faitsDuJour), faitsDuJour };
-  }, [appts, byId, pieces, clients, envois, decisions, demandes, journal, maintenantMs, branch.id, collectesBrutes]);
+    return { dossiers, comptes: comptesDesBoites(dossiers), faits, rapport: rapportDuSoir(dossiers, faitsDuJour), faitsDuJour, brouillons };
+  }, [appts, byId, pieces, clients, envois, decisions, demandes, journal, maintenantMs, branch.id, collectesBrutes, plans, subs, direction]);
 }
 

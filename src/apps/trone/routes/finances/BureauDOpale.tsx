@@ -12,6 +12,7 @@ import { useMemoireDesPrix } from '../../../../shared/memoire-des-prix';
 import { useAppointments } from '../../../../shared/agenda';
 import { useServicesById } from '../clients/_shared';
 import { nomDuSoinDit } from '../../../../shared/en-clair-pur';
+import { messageDuBrouillon } from '../../../../shared/abonnement-propose-pur';
 import { useEstDirection } from '../_vie';
 import { peutVoir } from '../index';
 import { useStaff } from '../../../../shared/auth';
@@ -54,8 +55,25 @@ export function BureauDOpale({ compact = false, boiteOuverte }: { compact?: bool
   const peutValider = direction || encaisse;
   const [clients] = useClients();
   const nomDe = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients]);
-  const { dossiers, comptes, faits, rapport } = useLeBureauDOpale();
-  const { applique, valideEnGroupe, trancheLeDossier, ditLePrix, souverain } = useGestesDuBureau();
+  const { dossiers, comptes, faits, rapport, brouillons } = useLeBureauDOpale();
+  const { applique, valideEnGroupe, trancheLeDossier, ditLePrix, proposeLAbonnement, ecarteLAbonnement, souverain } = useGestesDuBureau();
+  /* L'abonnement proposé (O08) : le brouillon part sur le oui de la direction, ou se tait. */
+  const propose = (d: DossierDEncaissement) => {
+    const b = brouillons.get(d.reference);
+    if (!b) return;
+    setResultats([proposeLAbonnement(d, b)]);
+  };
+  const ecarte = async (d: DossierDEncaissement) => {
+    const b = brouillons.get(d.reference);
+    if (!b) return;
+    const mot = await demandeUnTexte({
+      quoi: 'Le bureau d’Opale', titre: 'Pas de formule pour elle ?', dit: `Aucune formule ne lui sera proposée pendant six mois.`,
+      etiquette: 'Pourquoi (facultatif)', gabarit: 'Elle part en voyage ; elle préfère payer à la carte…',
+      accepter: 'Écarter', refuser: 'Laisser ouvert',
+    });
+    if (mot === null) return;
+    setResultats([ecarteLAbonnement(d, b, mot)]);
+  };
   /* La mémoire des prix (phase G, O06) : ce que la Maison a déjà tranché pour
      cette cliente ou cette prestation, dit sur la carte avant qu'elle ne
      retranche ; et le petit formulaire « Dire le prix », trois portées. */
@@ -132,6 +150,12 @@ export function BureauDOpale({ compact = false, boiteOuverte }: { compact?: bool
     const voirLeRdv = d.rdvId ? <button type="button" className="bo__btn" onClick={() => navigate(VERS.rendezVous(d.rdvId!))}>Voir le rendez-vous</button> : null;
     switch (d.boite) {
       case 'pret': {
+        if (d.genre === 'abonnement') {
+          return (<>
+            {direction && <button type="button" className="bo__btn bo__btn--plein" data-bo="proposer-la-formule" onClick={() => propose(d)}>Proposer la formule</button>}
+            {direction && <button type="button" className="bo__btn" data-bo="pas-pour-elle" onClick={() => void ecarte(d)}>Pas pour elle</button>}
+          </>);
+        }
         const factureSansDroit = d.gesteSur?.genre === 'envoyer-le-papier' && d.gesteSur.papier === 'facture' && !souverain;
         return (<>
           {d.gesteSur && !factureSansDroit && peutValider && <button type="button" className="bo__btn bo__btn--plein" disabled={enCours} data-bo="valider" onClick={() => void valideUn(d)}>{d.gesteSur.genre === 'noter-l-etat' ? (d.gesteSur.etat === 'honoré' ? 'Passer honoré' : d.gesteSur.etat === 'absente' ? 'Noter absente' : 'Noter annulé') : 'Valider'}</button>}
@@ -245,6 +269,9 @@ export function BureauDOpale({ compact = false, boiteOuverte }: { compact?: bool
                   )}
                   {!compact && d.fait.length > 0 && <p className="bo__fait">Fait : {d.fait[d.fait.length - 1]}</p>}
                   <p className="bo__proposition">{d.proposition}</p>
+                  {!compact && d.genre === 'abonnement' && brouillons.get(d.reference) && (
+                    <p className="bo__message" data-bo="message-du-brouillon">{messageDuBrouillon(brouillons.get(d.reference)!, { nomDe: (sid) => { const sv = byId.get(sid); return sv ? nomDuSoinDit(sv) : undefined; }, lienCouronne: 'Ma Couronne' }).replace(' : Ma Couronne', '')}</p>
+                  )}
                   {prixEnCours?.reference === d.reference && (
                     <form className="bo__prix" data-bo="prix" onSubmit={(e) => { e.preventDefault(); disLePrix(d); }}>
                       <label className="bo__prix__champ">

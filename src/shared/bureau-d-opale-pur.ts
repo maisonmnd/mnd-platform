@@ -151,9 +151,9 @@ export type DecisionAttendue =
 /* ── LE DOSSIER ─────────────────────────────────────────────────────────── */
 
 export type DossierDEncaissement = {
-  /** Stable : `enc:rdv:<id>`, `enc:piece:<id>`, `enc:collecte:<id>`, `enc:devis:<id>`. */
+  /** Stable : `enc:rdv:<id>`, `enc:piece:<id>`, `enc:collecte:<id>`, `enc:devis:<id>` ; au Trône seulement, `enc:abonnement:<cliente>:<formule>` (le brouillon d'abonnement, O08 : jamais au serveur). */
   reference: string;
-  genre: 'rendez-vous' | 'piece' | 'collecte' | 'devis';
+  genre: 'rendez-vous' | 'piece' | 'collecte' | 'devis' | 'abonnement';
   rdvId?: string;
   pieceId?: string;
   numero?: string;

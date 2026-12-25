@@ -91,3 +91,6 @@ button.bo__nom:hover { text-decoration: underline; text-decoration-color: var(--
   .bo__prix { grid-template-columns: minmax(0, 1fr); }
   .bo__prix__gestes .bo__btn { flex: 1 1 0; min-height: 44px; }
 }
+
+/* L'abonnement proposé (O08) : le message tel qu'il partira, lu avant le oui. */
+.bo__message { margin: 2px 0 0; padding: 6px 10px; font-family: var(--font-sans); font-size: 12px; line-height: 1.5; color: var(--ink); border: 1px dashed var(--hairline); border-radius: 3px; background: var(--surface-card); white-space: pre-wrap; }
