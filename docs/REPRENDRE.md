@@ -76,7 +76,7 @@
 - un avoir versé par « KkiaPay, déjà reçu » : le reçu choisi disparaît de la liste d'un autre poste, et ne paraît pas dans « À ranger ce soir » ;
 - (m8) une vente en espèces ne doit pas être gênée par la santé des moyens.
 
-## LES PROPOSITIONS EN PDF — 24 décembre 2026, CONSTRUITES, PAS ENCORE EN LIGNE (branche `claude/remise-par-ligne` ; le Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
+## LES PROPOSITIONS EN PDF — 24 décembre 2026, EN LIGNE (Trône build 20261225080932 @ abf9c9884, servi 665/665, le 25 décembre à 08:09Z, publié par la session de la place posée depuis la tête de main ; le Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
 
 « Comment modifier les devis et refaire une nouvelle sauvegarde ? Ensuite une sauvegarde des différentes propositions en PDF sur l'espace consultation et pouvoir les ouvrir individuellement. » puis « construis » (Yéman, 24 décembre 2026). La première question n'appelait rien : la consultation se réécrit d'elle-même (le même devis, la même ligne du carnet) ; la seconde est ce lot.
 
@@ -84,7 +84,7 @@
 - **Le carnet garde les propositions.** `ecrit.propositions` (`PropositionsArchivees` : les lignes, le net, la remise, la consultation déduite de chacune, la conseillée, la prise, le nom de la remise) part avec le reste de l'écrit vers `consultations_rubis` (la colonne `ecrit`, jsonb : aucune migration). Écrit dès que la consultation est faite, réécrit à chaque retouche. Les consultations d'avant ce lot n'en portent pas tant qu'on ne les rouvre pas.
 - **La fiche cliente les ouvre.** Dans « Consultations », chaque ligne du carnet qui porte ses propositions montre un bouton par proposition (« 2 · Réparation complète · 106 000 F · PDF », « · prise » sur celle qu'elle a prise) : le PDF se refait à la demande, sans rouvrir le formulaire ni le moteur (`ouvreLaProposition`, Customers.tsx, les prestations retrouvées par `ficheDeLaCle` et la Gamme).
 - **Pas couvert.** Rien ne part chez la cliente : ces PDF restent à la Maison, sauf si on les envoie à la main. Pas de PDF des propositions d'un devis fait au module « Devis en direct » (il n'a pas de carnet).
-- **Bancs.** verifie-rubis section 10 (10a1 à 10e1, 246 contrôles, « Tout passe ») ; carnet-des-consultations 79/79, consultation-dit-vrai, devis-remis, devis-lisible, consultation-reglement, remise-suit-sa-prestation, devis-en-direct 148 verts ; tsc 0 ; banc-rubis et banc-le-trone-au-telephone : voir le titre une fois EN LIGNE. verifie-la-consultation-ouverte 25/26 : le même rouge que sur le tronc.
+- **Bancs.** verifie-rubis section 10 (10a1 à 10e1, 246 contrôles, « Tout passe ») ; carnet-des-consultations 79/79, consultation-dit-vrai, devis-remis, devis-lisible, consultation-reglement, remise-suit-sa-prestation, devis-en-direct 148 verts ; tsc 0 ; banc-rubis 185 OK (quatre contrôles des PDF, aucune erreur dans la page), banc-le-trone-au-telephone 24 OK à 390 px. verifie-la-consultation-ouverte 25/26 : le même rouge que sur le tronc.
 
 ## LA PLACE POSÉE VAUT SA PLACE — 24 décembre 2026, EN LIGNE (aucun SQL, aucune fonction, aucun secret)
 
