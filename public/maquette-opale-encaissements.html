@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Opale · Encaissements</title>
+<meta name="claude:search" content="Maquette du bureau administratif d'Opale pour les encaissements de Maison MND : les dossiers de rendez-vous suivis jusqu'au bout (état, ticket, facture, paiement, rapprochement, transmission), la boîte de travail du soir, le prix expliqué, les trois niveaux d'autonomie, les lots de construction et les choix à trancher. Une page de décisions, indigo et cuivre, à relire sur un téléphone.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400&family=Jost:wght@300;400;500;600&display=swap">
+<style>
+/* Maquette du 25 décembre 2026 : Opale tient les encaissements. Une colonne : la vraie base ce soir, la boîte de travail jouable, le dossier en sept états, le prix et pourquoi, les trois niveaux, ce qui existe, les lots, les choix. */
+:root {
+  --ivoire: #F6F1E7; --carte: #FFFDF8; --indigo: #1E2150; --indigo-fonce: #15173A; --cuivre: #B97A4A; --cuivre-fonce: #9E6238;
+  --encre: #1F1D26; --doux: #6A6474; --trait: rgba(30, 33, 80, .13); --pale: #F3EBDF;
+  --indigo-pale: #E9EAF3; --cuivre-pale: #F5E9DC; --sur-indigo: #F6F1E7; --sur-cuivre: #FFFDF8;
+  --vert: #3F6B4E; --vert-pale: #E4EEE6; --rouge: #9A3B2E; --rouge-pale: #F5E2DD; --ambre: #8A6A1E; --ambre-pale: #F4ECD6;
+  --serif: "Cormorant Garamond", Georgia, serif; --sans: "Jost", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --ivoire: #15161F; --carte: #1E2030; --indigo: #C9CCF2; --indigo-fonce: #2A2D4A; --cuivre: #D39A6B; --cuivre-fonce: #E0AE83;
+  --encre: #ECE7DD; --doux: #A9A3B3; --trait: rgba(236, 231, 221, .15); --pale: #2A2735;
+  --indigo-pale: #2A2D4A; --cuivre-pale: #3A2C22; --sur-indigo: #15161F; --sur-cuivre: #15161F;
+  --vert: #8FC09E; --vert-pale: #1F3127; --rouge: #E09A8C; --rouge-pale: #3A221E; --ambre: #D9B96A; --ambre-pale: #3A3220; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --ivoire: #15161F; --carte: #1E2030; --indigo: #C9CCF2; --indigo-fonce: #2A2D4A; --cuivre: #D39A6B; --cuivre-fonce: #E0AE83;
+  --encre: #ECE7DD; --doux: #A9A3B3; --trait: rgba(236, 231, 221, .15); --pale: #2A2735;
+  --indigo-pale: #2A2D4A; --cuivre-pale: #3A2C22; --sur-indigo: #15161F; --sur-cuivre: #15161F;
+  --vert: #8FC09E; --vert-pale: #1F3127; --rouge: #E09A8C; --rouge-pale: #3A221E; --ambre: #D9B96A; --ambre-pale: #3A3220; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ivoire); color: var(--encre); font: 400 15px/1.55 var(--sans);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 64px; }
+main { max-width: 1080px; margin: 0 auto; display: grid; gap: 44px; }
+section { display: grid; gap: 14px; min-width: 0; }
+h1, h2 { font-family: var(--serif); font-weight: 300; color: var(--indigo); margin: 0; line-height: 1.05; text-wrap: balance; }
+h1 { font-size: clamp(40px, 7vw, 60px); }
+h2 { font-size: clamp(26px, 4vw, 32px); }
+h3 { margin: 0; font: 600 10.5px var(--sans); letter-spacing: .15em; text-transform: uppercase; color: var(--doux); }
+h4 { margin: 0; font: 500 15px var(--sans); }
+p { margin: 0; }
+ul { margin: 0; padding-left: 18px; }
+li { margin: 2px 0; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--cuivre); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; }
+.doux { color: var(--doux); } .petit { font-size: 12.5px; }
+.sourcil { font: 600 10.5px var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--cuivre-fonce); }
+.chapeau { max-width: 66ch; font-size: 16.5px; font-weight: 300; }
+.bandeau { border: 1px dashed var(--cuivre); background: var(--pale); padding: 8px 14px; border-radius: 4px; font-size: 13px; }
+.tete { display: grid; gap: 10px; }
+.bouton { background: var(--cuivre); color: var(--sur-cuivre); border: 0; border-radius: 4px; padding: 10px 16px; font: 600 11.5px var(--sans); letter-spacing: .12em; text-transform: uppercase; }
+.bouton.second { background: transparent; color: var(--indigo); border: 1px solid var(--indigo); }
+.bouton.discret { background: transparent; color: var(--doux); border: 1px solid var(--trait); }
+.bouton:disabled { opacity: .45; cursor: default; }
+.pastilles { display: flex; gap: 6px; flex-wrap: wrap; }
+.pastille { font-size: 11.5px; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--trait); color: var(--doux); white-space: nowrap; }
+.pastille.ok { border-color: var(--vert); color: var(--vert); background: var(--vert-pale); }
+.pastille.attend { border-style: dashed; border-color: var(--cuivre); color: var(--cuivre-fonce); background: var(--cuivre-pale); }
+.pastille.panne { border-color: var(--rouge); color: var(--rouge); background: var(--rouge-pale); }
+.pastille.indigo { border-color: var(--indigo); color: var(--indigo); background: var(--indigo-pale); }
+.pastille.ambre { border-color: var(--ambre); color: var(--ambre); background: var(--ambre-pale); }
+.carte { background: var(--carte); border: 1px solid var(--trait); border-radius: 4px; padding: 16px; display: grid; gap: 10px; min-width: 0; }
+.filet { border-top: 1px solid var(--trait); }
+.grille { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.grille-2 { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+
+/* ── La vraie base ── */
+.chiffres { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.chiffre { background: var(--carte); border: 1px solid var(--trait); border-radius: 4px; padding: 14px 16px; display: grid; gap: 4px; }
+.chiffre .gros { font: 300 clamp(34px, 5vw, 46px)/1 var(--serif); color: var(--indigo); }
+.chiffre .gros small { font: 300 18px var(--serif); color: var(--doux); }
+.chiffre .quoi { font-size: 13.5px; }
+.chiffre .opale { font-size: 12.5px; color: var(--cuivre-fonce); border-top: 1px solid var(--trait); padding-top: 6px; margin-top: 4px; }
+
+/* ── La boîte ── */
+.boite { display: grid; gap: 0; background: var(--carte); border: 1px solid var(--trait); border-radius: 4px; overflow: hidden; }
+.boite-tete { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 14px 16px; background: var(--indigo); color: var(--sur-indigo); }
+.boite-tete h4 { font: 300 24px var(--serif); color: var(--sur-indigo); }
+.boite-tete .ou { font-size: 12.5px; opacity: .8; }
+.onglets { display: flex; gap: 0; overflow-x: auto; border-bottom: 1px solid var(--trait); scrollbar-width: none; }
+.onglets button { flex: 0 0 auto; background: none; border: 0; border-bottom: 2px solid transparent; padding: 11px 14px; font-size: 13px; color: var(--doux); white-space: nowrap; display: flex; gap: 7px; align-items: center; }
+.onglets button .n { font: 500 11px var(--sans); min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--pale); color: var(--encre); text-align: center; }
+.onglets button[aria-selected="true"] { color: var(--indigo); border-bottom-color: var(--cuivre); }
+.onglets button[aria-selected="true"] .n { background: var(--cuivre); color: var(--sur-cuivre); }
+.liste { display: grid; }
+.ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: start; padding: 13px 16px; border-bottom: 1px solid var(--trait); }
+.ligne:last-child { border-bottom: 0; }
+.ligne .qui { font-weight: 500; }
+.ligne .pb { font-size: 13.5px; }
+.ligne .trouve { font-size: 12.5px; color: var(--doux); }
+.ligne .fait { font-size: 12.5px; color: var(--cuivre-fonce); }
+.ligne .decision { font-size: 13.5px; color: var(--indigo); font-weight: 500; }
+.ligne .gestes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.ligne .gestes .bouton { padding: 8px 12px; font-size: 10.5px; }
+.vide { padding: 28px 16px; text-align: center; color: var(--doux); font-size: 13.5px; }
+.pied-boite { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--trait); background: var(--pale); font-size: 13px; }
+@media (max-width: 560px) { .ligne { grid-template-columns: 1fr; } .ligne .gestes { justify-content: flex-start; } }
+
+/* ── Sept états ── */
+.etats { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.etat { background: var(--carte); border: 1px solid var(--trait); border-radius: 4px; padding: 10px 8px; display: grid; gap: 4px; min-width: 0; }
+.etat .nom { font: 600 10px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--doux); }
+.etat .val { font-size: 12.5px; line-height: 1.3; }
+.etat.ok { border-color: var(--vert); } .etat.attend { border-color: var(--cuivre); border-style: dashed; } .etat.vide { opacity: .6; }
+@media (max-width: 760px) { .etats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 460px) { .etats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ── Le prix ── */
+.sources { display: grid; gap: 0; border: 1px solid var(--trait); border-radius: 4px; overflow: hidden; background: var(--carte); }
+.source { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--trait); align-items: baseline; font-size: 13.5px; }
+.source:last-child { border-bottom: 0; }
+.source .rang { font: 300 20px var(--serif); color: var(--cuivre); }
+.source .d { font-size: 12.5px; color: var(--doux); }
+.prix-carte { background: var(--indigo); color: var(--sur-indigo); border-radius: 4px; padding: 16px; display: grid; gap: 6px; }
+.prix-carte .montant { font: 300 44px/1 var(--serif); }
+.prix-carte .l { font-size: 13px; opacity: .85; }
+.prix-carte .l b { font-weight: 500; opacity: 1; }
+
+/* ── Tables ── */
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; background: var(--carte); border: 1px solid var(--trait); border-radius: 4px; overflow: hidden; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--trait); vertical-align: top; }
+th { font: 600 10.5px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--doux); background: var(--pale); }
+tr:last-child td { border-bottom: 0; }
+.defile { overflow-x: auto; }
+td.oui { color: var(--vert); } td.non { color: var(--rouge); }
+
+/* ── Lots ── */
+.lots { display: grid; gap: 10px; }
+.lot { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; background: var(--carte); border: 1px solid var(--trait); border-radius: 4px; padding: 14px 16px; }
+.lot .n { font: 300 34px/1 var(--serif); color: var(--cuivre); }
+.lot ul { font-size: 13.5px; }
+
+/* ── Décisions ── */
+.decisions { display: grid; gap: 12px; }
+.decision-c { background: var(--carte); border: 1px solid var(--trait); border-radius: 4px; padding: 16px; display: grid; gap: 10px; }
+.decision-c.tranchee { border-color: var(--vert); }
+.decision-c h4 { font: 500 15.5px var(--sans); }
+.decision-c .pq { font-size: 13px; color: var(--doux); }
+.choix-ligne { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 8px 10px; border: 1px solid var(--trait); border-radius: 4px; cursor: pointer; font-size: 13.5px; }
+.choix-ligne:has(input:checked) { border-color: var(--cuivre); background: var(--cuivre-pale); }
+.choix-ligne input { margin: 3px 0 0; accent-color: var(--cuivre); }
+.choix-ligne em { font-style: normal; font: 600 10px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--cuivre-fonce); margin-left: 8px; }
+.choix-ligne small { display: block; color: var(--doux); font-size: 12.5px; }
+.etat-d { font-size: 12px; color: var(--vert); min-height: 1.2em; }
+.barre-wrap { height: 4px; background: var(--pale); border-radius: 999px; overflow: hidden; }
+.barre-wrap div { height: 100%; width: 0; background: var(--cuivre); transition: width .4s ease; }
+textarea { width: 100%; min-height: 72px; border: 1px solid var(--trait); border-radius: 4px; background: var(--carte); padding: 10px; resize: vertical; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+
+<header class="tete">
+  <span class="sourcil">Maquette · 25 décembre 2026 · Le Trône</span>
+  <h1>Opale · Encaissements</h1>
+  <p class="chapeau">Vous êtes aujourd'hui le point de passage de chaque encaissement : retrouver la cliente, le prix, la facture, l'envoi, et vous souvenir de ce qui reste. Cette page propose qu'Opale tienne ce bureau : elle suit chaque rendez-vous jusqu'au bout, prépare ce qui se prépare, fait ce qui est sûr, et ne vous garde que les arbitrages.</p>
+  <p class="bandeau">Rien n'est construit. Les chiffres de la première partie sont lus dans votre vraie base ce 25 décembre. Les dossiers de la boîte sont des exemples sans nom. Vos choix se rangent en bas de page, et c'est votre « construis » qui lance le chantier.</p>
+</header>
+
+<!-- ── 1. LA VRAIE BASE ── -->
+<section id="base">
+  <h3>1 · Ce soir, dans votre vraie base</h3>
+  <h2>Ce qu'Opale aurait sur son bureau</h2>
+  <p class="doux">Comptés en lecture seule le 25 décembre 2026. Aucun nom, aucune ligne lue : des nombres.</p>
+  <div class="chiffres">
+    <div class="chiffre"><span class="gros num">32 <small>sur 94</small></span><span class="quoi">rendez-vous de décembre déjà passés sans état final : ni honorés, ni annulés, encore « confirmé ».</span><span class="opale">Opale demande le soir à l'équipe « venue ? » et pose l'état. Sans réponse, le dossier attend dans la boîte, pas dans l'oubli.</span></div>
+    <div class="chiffre"><span class="gros num">47</span><span class="quoi">factures envoyées avec un reste à régler, chez 31 clientes : environ 1 657 000 F, dont 331 000 F pour novembre et décembre. Aucune ne porte un plan de relance.</span><span class="opale">Opale les trie en trois tas : à relancer, à passer en geste, à vérifier avec vous. Vous validez le tri d'un coup.</span></div>
+    <div class="chiffre"><span class="gros num">16 <small>sur 36</small></span><span class="quoi">factures payées en décembre jamais transmises à la cliente, ni par WhatsApp ni autrement.</span><span class="opale">La transmission devient un état du dossier : Opale l'envoie le soir même quand la pièce est sûre.</span></div>
+    <div class="chiffre"><span class="gros num">9 + 9</span><span class="quoi">devis envoyés sans réponse (6 en décembre) et brouillons jamais partis (7 datent de mai et juin). Un devis accepté n'a pas de rendez-vous.</span><span class="opale">Rubis relance déjà à trois jours. Opale rattache les acceptés à une séance et range les brouillons morts, avec votre oui.</span></div>
+    <div class="chiffre"><span class="gros num">1</span><span class="quoi">collecte MTN reçue sans pièce ; 0 part KkiaPay à rapprocher au registre.</span><span class="opale">La carte « À ranger ce soir » existe depuis le 18 décembre : Opale la lit, elle ne la refait pas.</span></div>
+    <div class="chiffre"><span class="gros num">2</span><span class="quoi">clientes ont un prix convenu écrit sur leur fiche. Les autres accords vivent dans votre mémoire et dans l'historique des factures.</span><span class="opale">Chaque arbitrage que vous tranchez peut se garder : pour ce rendez-vous, pour cette cliente, ou au catalogue.</span></div>
+  </div>
+  <p class="petit doux">Un repère de plus : sur les factures de novembre et décembre, 244 lignes sur leurs lignes portent un libellé sans identifiant du catalogue. Une prestation « hors catalogue » ne se voit donc pas aujourd'hui dans la pièce ; c'est le rendez-vous qui porte les identifiants.</p>
+</section>
+
+<!-- ── 2. LA BOÎTE ── -->
+<section id="boite">
+  <h3>2 · La boîte de travail</h3>
+  <h2>Ce que vous trouvez en ouvrant le Trône</h2>
+  <p class="chapeau">Pas une page de plus : ces lignes vivent dans « À traiter » d'Aujourd'hui, sous une puce « Encaissements », et le soir dans La journée, entre la clôture de Grenat et la caisse du jour. Chaque ligne dit le problème, ce qu'Opale a trouvé, ce qu'elle a déjà fait, et la décision attendue. Touchez pour jouer.</p>
+  <div class="boite">
+    <div class="boite-tete">
+      <div><h4>Opale · Encaissements</h4><div class="ou">Jeudi soir, un exemple. Chiffres et noms inventés, sans cliente réelle.</div></div>
+      <div class="pastilles" id="compteurs"></div>
+    </div>
+    <div class="onglets" role="tablist" id="onglets"></div>
+    <div class="liste" id="liste"></div>
+    <div class="pied-boite">
+      <span id="pied-mot"></span>
+      <div class="pastilles"><button class="bouton" id="valider-tout">Valider les prêts</button><button class="bouton discret" id="rejouer">Rejouer l'exemple</button></div>
+    </div>
+  </div>
+  <div class="grille-2">
+    <div class="carte"><h4>Ce qui ne change pas</h4><ul class="petit"><li>« C'est fait » et « Supprimer » sur chaque ligne, comme partout dans Aujourd'hui.</li><li>Le geste principal est le geste lui-même : Confirmer, Envoyer, Ranger. Jamais « Je m'en occupe » en premier.</li><li>Une ligne traitée ailleurs disparaît seule : la boîte relit l'état réel, elle ne garde pas de liste à elle.</li></ul></div>
+    <div class="carte"><h4>Ce qu'elle ne dit jamais</h4><ul class="petit"><li>« Finaliser la facture » : une tâche vague. Elle dit la décision : « Deux prix dans son historique, 15 000 F convenu le 12 octobre. Appliquer ? »</li><li>Un prix suggéré n'est pas un prix confirmé ; un paiement signalé n'est pas un versement ; une facture préparée n'est pas émise. Les mots restent distincts.</li></ul></div>
+  </div>
+</section>
+
+<!-- ── 3. SEPT ÉTATS ── -->
+<section id="dossier">
+  <h3>3 · Le dossier d'un rendez-vous</h3>
+  <h2>Sept états indépendants, un seul dossier</h2>
+  <p class="chapeau">Un rendez-vous honoré n'est pas facturé. Un paiement reçu n'est pas une facture envoyée. Une facture envoyée n'est pas payée. Le dossier porte les sept états côte à côte, et la prochaine action découle du premier qui manque. Exemple d'un rendez-vous de mardi, lu jeudi soir :</p>
+  <div class="etats">
+    <div class="etat ok"><span class="nom">Rendez-vous</span><span class="val">Honoré mardi, 10 h 30, fin réelle 12 h 05</span></div>
+    <div class="etat ok"><span class="nom">Prestations</span><span class="val">Reprise de racines, locks longues · + brume (déclarée par l'équipe)</span></div>
+    <div class="etat ok"><span class="nom">Ticket</span><span class="val">37 000 F · prix sûr (catalogue par longueur, une remise)</span></div>
+    <div class="etat ok"><span class="nom">Facture</span><span class="val">Émise par Opale mardi 19 h · F-2026-0912</span></div>
+    <div class="etat attend"><span class="nom">Paiement</span><span class="val">Acompte 10 000 F reçu · reste 27 000 F</span></div>
+    <div class="etat vide"><span class="nom">Rapprochement</span><span class="val">Rien à rapprocher (MTN avec référence)</span></div>
+    <div class="etat attend"><span class="nom">Transmission</span><span class="val">Facture partie sur WhatsApp · lien Régler lu, pas payé</span></div>
+  </div>
+  <p class="petit doux">Prochaine action calculée : « Rappeler le reste de 27 000 F dans 7 jours (plan du point) ». Le dossier ne sort de la boîte que lorsque les sept états sont clos ou que vous l'avez rangé.</p>
+  <div class="grille-2">
+    <div class="carte"><h4>D'où viennent les états</h4><ul class="petit"><li><b>Rendez-vous</b> : son statut et la clôture de Grenat.</li><li><b>Prestations</b> : les identifiants du rendez-vous, la Gamme, la déclaration de l'équipe par WhatsApp.</li><li><b>Ticket</b> : le prix du rendez-vous et la règle du prix (partie 4).</li><li><b>Facture</b> : la pièce qui porte le rendez-vous, son statut.</li><li><b>Paiement</b> : les versements de la pièce, les paiements signalés à part.</li><li><b>Rapprochement</b> : le registre KkiaPay « à rapprocher », les collectes MTN, le relevé.</li><li><b>Transmission</b> : la marque WhatsApp de la pièce, les relances, la lecture du lien.</li></ul></div>
+    <div class="carte"><h4>Avant le rendez-vous, déjà</h4><p class="petit">Dès qu'un rendez-vous se pose, le dossier naît avec son contexte : cliente, prestations prévues, prix applicable et sa raison, devis lié, acompte, abonnement, avoir, offre du jour. Quand l'équipe déclare la fin, le ticket se met à jour. Quand tout est sûr, la facture se prépare sans que la Caisse soit ouverte.</p></div>
+  </div>
+</section>
+
+<!-- ── 4. LE PRIX ── -->
+<section id="prix">
+  <h3>4 · Le prix, et pourquoi</h3>
+  <h2>Un seul juge du prix, qui explique</h2>
+  <p class="chapeau">Les règles existent déjà dans le Trône, dispersées. Opale les lit dans cet ordre et dit, pour chaque prix, d'où il vient, jusqu'à quand il vaut, et si elle en est sûre. Un ancien paiement renseigne, il ne fait pas tarif.</p>
+  <div class="grille-2">
+    <div class="sources">
+      <div class="source"><span class="rang">1</span><span>Devis accepté, encore valide<span class="d">Quinze jours ; le prix de la pièce gagne sur tout nouveau tarif du catalogue.</span></span><span class="pastille ok">sûr</span></div>
+      <div class="source"><span class="rang">2</span><span>Abonnement qui couvre la séance<span class="d">Le prix vendu du contrat, jamais la formule.</span></span><span class="pastille ok">sûr</span></div>
+      <div class="source"><span class="rang">3</span><span>Prix convenu de la cliente<span class="d">Écrit sur sa fiche ; une date et un motif.</span></span><span class="pastille ok">sûr</span></div>
+      <div class="source"><span class="rang">4</span><span>Une seule remise<span class="d">Code, famille, geste, abonnée ou prix convenu : jamais deux (règle du 4 novembre).</span></span><span class="pastille ok">sûr</span></div>
+      <div class="source"><span class="rang">5</span><span>Catalogue, par longueur et densité<span class="d">Le prix personnel du Trône, celui de la Caisse.</span></span><span class="pastille ok">sûr</span></div>
+      <div class="source"><span class="rang">6</span><span>Historique de ses factures<span class="d">Deux prix différents pour la même prestation : information, pas tarif.</span></span><span class="pastille attend">à confirmer</span></div>
+      <div class="source"><span class="rang">7</span><span>Un prix dit par l'équipe ou par la cliente<span class="d">« 15 000 F comme la dernière fois » : Opale cherche l'accord ; sans accord, arbitrage.</span></span><span class="pastille attend">à confirmer</span></div>
+    </div>
+    <div style="display:grid;gap:12px">
+      <div class="prix-carte">
+        <span class="sourcil" style="color:var(--sur-indigo);opacity:.8">Ce qu'elle vous montre</span>
+        <span class="montant num">15 000 F</span>
+        <span class="l"><b>D'où</b> · prix convenu posé le 12 octobre 2026 par la direction, motif « fidèle depuis 2023 ».</span>
+        <span class="l"><b>Contredit par</b> · le catalogue à 22 000 F ; sa facture du 3 novembre à 18 000 F.</span>
+        <span class="l"><b>Vaut</b> · sans fin de validité écrite.</span>
+        <span class="l"><b>Sûreté</b> · à confirmer : deux prix dans l'historique.</span>
+        <div class="pastilles" style="margin-top:6px"><span class="pastille" style="border-color:var(--sur-indigo);color:var(--sur-indigo)">Appliquer 15 000 F</span><span class="pastille" style="border-color:var(--sur-indigo);color:var(--sur-indigo)">Catalogue 22 000 F</span><span class="pastille" style="border-color:var(--sur-indigo);color:var(--sur-indigo)">Autre</span></div>
+      </div>
+      <div class="carte"><h4>Garder la décision</h4><p class="petit">À chaque arbitrage, trois portées : <b>ce rendez-vous</b> (défaut), <b>cette cliente</b> (le prix convenu de sa fiche), <b>le catalogue</b> (la direction seule). La décision garde qui, quand et pourquoi. Une exception ne devient jamais une règle sans ce geste.</p></div>
+      <div class="carte"><h4>Ce qui tient déjà</h4><p class="petit">Claude ne dit jamais un prix : les francs viennent de la règle du Trône. L'équipe remise jusqu'à 49 % ; au-delà, la direction. Un prix déjà émis ne se retarife plus.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 5. TROIS NIVEAUX ── -->
+<section id="niveaux">
+  <h3>5 · Trois niveaux</h3>
+  <h2>Ce qu'elle fait seule, ce qu'elle prépare, ce qui vous revient</h2>
+  <div class="defile"><table>
+    <thead><tr><th>Seule, la nuit comme le jour</th><th>Préparé, vous validez d'un toucher</th><th>Vous décidez, elle explique pourquoi</th></tr></thead>
+    <tbody><tr>
+      <td><ul><li>Lire et recouper : rendez-vous, pièces, versements, registre, collectes.</li><li>Poser l'état du rendez-vous sur la réponse de l'équipe.</li><li>Calculer le ticket au prix sûr.</li><li>Préparer la facture ; l'émettre et la transmettre si vous l'autorisez (choix O03 et O04).</li><li>Rapprocher ce qui se rapproche à coup sûr (référence connue, montant égal).</li><li>Classer, suivre, reporter au lendemain.</li></ul></td>
+      <td><ul><li>Un prix à confirmer entre deux sources.</li><li>Une prestation absente du catalogue : la fiche prête.</li><li>Un abonnement proposé depuis son historique.</li><li>Une remise au-delà de la règle de l'équipe.</li><li>La régularisation d'un ancien dossier (les 47 restes).</li><li>Une facture dont une ligne est ambiguë.</li></ul></td>
+      <td><ul><li>Deux engagements qui se contredisent.</li><li>Un paiement impossible à identifier.</li><li>Une prestation que personne ne confirme.</li><li>Un litige, un remboursement, un avoir.</li><li>Un écart important entre l'argent et la pièce.</li></ul></td>
+    </tr></tbody>
+  </table></div>
+  <p class="petit doux">Ces trois colonnes sont les trois niveaux que la charte des assistants connaît déjà : seul, en carte, jamais. La colonne du milieu est une carte au genre « argent ». Piste d'audit : chaque écriture d'Opale porte « par : Opale » et la décision qui l'a permise ; chaque validation porte la personne. La table des traces et le journal des gestes existent déjà.</p>
+</section>
+
+<!-- ── 6. CE QUI EXISTE ── -->
+<section id="existe">
+  <h3>6 · L'audit</h3>
+  <h2>Ce qui existe déjà, ce qui manque</h2>
+  <p class="chapeau">Lu dans le code du tronc le 25 décembre. Le chantier réutilise tout ce qui est à gauche et ne crée aucune seconde source de vérité.</p>
+  <div class="defile"><table>
+    <thead><tr><th style="width:18%">Dimension</th><th>Ce que le Trône fait déjà</th><th>Ce qu'il manque</th></tr></thead>
+    <tbody>
+      <tr><td>Rendez-vous</td><td>Grenat clôture à 15 h et 19 h, six règles : il passe « honoré » un rendez-vous réglé en entier, relie une facture à son rendez-vous, et signale « sans état » les autres dans ses constats à revoir. Son caissier prévient le comptoir 15 min après une fin sans argent. L'équipe termine et encaisse par WhatsApp. « Honorer et envoyer la facture » d'un geste au Carnet.</td><td class="non">32 rendez-vous de décembre restent « confirmé » : Grenat les signale, personne ne demande à l'équipe « venue ? », et seule la veille est rejugée (6 h 45) ; les jours plus anciens ne le sont jamais.</td></tr>
+      <tr><td>Ticket et facture</td><td>La Caisse simplifiée, la facture née du rituel (date du rendez-vous, idempotente par rendez-vous), la Facturation (À traiter : vérifier, échue, préparer, finir, relancer, planifier), les paiements signalés à part des versements, l'échéance à 14 jours, la salle des envois.</td><td class="non">La pièce s'écrit toujours par un poste du Trône ouvert : la fin déclarée par la cliente, l'encaissement déclaré par l'équipe et le lien Régler attendent un écran allumé. Aucun objet « dossier » ne relie les sept états ; chaque écran recalcule le sien.</td></tr>
+      <tr><td>Paiement</td><td>Une seule porte pour poser l'argent (0266), la garde des versements (0295), le retrait nommé (0282), le registre KkiaPay, les collectes MTN, le lien Régler sur toute pièce, les frais offerts, le TPE de poche.</td><td class="non">Un paiement signalé par la cliente attend une main pour devenir versement. Rien ne dit à Opale ce qui attend. Le MTN reçu sur un compte de la Maison, déclaré par l'équipe, ne s'inscrit pas encore.</td></tr>
+      <tr><td>Rapprochement</td><td>La carte « À ranger ce soir » (18 décembre) : parts à rapprocher, collectes reçues, rendu, avoir, « pas à elle ». Le relevé MTN et le pointage.</td><td class="non">La liste est faite pour une main humaine ; Opale ne la lit pas et ne range pas ce qui est certain.</td></tr>
+      <tr><td>Transmission</td><td>La pièce garde sa marque WhatsApp (modèle, par qui, partie le). Les relances programmées de la page Le point, le rappel du point groupé, les relances à J+3 de Rubis.</td><td class="non">16 factures payées de décembre sur 36 ne sont jamais parties. La transmission n'est pas un état suivi, c'est un geste oublié ou non.</td></tr>
+      <tr><td>Prix</td><td>Le prix personnel par longueur et calibre (huit paliers, dans un ordre fixe), le prix convenu de la fiche, les prix tenus de la bascule, une seule remise, le plafond de l'équipe, « Claude ne dit jamais un prix », un prix émis ne se retarife plus, la revue du prix d'un contrat ; sur une ligne de devis, un début de « prix convenu : montant, raison, le, par ».</td><td class="non">Le prix rendu est un nombre seul, sans « pourquoi ». Le prix convenu de la fiche n'a ni date, ni raison, ni auteur. Le plafond de l'équipe n'est gardé qu'à l'écran, pas en base. Aucune mémoire des arbitrages, hors la règle apprise de L'équilibre (le modèle à reprendre).</td></tr>
+      <tr><td>Catalogue</td><td>Le Catalogue, les fiches en clair, les trois prix de Rubis, la sur mesure à la main, la « ligne libre » d'une facture et la « vente libre » de la Caisse ; règle écrite : tout prix hors catalogue va à la gérance.</td><td class="non">Un rendez-vous ne porte que des identifiants : pas de prestation libre sur lui. Pas de fiche brouillon proposée depuis une prestation dite à la main ; pas de recherche de doublon.</td></tr>
+      <tr><td>Abonnements</td><td>Formules, prix convenu du contrat, échéancier, couverture des séances, Ma formule, la formule proposée pour couvrir une réservation.</td><td class="non">Aucune proposition tirée de l'historique d'une cliente.</td></tr>
+      <tr><td>Opale</td><td>Trois Opale : celle du WhatsApp de la Maison (treize outils, pose et déplace, encaisse ce que l'équipe déclare, accorde une remise jusqu'à 50 %) ; celle de l'ordinateur (pose une dépense à valider, dépose une carte) ; celle du Trône (les consignes, par le cron chaque minute, sans ordinateur ; jamais l'argent, jamais un message). La charte connaît déjà trois niveaux : seul, en carte, jamais ; et les cartes ont un genre « argent ».</td><td class="non">Opale au Trône ne touche ni pièce ni versement, par décision du 15 décembre. Les encaissements lui demandent une porte neuve, bornée, écrite dans la charte.</td></tr>
+      <tr><td>Suivi</td><td>Aujourd'hui : « À traiter » en priorité (à clore, restes dus, signalés, échues…), « C'est fait », neuf sortes de lignes. La carte « À ranger ce soir ». Le point d'une cliente. Les dossiers des Demandes. Mesurer Opale. La table des traces (12 mois) et le journal des gestes (porte « assistant »).</td><td class="non">L'état d'un encaissement est éclaté entre quatre listes ; aucune sorte « encaissement » dans À traiter ; le rapport du soir compte l'argent, pas les dossiers restants ; aucun champ uniforme « préparé par Opale, validé par ».</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ── 7. LES LOTS ── -->
+<section id="lots">
+  <h3>7 · Les lots</h3>
+  <h2>Dans l'ordre, chacun utile seul</h2>
+  <div class="lots">
+    <div class="lot"><span class="n">1</span><div><h4>Le dossier et la boîte</h4><ul><li>Une règle pure : les sept états d'un rendez-vous depuis ce qui existe (rendez-vous, pièce, versements, registre, collectes, marque WhatsApp), et la prochaine action.</li><li>La puce « Encaissements » dans À traiter, la carte du soir dans La journée, « C'est fait ».</li><li>Grenat, à 15 h et 19 h, demande à l'équipe l'état des rendez-vous passés muets ; Opale pose la réponse.</li><li>Les 32 rendez-vous de décembre se traitent le premier soir ; un dossier vit jusqu'à sa clôture, quel que soit son jour.</li></ul></div></div>
+    <div class="lot"><span class="n">2</span><div><h4>La facture préparée, puis émise, sans poste ouvert</h4><ul><li>Aujourd'hui la pièce attend un écran du Trône allumé, même quand la cliente a dit « J'ai terminé » ou que l'équipe a déclaré l'encaissement. Le serveur la fait naître lui-même, au prix sûr, datée du rendez-vous.</li><li>Selon vos choix O03 et O04, Grenat l'émet et l'envoie le soir même avec son lien Régler.</li><li>Tout porte « par : Opale ». Jamais deux pièces pour un rendez-vous, jamais deux fois le même versement : la porte unique et la garde des versements tiennent.</li></ul></div></div>
+    <div class="lot"><span class="n">3</span><div><h4>Le prix, et pourquoi</h4><ul><li>L'ordre des sources écrit une fois, la raison du prix gardée sur la pièce, la sûreté dite.</li><li>L'arbitrage ciblé dans la boîte ; la décision gardée à trois portées.</li></ul></div></div>
+    <div class="lot"><span class="n">4</span><div><h4>L'équipe déclare</h4><ul><li>Par le WhatsApp d'Opale, déjà en place pour l'encaissement : « fini à 11 h 40 », « + brume », « produit utilisé ». Ni prix, ni remise au-delà de la règle, ni paiement non vérifié.</li><li>Une prestation dite sans fiche : la plus proche du catalogue, sinon une ligne libre au prix dit et une fiche brouillon pour la direction.</li></ul></div></div>
+    <div class="lot"><span class="n">5</span><div><h4>Les anciens dossiers, les devis, l'abonnement</h4><ul><li>Les 47 restes triés en trois tas, validés en lot, puis le plan de relance du point.</li><li>Les devis acceptés sans séance, les brouillons morts.</li><li>L'abonnement proposé depuis l'historique, formule existante d'abord, brouillon à valider.</li></ul></div></div>
+    <div class="lot"><span class="n">6</span><div><h4>Mesurer</h4><ul><li>Dans Mesurer Opale : dossiers clos le jour même, interventions de la direction, factures non transmises, paiements à rapprocher, délai de régularisation, part faite par Opale.</li></ul></div></div>
+  </div>
+</section>
+
+<!-- ── 8. VOS CHOIX ── -->
+<section id="choix">
+  <h3>8 · Vos choix</h3>
+  <h2>Douze décisions</h2>
+  <p class="chapeau">Ma proposition est toujours la première. Un choix se change tant que le chantier n'est pas lancé.</p>
+  <div class="barre-wrap"><div id="barre-decisions"></div></div>
+  <p class="petit doux" id="compte-decisions"></p>
+  <div class="decisions" id="decisions"></div>
+  <div class="carte">
+    <h4>Un mot, si vous voulez</h4>
+    <textarea id="d-note" placeholder="Ce que la page ne dit pas, ou ce que vous changeriez."></textarea>
+    <span class="etat-d" id="d-note-etat"></span>
+  </div>
+</section>
+
+<!-- ── 9. POUR LA SESSION ── -->
+<section id="session">
+  <h3>9 · Pour la session qui construira</h3>
+  <h2>Où poser chaque chose</h2>
+  <div class="defile"><table>
+    <thead><tr><th style="width:26%">Morceau</th><th>Appui dans le tronc (origin/main d34faa7d0)</th></tr></thead>
+    <tbody id="appuis"></tbody>
+  </table></div>
+  <p class="petit doux">Règles de la Maison qui tiennent : la branche impose sa devise ; les montants en XOF par <code>fmtMoney</code> ; un rendez-vous ne stocke que des identifiants de prestation ; aucun nom de cliente dans le dépôt ; aucun message sans <code>signeLeMessage</code> ; aucune migration relancée.</p>
+</section>
+
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var CLE = 'mnd-maquette-opale-encaissements';
+  var choix = {}; try { choix = JSON.parse(localStorage.getItem(CLE) || '{}') || {}; } catch (e) { choix = {}; }
+  var docRef = null, dbRef = null, file = Promise.resolve();
+  function txt(tag, cls, t) { var e = document.createElement(tag); if (cls) e.className = cls; if (t !== undefined) e.textContent = t; return e; }
+
+  /* ── La boîte jouable ── */
+  var ETATS = [
+    ['prets', 'Prêts à valider'], ['arbitrage', 'Opale a besoin de vous'], ['attend', 'En attente de paiement'],
+    ['transmettre', 'À transmettre'], ['rapprocher', 'À rapprocher'], ['faits', 'Faits par Opale']
+  ];
+  var DOSSIERS_DEPART = [
+    { id: 1, etat: 'prets', qui: 'Rendez-vous de 8 h 30 · locks mi-longues', pb: 'Honoré, facture préparée au prix sûr.', trouve: 'Catalogue par longueur 22 000 F, code promo du mercredi (une seule remise) : 18 700 F. Acompte 5 000 F reçu par MTN, référence connue.', fait: 'Ticket calculé, facture F-2026-0913 préparée, lien Régler prêt.', decision: 'Émettre et envoyer ?', gestes: [['Émettre et envoyer', 'faits', 'Facture émise par Opale, partie sur son WhatsApp avec le lien.'], ['Changer', 'arbitrage', 'Repassée en arbitrage : dites ce qui change.']] },
+    { id: 2, etat: 'prets', qui: 'Rendez-vous de 10 h · reprise de racines', pb: 'Honoré, déclaré par l\u2019équipe « fini à 12 h 05, + brume ».', trouve: 'Prix 37 000 F, brume 4 500 F au catalogue. Pas d\u2019acompte. Aucune remise.', fait: 'Ticket mis à jour avec la brume, facture préparée, 41 500 F.', decision: 'Émettre et envoyer ?', gestes: [['Émettre et envoyer', 'faits', 'Facture émise par Opale, partie sur son WhatsApp.'], ['Changer', 'arbitrage', 'Repassée en arbitrage.']] },
+    { id: 3, etat: 'arbitrage', qui: 'Rendez-vous de 14 h · soin', pb: 'Deux prix dans son historique.', trouve: 'Prix convenu 15 000 F le 12 octobre (direction, « fidèle depuis 2023 »). Catalogue 22 000 F. Facture du 3 novembre : 18 000 F.', fait: 'Facture préparée à 15 000 F, pas émise.', decision: 'Appliquer 15 000 F et le garder pour elle ?', gestes: [['15 000 F, pour elle', 'prets', 'Prix convenu confirmé sur sa fiche. Facture prête.'], ['22 000 F catalogue', 'prets', 'Catalogue appliqué, ce rendez-vous seulement. Facture prête.'], ['Plus tard', null]] },
+    { id: 4, etat: 'arbitrage', qui: 'Rendez-vous de 16 h · « resserrage des pointes »', pb: 'Prestation absente du catalogue.', trouve: 'La plus proche : « Entretien rapide : lavage et contours » (13 000 F). L\u2019équipe a dit 15 000 F.', fait: 'Fiche brouillon préparée : nom, catégorie Entretien, 15 000 F, durée 45 min, description à relire.', decision: 'Service existant, nouvelle fiche, ou ligne libre ?', gestes: [['Nouvelle fiche', 'prets', 'Fiche au Catalogue (brouillon, direction). Facture prête à 15 000 F.'], ['Ligne libre 15 000 F', 'prets', 'Ligne libre, ce rendez-vous seulement. Facture prête.'], ['C\u2019est l\u2019entretien rapide', 'prets', 'Fiche existante retenue, 13 000 F. Facture prête.']] },
+    { id: 5, etat: 'arbitrage', qui: 'Cliente des mardis · quatre venues en huit semaines', pb: 'Abonnement personnalisé à construire.', trouve: 'Quatre lavages et un resserrage en deux mois, 68 000 F dépensés. La formule « Année sereine » couvre ce rythme à 60 000 F pour trois mois.', fait: 'Brouillon de proposition préparé, formule existante, rien envoyé.', decision: 'Lui proposer la formule ?', gestes: [['Proposer', 'transmettre', 'Devis d\u2019abonnement à transmettre sur son WhatsApp.'], ['Pas maintenant', null]] },
+    { id: 6, etat: 'attend', qui: 'Rendez-vous de mardi · reste 27 000 F', pb: 'Facture envoyée, acompte reçu, reste dû.', trouve: 'Lien Régler lu mardi soir, pas payé. Échéance dans 11 jours.', fait: 'Relance posée au plan du point, dans 7 jours.', decision: 'Rien à décider.', gestes: [['C\u2019est fait', null]] },
+    { id: 7, etat: 'transmettre', qui: 'Rendez-vous d\u2019hier · payé en espèces', pb: 'Payée, facture jamais transmise.', trouve: 'Encaissée au comptoir à 17 h 40, pas de case « ne pas envoyer ».', fait: 'Message prêt avec la pièce, signé par la Maison.', decision: 'Envoyer ?', gestes: [['Envoyer', 'faits', 'Facture partie sur son WhatsApp.'], ['Ne pas envoyer', 'faits', 'Marquée « sans envoi », à sa demande.']] },
+    { id: 8, etat: 'rapprocher', qui: 'Paiement KkiaPay de 12 000 F · jeudi 11 h 02', pb: 'Argent reçu sur aucune pièce.', trouve: 'Aucune pièce de ce montant ce jour. Deux rendez-vous honorés sans paiement : 12 000 F à 9 h 30, 22 000 F à 11 h.', fait: 'Rien posé : deux candidates.', decision: 'Sur le rendez-vous de 9 h 30 ?', gestes: [['Oui, 9 h 30', 'faits', 'Part rangée sur sa pièce par la porte « À ranger ».'], ['Pas à elle', null, 'Marquée « pas à elle », pour la direction.']] },
+    { id: 9, etat: 'faits', qui: 'Rendez-vous de 9 h 30 · lavage', pb: 'Honoré, payé par MTN avec référence, facture émise et partie.', trouve: 'Référence rapprochée au centime.', fait: 'Dossier clos à 15 h 00 par Grenat, sans vous.', decision: '', gestes: [] },
+    { id: 10, etat: 'faits', qui: 'Rendez-vous de 11 h · contrôle à J+7', pb: 'Honoré, 0 F, compris dans la pose.', trouve: 'Séance incluse.', fait: 'Dossier clos sans pièce.', decision: '', gestes: [] }
+  ];
+  var dossiers = JSON.parse(JSON.stringify(DOSSIERS_DEPART));
+  var ongletCourant = 'prets';
+  var journal = {};
+  var hot = (window.claude && window.claude.hot) || null;
+  function photo() { return { dossiers: dossiers, onglet: ongletCourant, journal: journal }; }
+  function dessineBoite() {
+    var onglets = document.getElementById('onglets'); onglets.textContent = '';
+    var compteurs = document.getElementById('compteurs'); compteurs.textContent = '';
+    var pretsN = 0;
+    ETATS.forEach(function (e) {
+      var n = dossiers.filter(function (d) { return d.etat === e[0]; }).length;
+      if (e[0] === 'prets') pretsN = n;
+      var b = txt('button', '', ''); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(e[0] === ongletCourant)); b.id = 'onglet-' + e[0];
+      b.appendChild(document.createTextNode(e[1])); b.appendChild(txt('span', 'n num', String(n)));
+      b.addEventListener('click', function () { ongletCourant = e[0]; dessineBoite(); if (hot) hot.snapshot(photo); });
+      onglets.appendChild(b);
+    });
+    var aVous = dossiers.filter(function (d) { return d.etat === 'arbitrage'; }).length;
+    var clos = dossiers.filter(function (d) { return d.etat === 'faits'; }).length;
+    compteurs.appendChild(txt('span', 'pastille', clos + ' clos par Opale'));
+    compteurs.appendChild(txt('span', 'pastille', aVous + ' décision' + (aVous > 1 ? 's' : '') + ' pour vous'));
+    var liste = document.getElementById('liste'); liste.textContent = '';
+    var visibles = dossiers.filter(function (d) { return d.etat === ongletCourant; });
+    if (!visibles.length) liste.appendChild(txt('div', 'vide', ongletCourant === 'arbitrage' ? 'Rien ne vous attend. Opale continue.' : 'Rien ici ce soir.'));
+    visibles.forEach(function (d) {
+      var l = txt('div', 'ligne'); var g = txt('div', ''); g.style.display = 'grid'; g.style.gap = '3px';
+      g.appendChild(txt('span', 'qui', d.qui)); g.appendChild(txt('span', 'pb', d.pb));
+      g.appendChild(txt('span', 'trouve', 'Trouvé : ' + d.trouve)); g.appendChild(txt('span', 'fait', 'Déjà fait : ' + d.fait));
+      if (journal[d.id]) g.appendChild(txt('span', 'fait', 'Puis : ' + journal[d.id]));
+      if (d.decision) g.appendChild(txt('span', 'decision', d.decision));
+      l.appendChild(g);
+      var gestes = txt('div', 'gestes');
+      d.gestes.forEach(function (ge, i) {
+        var b = txt('button', 'bouton' + (i === 0 ? '' : ' second'), ge[0]);
+        b.addEventListener('click', function () {
+          if (ge[1]) { d.etat = ge[1]; if (ge[2]) journal[d.id] = ge[2]; if (ge[1] === 'faits' || ge[1] === 'prets') { d.decision = ge[1] === 'prets' ? 'Émettre et envoyer ?' : ''; d.gestes = ge[1] === 'prets' ? [['Émettre et envoyer', 'faits', 'Facture émise par Opale, partie sur son WhatsApp.'], ['Changer', 'arbitrage', 'Repassée en arbitrage.']] : []; } }
+          else if (ge[0] === 'C\u2019est fait' || ge[0] === 'Plus tard' || ge[0] === 'Pas maintenant' || ge[0] === 'Pas à elle') { if (ge[2]) journal[d.id] = ge[2]; dossiers = dossiers.filter(function (x) { return x.id !== d.id; }); }
+          dessineBoite(); if (hot) hot.snapshot(photo);
+        });
+        gestes.appendChild(b);
+      });
+      if (d.etat !== 'faits') { var cf = txt('button', 'bouton discret', 'C\u2019est fait'); cf.addEventListener('click', function () { dossiers = dossiers.filter(function (x) { return x.id !== d.id; }); dessineBoite(); if (hot) hot.snapshot(photo); }); gestes.appendChild(cf); }
+      l.appendChild(gestes); liste.appendChild(l);
+    });
+    document.getElementById('pied-mot').textContent = pretsN ? pretsN + ' dossier' + (pretsN > 1 ? 's' : '') + ' complet' + (pretsN > 1 ? 's' : '') + ' et sans anomalie, à valider d\u2019un geste.' : 'Rien de prêt : tout est clos ou vous attend.';
+    document.getElementById('valider-tout').disabled = !pretsN;
+  }
+  document.getElementById('valider-tout').addEventListener('click', function () {
+    dossiers.forEach(function (d) { if (d.etat === 'prets') { d.etat = 'faits'; d.decision = ''; d.gestes = []; journal[d.id] = 'Facture émise par Opale et partie sur son WhatsApp, validée en lot.'; } });
+    dessineBoite(); if (hot) hot.snapshot(photo);
+  });
+  document.getElementById('rejouer').addEventListener('click', function () { dossiers = JSON.parse(JSON.stringify(DOSSIERS_DEPART)); journal = {}; ongletCourant = 'prets'; dessineBoite(); if (hot) hot.snapshot(photo); });
+  function demarre(d) { if (d && d.dossiers) { dossiers = d.dossiers; ongletCourant = d.onglet || 'prets'; journal = d.journal || {}; } dessineBoite(); }
+  if (hot && typeof hot.ready === 'function') hot.ready(demarre); else demarre({});
+
+  /* ── Les appuis ── */
+  var APPUIS = [
+    ['Le dossier et ses sept états', 'Règle pure neuve <code>src/shared/dossier-d-encaissement-pur.ts</code>, bâtie sur <code>cloture-du-jour-pur.ts</code> (états a-venir, en-cours, a-encaisser, sans-etat, regle, a-revoir, clos, annule ; <code>resteDuRdv</code> l.163 ; constats <code>aRevoir</code> ; gestes sûrs l.399), <code>facturation-pur.ts</code> (<code>aTraiter</code> l.312, signalés l.72-136), <code>finance-pur.ts</code> (<code>invoiceResteXof</code> l.50), <code>agenda.ts</code> (<code>ApptPayment</code> l.18, <code>Appointment</code> l.37 : status l.179, payments l.212, invoiceId l.484, finReelle l.562, encaissePar l.567), <code>a-ranger-pur.ts</code>, la marque <code>Invoice.whatsapp</code> (<code>une-piece-un-message-pur.ts</code> l.64, <code>PiecePartie</code>). Bloc recopié dans la fonction, comme ⟨cloture-du-jour⟩.'],
+    ['La boîte dans Aujourd\u2019hui', '<code>aujourdhui-pur.ts</code> : <code>actionsDuJour</code> l.673 assemble déjà à clore l.345, restes l.487, facturation l.638 ; ajouter la sorte « encaissement » (<code>SorteDAction</code>, <code>prochaine-action-pur.ts</code> l.131-171) et sa puce (filtres l.771) ; <code>prochaine-action/useActions.ts</code> l.114 ; « C\u2019est fait » par <code>actions-faites-pur.ts</code> (signature quoi|detail|depuis, document <code>mnd_actions_faites</code>). La carte du soir à côté de <code>finances/ARangerCeSoir.tsx</code> dans La journée (<code>LaJournee.tsx</code>).'],
+    ['Grenat prépare, Opale parle', '<code>supabase/functions/cloture-du-jour/index.ts</code> (15 h et 19 h ; gestes sûrs l.33-46 ; caissier des 5 min l.1132-1240 ; rapport <code>clotures_de_grenat</code>, décisions <code>cloture_decisions</code>, 0156) détecte et prépare ; <code>assistants-maison</code> (<code>opale.tour</code>, <code>scripts/serveur/assistants-maison.ts</code> l.1607-2028, outils l.334-390, interdits l.397-417 ; cron <code>opale-au-trone</code>, 0292) et <code>whatsapp-automate</code> (<code>demandes-de-l-equipe-pur.ts</code>, gestes l.124, appelée l.13528 du fichier regroupé) portent la question « venue ? » et la réponse. Les niveaux : <code>NIVEAUX</code> dans <code>maison-intelligente-pur.ts</code> l.152 ; les cartes <code>assistants_decisions</code> (0149), genre « argent » (<code>assistants-pur.ts</code> l.437). La décision du 15 décembre (Opale au Trône ne touche pas l\u2019argent) se rouvre par une porte bornée, écrite dans docs/ASSISTANTS.md.'],
+    ['Émettre sans poste ouvert', 'Aujourd\u2019hui la pièce s\u2019écrit par un poste : <code>shell/useLaFinDuRituel.ts</code> (la fin déclarée par la cliente), <code>shell/useLesEncaissementsDeLEquipe.ts</code> (l\u2019encaissement déclaré, table <code>encaissements_de_l_equipe</code>, 0271, états a-preparer → inscrit), <code>terminer-et-regler</code> n\u2019écrit jamais la pièce. Le serveur la fera naître comme <code>factureNeuveDuRituel</code> / <code>factureAEnvoyer</code> (<code>clients/actions.tsx</code> l.828, idempotente l.860-863, date du rendez-vous), numérotée par <code>nextInvoiceNumber</code> (<code>finance.ts</code> l.1251) ; l\u2019argent ne passe que par <code>verse_sur_la_piece</code> (0266) sous la garde 0295 ; jamais deux pièces pour un <code>apptId</code> (R2 et « deux-factures » de la clôture l.823). Transmission par la salle des envois (ligne <code>env-piece-&lt;id&gt;</code>, R4 : la non réglée attend la direction) et <code>vente/envoi-de-la-piece.ts</code>, la marque <code>whatsapp</code> posée, garde anti-renvoi <code>decisionDEnvoi</code>.'],
+    ['Le prix, et pourquoi', '<code>pricing.ts</code> : <code>personalPriceXof</code> l.975 rend un nombre seul ; l\u2019ordre : <code>prixFixeDe</code> l.473-476, forfait l.717, prix fixes, <code>prixDeBase</code> l.345, calibre, au lock, par longueur, coef ; <code>RegimeTarifaire</code> l.640-699 ; plafonds l.831-837. <code>Client.prixFixes</code> et <code>prixTenus</code> (<code>clients.ts</code> l.287-291, sans date ni auteur) ; <code>InvoiceLine.prixConvenu {xof, sansAccordXof, raison, le, par}</code> (<code>finance.ts</code> l.176) et <code>raison</code> l.178 ; le devis accepté relu à la tête (<code>devis-lisible-pur.ts</code> l.307-355) ; <code>abonnements.ts</code> (<code>prixVenduXof</code> l.1225) ; une seule remise (<code>offres-pur.ts</code> l.708-713). Neuf : <code>prix-explique-pur.ts</code> (ordre, raison, validité, sûreté) qui enveloppe <code>personalPriceXof</code> sans le changer, et la raison gardée sur la ligne (<code>prixConvenu</code> élargi) ; la mémoire à trois portées sur le modèle de <code>RegleApprise</code> (<code>equilibre-du-dirigeant-pur.ts</code> l.77) : ce rendez-vous (la ligne), cette cliente (<code>prixFixes</code> daté et signé), le catalogue (direction seule).'],
+    ['L\u2019équipe déclare', '<code>whatsapp-automate</code>, le chemin de « 22000F espèces dont 2000 pourboire, fini à 11h15 » (<code>encaissement-de-l-equipe-pur.ts</code>, récapitulatif, Confirmer / Corriger, plafond 50 % l.57, accord de la direction <code>AccordEnc</code> l.607), élargi à « fini à … » sans argent, « + prestation », « produit » ; <code>Appointment.mains</code> (agenda.ts l.97) existe sans flux de déclaration. Qui peut : <code>peutDemanderAOpale</code> l.103. Les droits du Trône : <code>auth.ts</code> l.482, <code>routes/index.tsx</code> l.672-712.'],
+    ['Prestation absente', 'La fiche brouillon au Catalogue (<code>catalog.ts</code> l.117-368, <code>catalog_services</code>, archivée ou non publiée) ; la recherche du plus proche sur <code>enClair</code> et les libellés ; la ligne libre d\u2019une facture existe (<code>Factures.tsx</code> l.3091), pas sur un rendez-vous (identifiants seuls) ; règle « tout prix hors catalogue va à la gérance » (<code>postes.ts</code> l.158).'],
+    ['Les anciens dossiers', 'La page Le point (<code>clients/LePoint.tsx</code>, <code>Invoice.relanceProgrammee</code>, <code>relances-factures</code> à 10 h) pour les 47 restes ; le retrait nommé 0282 et l\u2019avoir pour un geste ; <code>devisARelancer</code> et Rubis pour les devis ; <code>a-ranger</code> (0300 : <code>range_sur_sa_piece</code>, <code>tranche_la_part</code>) pour l\u2019argent sans pièce ; la clôture ne rejuge que la veille (<code>cloture-du-jour/index.ts</code> l.2569-2575) : le dossier, lui, vit jusqu\u2019à sa clôture.'],
+    ['L\u2019abonnement proposé', '<code>abonnements.ts</code> (<code>Plan</code> l.95, <code>Subscriber</code> l.174, <code>subServiceUsage</code> l.694) ; <code>formuleProposeePourReserver</code> (<code>abonnee-pur.ts</code> l.1113) comme point de départ ; vente au comptoir <code>equipe/Abonnements.tsx</code>, SQL <code>souscrire_a_une_formule</code> (0138). Neuf : une règle pure de proposition depuis l\u2019historique, formule existante d\u2019abord.'],
+    ['La piste d\u2019audit', '<code>traces</code> (0092, 12 mois, avant/après, la porte voit la clé de service) ; <code>journal_gestes</code> (0070, porte « assistant », parNom « Opale ») ; marques <code>honoreParGrenat</code>, <code>poseePar</code>, <code>encaissePar</code>, <code>classement.parQui</code>. Neuf : un champ uniforme « préparé par Opale / validé par » sur la pièce et le rendez-vous.'],
+    ['Mesurer', '<code>shared/mesurer-opale-pur.ts</code> et <code>pilotage/MesurerOpale.tsx</code> gagnent la caisse : clos le jour même, interventions, non transmises, à rapprocher, délai, part d\u2019Opale.'],
+    ['Bancs', '<code>verifie-la-cloture-du-jour</code>, <code>verifie-aujourdhui</code>, <code>verifie-c-est-fait</code>, <code>verifie-la-facturation</code>, <code>verifie-a-ranger</code>, <code>verifie-opale-au-trone</code>, <code>verifie-l-encaissement-de-l-equipe</code> à recaler ; un banc neuf par lot, avec son <code>--prouve</code> dans une copie détachée.']
+  ];
+  var appuis = document.getElementById('appuis');
+  APPUIS.forEach(function (a) { var tr = document.createElement('tr'); tr.appendChild(txt('td', '', a[0])); var td = document.createElement('td'); td.innerHTML = a[1]; tr.appendChild(td); appuis.appendChild(tr); });
+
+  /* ── Les décisions ── */
+  var DECISIONS = [
+    { id: 'O01', titre: 'Où vivent les dossiers', pq: 'Le cahier demande une boîte de travail ; le Trône a déjà Aujourd\u2019hui et La journée.', options: [
+      ['aujourdhui', 'Dans « À traiter » d\u2019Aujourd\u2019hui (puce Encaissements) et dans La journée le soir', 'aucune page de plus ; les mêmes gestes « C\u2019est fait »', true],
+      ['page', 'Une page « Encaissements » à part, sous Vente & Caisse', 'une rubrique de plus à la barre'],
+      ['soir', 'Seulement la carte du soir dans La journée', 'rien en journée'] ] },
+    { id: 'O02', titre: 'Le rendez-vous passé sans état (32 ce mois-ci)', pq: 'Personne ne dit au Trône si la cliente est venue.', options: [
+      ['demande', 'Opale demande à l\u2019équipe par WhatsApp le soir, et pose l\u2019état sur la réponse ; sans réponse, le dossier attend dans la boîte', 'jamais un état inventé', true],
+      ['honore', 'Opale honore seule tout rendez-vous passé non annulé', 'rapide, mais une absente serait facturée'],
+      ['rien', 'Rien d\u2019automatique : la boîte seulement', 'vous tranchez chaque rendez-vous'] ] },
+    { id: 'O03', titre: 'La facture d\u2019une séance honorée au prix sûr', pq: 'Niveau 1 ou niveau 2 ?', options: [
+      ['emet', 'Opale l\u2019émet seule quand le prix est sûr et qu\u2019aucune anomalie n\u2019apparaît', 'vous ne voyez que les prix douteux', true],
+      ['prepare', 'Opale la prépare, vous validez chaque facture d\u2019un toucher (ou en lot)', 'un toucher par soir, en lot'],
+      ['comme', 'Comme aujourd\u2019hui : le geste unique au Carnet', 'rien ne change'] ] },
+    { id: 'O04', titre: 'La transmission de la facture', pq: '16 factures payées de décembre sur 36 ne sont jamais parties. Depuis le 14 novembre, une facture non réglée ne part pas sans la direction.', options: [
+      ['reglee', 'Une facture réglée part seule le soir même ; une facture non réglée attend votre oui, donné en lot dans la boîte, puis part avec son lien Régler', 'votre règle du 14 novembre tient, le oui ne coûte qu\u2019un toucher', true],
+      ['toutes', 'Réglée ou non, une facture sûre part seule le soir, lien Régler compris', 'la règle du 14 novembre se lève'],
+      ['jamais', 'Jamais automatique : Opale prépare, vous envoyez', 'comme aujourd\u2019hui'] ] },
+    { id: 'O05', titre: 'Le prix douteux', pq: 'Deux sources plausibles pour une même prestation.', options: [
+      ['arbitre', 'Opale propose la source la plus fiable, prépare la facture sans l\u2019émettre, et vous demande un arbitrage ciblé', 'rien ne part avant votre réponse', true],
+      ['catalogue', 'Elle émet au catalogue, vous corrigez après coup', 'la cliente peut recevoir un prix faux'],
+      ['attend', 'Elle attend toujours, même pour un prix sûr', 'la boîte se remplit'] ] },
+    { id: 'O06', titre: 'Garder une décision de prix', pq: 'Le cahier distingue la décision ponctuelle, l\u2019accord durable et la règle.', options: [
+      ['trois', 'Trois portées proposées à chaque arbitrage : ce rendez-vous (défaut), cette cliente, le catalogue', 'qui, quand, pourquoi gardés', true],
+      ['cliente', 'Toujours gardée pour la cliente', 'un accord d\u2019un jour devient permanent'],
+      ['jamais', 'Jamais gardée', 'la même question revient'] ] },
+    { id: 'O07', titre: 'La prestation absente du catalogue', pq: 'Elle ne doit plus bloquer la facture.', options: [
+      ['fiche', 'Opale propose la fiche la plus proche ; sinon une ligne libre au prix dit, et une fiche brouillon au Catalogue pour la direction', 'aucune fiche créée sans vous', true],
+      ['cree', 'Opale crée la fiche elle-même, vous relisez après', 'des doublons possibles'],
+      ['refuse', 'Pas de facture tant que la direction n\u2019a pas créé la fiche', 'comme aujourd\u2019hui'] ] },
+    { id: 'O08', titre: 'L\u2019abonnement proposé', pq: 'Depuis l\u2019historique de la cliente.', options: [
+      ['brouillon', 'Opale prépare un brouillon (formule existante d\u2019abord), vous validez, puis il part à la cliente', 'jamais d\u2019engagement sans vous', true],
+      ['plus-tard', 'Pas dans ce chantier', 'le lot 5 se fait sans l\u2019abonnement'],
+      ['direct', 'Opale propose directement à la cliente', 'risqué : une formule mal taillée'] ] },
+    { id: 'O09', titre: 'Les 47 restes dus (1 657 000 F)', pq: 'Un an d\u2019arriérés sans plan de relance.', options: [
+      ['tri', 'Opale trie en trois tas (relancer, geste ou avoir, à vérifier), vous validez en lot, puis le plan de relance du point', 'une seule séance de validation', true],
+      ['tout', 'Tout relancer, au plan du point', 'des relances sur des dossiers morts'],
+      ['rien', 'Laisser tel quel', 'les 47 restent dans la boîte'] ] },
+    { id: 'O10', titre: 'Le rapport du soir', pq: 'La clôture compte l\u2019argent ; elle ne dit pas les dossiers.', options: [
+      ['journee', 'Dans La journée de Grenat : une section « Ce qu\u2019Opale a fait, ce qui vous attend », et une ligne WhatsApp à la direction à 19 h', 'un seul rapport', true],
+      ['page', 'Un rapport à part', 'un écran de plus'],
+      ['rien', 'Pas de rapport : la boîte suffit', 'rien le soir'] ] },
+    { id: 'O11', titre: 'L\u2019équipe déclare', pq: 'Fin réelle, prestations ajoutées, produits.', options: [
+      ['whatsapp', 'Par le WhatsApp d\u2019Opale, comme l\u2019encaissement déclaré aujourd\u2019hui, élargi ; jamais un prix ni une remise au-delà de la règle', 'un canal qu\u2019ils ont déjà', true],
+      ['trone', 'Par le Trône seulement, sur la fenêtre du rendez-vous', 'il faut un poste ouvert'],
+      ['non', 'L\u2019équipe ne déclare pas', 'Opale ne voit que l\u2019agenda'] ] },
+    { id: 'O12', titre: 'Qui tient la boîte au serveur', pq: 'Deux assistants existent : Grenat (l\u2019argent, la clôture) et Opale (la parole, les gestes).', options: [
+      ['deux', 'Grenat détecte et prépare à 15 h et 19 h ; Opale parle à l\u2019équipe et à vous, et exécute vos réponses', 'chacun son métier, comme le 4 novembre', true],
+      ['opale', 'Tout dans Opale', 'Opale au Trône touche l\u2019argent'],
+      ['grenat', 'Tout dans Grenat', 'Grenat parle, ce qu\u2019il ne fait pas aujourd\u2019hui'] ] }
+  ];
+  function garde(id) {
+    try { localStorage.setItem(CLE, JSON.stringify(choix)); } catch (e) { /* sans mémoire */ }
+    if (!dbRef) return;
+    var corps = { choix: choix[id] || '', note: choix.note || '', le: new Date().toISOString() };
+    file = file.then(function () { return dbRef.doc('decisions/' + id).set(corps); }).catch(function () { /* hors ligne */ });
+  }
+  var boite = document.getElementById('decisions');
+  function dessineDecisions() {
+    boite.textContent = '';
+    DECISIONS.forEach(function (d) {
+      var c = txt('div', 'decision-c' + (choix[d.id] ? ' tranchee' : ''));
+      c.appendChild(txt('h4', '', d.id + ' · ' + d.titre));
+      c.appendChild(txt('p', 'pq', d.pq));
+      var g = document.createElement('div'); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', d.titre); g.style.display = 'grid'; g.style.gap = '6px';
+      d.options.forEach(function (o) {
+        var l = txt('label', 'choix-ligne');
+        var i = document.createElement('input'); i.type = 'radio'; i.name = 'd-' + d.id; i.id = 'd-' + d.id + '-' + o[0]; i.value = o[0]; i.checked = choix[d.id] === o[0];
+        i.addEventListener('change', function () { choix[d.id] = o[0]; garde(d.id); dessineDecisions(); });
+        var sp = document.createElement('span');
+        sp.appendChild(document.createTextNode(o[1]));
+        if (o[3]) sp.appendChild(txt('em', '', 'ma proposition'));
+        sp.appendChild(txt('small', '', o[2]));
+        l.appendChild(i); l.appendChild(sp); g.appendChild(l);
+      });
+      c.appendChild(g);
+      c.appendChild(txt('span', 'etat-d', choix[d.id] ? 'Choix enregistré.' : ''));
+      boite.appendChild(c);
+    });
+    var k = DECISIONS.filter(function (d) { return choix[d.id]; }).length;
+    document.getElementById('compte-decisions').textContent = k + ' sur ' + DECISIONS.length + ' tranchées';
+    document.getElementById('barre-decisions').style.width = Math.round((k / DECISIONS.length) * 100) + '%';
+  }
+  var note = document.getElementById('d-note');
+  if (choix.note) note.value = choix.note;
+  var minuterie = null;
+  note.addEventListener('input', function () { clearTimeout(minuterie); minuterie = setTimeout(function () { choix.note = note.value.trim(); garde('note'); document.getElementById('d-note-etat').textContent = 'Mot enregistré.'; }, 600); });
+  dessineDecisions();
+  if (window.claude && typeof window.claude.use === 'function') {
+    window.claude.use('db').then(function (db) {
+      if (!db) return;
+      dbRef = db;
+      return db.collection('decisions').get().then(function (snap) {
+        if (!snap || !snap.docs) return;
+        snap.docs.forEach(function (s) { var v = s.data() || {}; if (s.id === 'note') { if (v.note) choix.note = v.note; } else if (v.choix) choix[s.id] = v.choix; });
+        if (choix.note) note.value = choix.note;
+        dessineDecisions();
+      });
+    }).catch(function () { /* sans base : les choix restent sur cet appareil */ });
+  }
+})();
+</script>
+</body>
+</html>
