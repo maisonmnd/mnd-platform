@@ -116,6 +116,11 @@ export const regleLeLien = (jeton: string, transactionId: string, choix?: { pour
     Ni montant, ni nom : l'argent ne s'écrit qu'à la confirmation de MTN ou de
     KkiaPay (`regleLeLien`). */
 export const poseLeSceau = (jeton: string, moyen: string) => appel({ action: 'sceau', jeton, moyen });
+/** LA FENÊTRE SANS SUITE (25 décembre 2026) : refermée, refusée ou jamais
+    ouverte, la page le dit au serveur, qui l'écrit sur le lien. Le Trône le
+    lit ; rien d'autre ne s'écrit. */
+export const noteLaFenetre = (jeton: string, issue: 'fermee' | 'echec' | 'panne', moyen: string, dit?: string) =>
+  appel({ action: 'fenetre', jeton, issue, moyen, ...(dit ? { dit } : {}) });
 /** RÉGLER À DEUX — 23 novembre 2026. Elle nomme son invitée ; la fonction
     tire un nouveau jeton pour elle (le précédent s'éteint) et rend ce jeton. */
 export const inviteAUnePart = (jeton: string, nom: string) => appel({ action: 'inviter', jeton, nom });

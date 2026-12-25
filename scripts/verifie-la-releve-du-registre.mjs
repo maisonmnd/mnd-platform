@@ -88,10 +88,12 @@ const BRANCHEMENTS = [
     if (NOMS.some((x) => !d.has(x))) return false;
     const t = l(REG); const a = t.indexOf(DEBUT); const b = t.indexOf(FIN);
     return a >= 0 && b > a && t.slice(a + DEBUT.length, b).trim() === NOMS.map((x) => d.get(x)).join('\n\n')
-      && l(COPIE).includes("  'porteDeLaTransaction', 'laLigneDeLaReleve', 'lesPlusRecentes', 'lignesAPoser', 'lignesAMarquer', 'leFoyerEstEntier',\n];");
+      /* La liste se termine par la releve ; depuis le 25 decembre 2026, la fenetre sans suite la suit, juste avant la borne. */
+      && l(COPIE).includes("  'porteDeLaTransaction', 'laLigneDeLaReleve', 'lesPlusRecentes', 'lignesAPoser', 'lignesAMarquer', 'leFoyerEstEntier',\n")
+      && l(COPIE).includes("  'ISSUES_DE_LA_FENETRE', 'IssueDeLaFenetre', 'FenetreDuLien', 'motifDeLaFenetre',\n];");
   }],
-  ['C8 la version 2026-12-17-a ; la chance de sa page et le jour de verification ne vivent qu une fois', (l) =>
-    l(REG).includes("const VERSION = '2026-12-17-a';")
+  ['C8 la version 2026-12-25-a ; la chance de sa page et le jour de verification ne vivent qu une fois', (l) =>
+    l(REG).includes("const VERSION = '2026-12-25-a';")
     && (l(REG).match(/const LA_CHANCE_DE_SA_PAGE_MS = /g) ?? []).length === 1
     && (l(REG).match(/const PAIEMENT_EN_VERIFICATION_MS = /g) ?? []).length === 1],
   ['C9 la migration : retiree puis reposee, toutes les cinq minutes, l appel exact, la table et le guet fermes, le repli dit', (l) => {
@@ -145,7 +147,7 @@ const PANNES = [
   { nom: 'ce que portent les pieces n est pas lu avant le plafond', fichier: REG, avant: '  const porte = enLice.length ? await ceQuiEstPorte(enLice) : new Map<string, number>();', apres: '  const porte = new Map<string, number>();' },
   { nom: 'l action n est pas branchee', fichier: REG, avant: "    if (b.action === 'poser-le-registre') return await poserLeRegistre(req, b);\n", apres: '' },
   { nom: 'a blanc pose quand meme', fichier: REG, avant: '  if (b?.aBlanc === true) {', apres: '  if (false) {' },
-  { nom: 'la version ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-17-a';", apres: "const VERSION = '2026-12-16-b';" },
+  { nom: 'la version ne bouge pas', fichier: REG, avant: "const VERSION = '2026-12-25-a';", apres: "const VERSION = '2026-12-16-b';" },
   /* La quatrième porte (17 décembre 2026, vague E), dans la fonction. */
   { nom: 'la releve ignore le lien d une piece', fichier: REG, avant: '        const lien = await leLienDuJeton(l.cle);\n        if (!lien) { ignorees += 1; continue; }', apres: '        const lien = null;\n        if (!lien) { ignorees += 1; continue; }' },
   { nom: 'la table absente fait tomber la page', fichier: REG, avant: '    if (error) { if (sansLaTableDesLiens(error)) return null; throw new Error(error.message); }', apres: '    if (error) throw new Error(error.message);' },

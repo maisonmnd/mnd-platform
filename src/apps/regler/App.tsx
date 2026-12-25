@@ -3,7 +3,7 @@ import { asset } from '../../shared/asset';
 import { abandonneLePaiementKkiapay, estUneFenetreFermee, estUnePanneDeKkiapay, kkiapayPeutSOuvrir, payWithKkiapay } from '../../shared/kkiapay-widget';
 import { msisdnDe } from '../../shared/collecte-mtn-pur';
 import { TexteFon } from '../../ds/fon';
-import { inviteAUnePart, laGamme, ajouteALaGamme, retireDeLaGamme, lisLeLien, noteLeChoix, poseLeSceau, regleLeLien, repondsAuProchainRituel, type PageDuLien } from '../../shared/regler-la-seance-serveur';
+import { inviteAUnePart, laGamme, ajouteALaGamme, retireDeLaGamme, lisLeLien, noteLaFenetre, noteLeChoix, poseLeSceau, regleLeLien, repondsAuProchainRituel, type PageDuLien } from '../../shared/regler-la-seance-serveur';
 import { ATTENTE_APRES_KKIAPAY_DITE, avantDeRouvrir, gardeDeLOuverture } from '../../shared/une-seule-porte-pur';
 import { attenteDeLaPiece, retourAMaCouronne } from '../../shared/terminer-et-regler-serveur';
 import { RE_DEMANDE_DU_LIEN } from '../../shared/regler-par-fedapay-pur';
@@ -279,7 +279,12 @@ export default function App() {
       return;
     }
     if (!r.ok || !r.page) {
-      setEcran({ k: 'erreur', dit: r.error === 'hors_ligne' || r.error === 'reseau' ? 'Pas de réseau pour l’instant. Réessayez dans un moment.' : 'La page ne répond pas. Réessayez dans un moment.' });
+      /* UN LIEN QUI N'EN EST PAS UN (25 décembre 2026) : un jeton mal formé
+         ou inconnu de la fonction (`lien`, `lien_introuvable`) n'est pas une
+         panne. La page disait « ne répond pas », et l'on cherchait le réseau
+         quand c'était le lien qu'il fallait redemander. */
+      const lienMort = r.error === 'lien' || r.error === 'lien_introuvable';
+      setEcran({ k: 'erreur', dit: r.error === 'hors_ligne' || r.error === 'reseau' ? 'Pas de réseau pour l’instant. Réessayez dans un moment.' : lienMort ? 'Ce lien n’est plus valable. Demandez-en un nouveau à la Maison.' : 'La page ne répond pas. Réessayez dans un moment.' });
       return;
     }
     const p = r.page;
@@ -446,6 +451,12 @@ export default function App() {
       })).transactionId;
     } catch (e) {
       setEcran({ k: 'page', page: p });
+      /* LA FENÊTRE SANS SUITE (25 décembre 2026) : le Trône ne voyait qu'un
+         sceau posé sans argent (trois sceaux « carte », aucun paiement). La
+         page dit ce qu'il est advenu, en un mot, sans rien attendre ; le
+         Trône le lit au fauteuil. L'argent, lui, ne s'écrit qu'avec `regler`. */
+      const issue = estUneFenetreFermee(e) ? 'fermee' : estUnePanneDeKkiapay(e) ? 'panne' : 'echec';
+      void noteLaFenetre(jeton, issue, moyen === 'mtn' ? 'kkiapay' : moyen, issue === 'echec' && e instanceof Error ? e.message : undefined);
       /* QUATRE-VINGT-DIX SECONDES (seconde relecture A6) : la fenêtre s'est
          ouverte, une demande peut attendre sur son téléphone ; aucun rail
          ne se rouvre. KkiaPay en panne : la fenêtre ne s'est jamais

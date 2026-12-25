@@ -190,8 +190,8 @@ const CAR = lis('src/apps/trone/routes/clients/Carnet.tsx');
 const MRV = lis('src/apps/revelateur/ilots/MonRendezVous.tsx');
 const TGW = lis('src/shared/tapgo-whatsapp.ts');
 
-dit('E1', 'les versions : terminer-et-regler a 2026-12-22-a, regler-la-seance a 2026-12-17-a, relances-factures a 2026-12-18-b (apres la 2026-12-18-a du tronc, gardee dans son historique)',
-  [true, true, true], [/const VERSION = '2026-12-22-a · /.test(TER), /const VERSION = '2026-12-17-a';/.test(REG), /const VERSION = '2026-12-18-b · [^']* ; 2026-12-18-a · /.test(REL)]);
+dit('E1', 'les versions : terminer-et-regler a 2026-12-22-a, regler-la-seance a 2026-12-25-a, relances-factures a 2026-12-18-b (apres la 2026-12-18-a du tronc, gardee dans son historique)',
+  [true, true, true], [/const VERSION = '2026-12-22-a · /.test(TER), /const VERSION = '2026-12-25-a';/.test(REG), /const VERSION = '2026-12-18-b · [^']* ; 2026-12-18-a · /.test(REL)]);
 dit('E2', 'un seul endroit tire le jeton d une piece : l action lien de terminer-et-regler (critique #8) ; ni la page, ni les relances, ni le Trone n ecrivent la table',
   [1, 0, 0, 0, 0, true],
   [compte(TER, ".from('liens_de_reglement').insert("), compte(REG, ".from('liens_de_reglement').insert("), compte(REL, ".from('liens_de_reglement').insert("), compte(FAC + ENV + SRV, 'liens_de_reglement'),

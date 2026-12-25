@@ -31,6 +31,8 @@ export const NOMS = [
   'LA_CHANCE_DE_SA_PAGE_MS', 'LA_RELEVE_ATTEND_MS', 'PAIEMENT_EN_VERIFICATION_MS', 'PLAFOND_DE_LA_RELEVE', 'GenreDeLaReference',
   'PREFIXES_DE_LA_RELEVE', 'genreDeLaReference', 'LigneDuRegistre', 'LigneAPoser', 'LigneAMarquer', 'VersementDuRegistre', 'TraceDuRegistre',
   'porteDeLaTransaction', 'laLigneDeLaReleve', 'lesPlusRecentes', 'lignesAPoser', 'lignesAMarquer', 'leFoyerEstEntier',
+  /* La fenêtre KkiaPay sans suite (25 décembre 2026). */
+  'ISSUES_DE_LA_FENETRE', 'IssueDeLaFenetre', 'FenetreDuLien', 'motifDeLaFenetre',
 ];
 
 const TETE = /^(?:export )?(?:type|const|function|async function) ([A-Za-z_][\w]*)/;

@@ -11,7 +11,7 @@ import { marqueDeLaFinAuCarnet } from '../../../../shared/terminer-et-regler-pur
 import { heureDuSalon } from '../../../../shared/calendrier';
 import {
   ETAPES_DU_FAUTEUIL, NOMS_DES_ETAPES, estFranchie, etapeDuFauteuil, gesteDemande, gesteDit, heureDit,
-  leFauteuilDit, moyenDitDuSceau, type EtapeDuFauteuil,
+  laFenetreDit, leFauteuilDit, moyenDitDuSceau, type EtapeDuFauteuil,
 } from '../../../../shared/le-sceau-pur';
 import { oublieLeFilDuSceau, souffleSurLeFilDuSceau } from '../../../../shared/le-fil-du-sceau-trone';
 
@@ -176,6 +176,13 @@ export function ReglementEnDirect({ appt }: { appt: Appointment }) {
       <p style={{ margin: 0, fontSize: 13, lineHeight: 1.4 }} aria-live="polite">
         {leFauteuilDit({ etape, moyen: lien.moyen, sceauLe: lien.sceauLe })}
       </p>
+      {/* LA FENÊTRE SANS SUITE (25 décembre 2026) : refermée, refusée ou
+          muette, la page l'a dit au serveur ; le maître sait quoi faire. */}
+      {laFenetreDit({ fenetre: lien.fenetre, sceauLe: lien.sceauLe, etat: e.etat }) && (
+        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.4 }} aria-live="polite">
+          <strong style={{ fontWeight: 500 }}>{laFenetreDit({ fenetre: lien.fenetre, sceauLe: lien.sceauLe, etat: e.etat })}</strong>
+        </p>
+      )}
       <ol style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(104px, 1fr))', gap: 8 }}>
         {ETAPES_DU_FAUTEUIL.map((k) => {
           const fait = estFranchie(etape, k);

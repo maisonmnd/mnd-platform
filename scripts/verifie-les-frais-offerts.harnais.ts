@@ -631,7 +631,7 @@ const remplis = (rdv: object = {}) => {
 };
 {
   remplis();
-  dit('regler-la-seance dit sa version : 2026-12-17-a', (await regler()).corps?.version === '2026-12-17-a', '');
+  dit('regler-la-seance dit sa version : 2026-12-25-a', (await regler()).corps?.version === '2026-12-25-a', '');
   remplis({ fraisOfferts: MARQUE_REGLER });
   const lu = await regler({ action: 'lire', jeton: JETON });
   dit('la page Regler d un rendez-vous marque (sceau verifie) : fraisMtnOfferts, au juste reste (30 000 F)', lu.status === 200 && lu.corps.page?.etat === 'a-regler' && lu.corps.page?.resteXof === 30000 && lu.corps.page?.fraisMtnOfferts === true, lu.corps);

@@ -199,6 +199,28 @@ export function leFauteuilDit(o: {
   return o.sceauLe ? `Scellé à ${heureDit(o.sceauLe)}. Le fauteuil se libère.` : 'Scellé. Le fauteuil se libère.';
 }
 
+/* ── LA FENÊTRE SANS SUITE (25 décembre 2026) ─────────────────────────────
+   Le sceau disait « elle règle par carte » et le Trône attendait l'argent :
+   la fenêtre KkiaPay s'était refermée sans rien dire. Ce que le lien en
+   garde (`fenetre`, écrit par la fonction) se lit ici en une phrase, pour
+   que le maître sache quoi faire : encaisser au comptoir, ou lui renvoyer
+   la note. Rien tant que la séance est scellée, rien si la fenêtre a
+   précédé le sceau courant (elle a changé de moyen depuis). */
+export function laFenetreDit(o: {
+  fenetre?: { le: string; issue: 'fermee' | 'echec' | 'panne'; moyen?: string; dit?: string } | null; sceauLe?: string; etat: EtatDuLien;
+}): string {
+  const f = o.fenetre;
+  if (!f || o.etat === 'reglee') return '';
+  if (o.sceauLe && f.le < o.sceauLe) return '';
+  const quand = heureDit(f.le);
+  const par = moyenDitDuSceau(f.moyen)?.par;
+  const ou = par ? ` ${par}` : '';
+  if (f.issue === 'fermee') return `Sa fenêtre KkiaPay${ou} s’est refermée sans paiement${quand ? ` à ${quand}` : ''}. Encaisser au comptoir, ou lui renvoyer la note.`;
+  const motif = f.dit ? f.dit.replace(/[.\s]+$/, '') : '';
+  if (f.issue === 'echec') return `KkiaPay a refusé le paiement${ou}${quand ? ` à ${quand}` : ''}${motif ? ` : ${motif}` : ''}. Encaisser au comptoir, ou lui proposer un autre moyen.`;
+  return `KkiaPay n’a pas répondu${quand ? ` à ${quand}` : ''} : la fenêtre${ou} ne s’est pas ouverte. Encaisser au comptoir, ou lui renvoyer la note dans un moment.`;
+}
+
 /* ── LE FIL ───────────────────────────────────────────────────────────────
    Un canal par jeton, nommé par lui : `sceau-<jeton>`. Personne ne peut le
    deviner sans le lien, et il ne dit rien de plus que l'existence d'une page

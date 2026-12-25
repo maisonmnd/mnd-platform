@@ -60,6 +60,32 @@ export type LienDeReglement = {
       s'éteint »). Le prénom qu'elle a tapé, et quand. L'argent, lui, se
       partage comme avant : le reste d'abord, le pourboire au-delà. */
   invitee?: { nom: string; le: string };
+  /** LA FENÊTRE KKIAPAY SANS SUITE — 25 décembre 2026. Le sceau disait
+      « elle règle par carte », puis plus rien : la fenêtre refermée, un
+      refus, ou KkiaPay muet, et le Trône ne voyait qu'un sceau posé sans
+      argent (trois sceaux « carte », aucun paiement, les 25 novembre et
+      23 décembre). La page le dit à la fonction (`action: 'fenetre'`), qui
+      ne garde que la DERNIÈRE fenêtre : l'instant, l'issue, et le motif
+      que KkiaPay a donné, en clair, sans numéro ni nom. Ce n'est ni un
+      paiement ni un refus de la cliente : le Trône le lit pour encaisser
+      au comptoir ou lui renvoyer la note. */
+  fenetre?: { le: string; issue: 'fermee' | 'echec' | 'panne'; moyen?: string; dit?: string };
+};
+
+/** Ce qu'il advient de la fenêtre KkiaPay quand elle ne paie pas :
+    `fermee` (elle l'a refermée, ou touché « Changer de moyen »), `echec`
+    (KkiaPay a répondu non, `dit` porte son motif traduit), `panne` (la
+    fenêtre ne s'est pas ouverte ou KkiaPay n'a rien nommé). Le type vit
+    dans `LienDeReglement` (collecte-mtn en porte une copie sans ces
+    déclarations-ci) ; les noms d'ici en dérivent. */
+export type FenetreDuLien = NonNullable<LienDeReglement['fenetre']>;
+export type IssueDeLaFenetre = FenetreDuLien['issue'];
+export const ISSUES_DE_LA_FENETRE: readonly IssueDeLaFenetre[] = ['fermee', 'echec', 'panne'];
+/** Le motif que la fenêtre a donné, tel que le lien le garde : court, et
+    sans rien qui ressemble à un numéro (ni téléphone, ni carte). */
+export const motifDeLaFenetre = (dit: unknown): string | undefined => {
+  const s = String(dit ?? '').replace(/\d{4,}/g, '…').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return s || undefined;
 };
 
 /** LE LIEN DE L'INVITÉE — 23 novembre 2026. Un SECOND jeton, tiré à chaque

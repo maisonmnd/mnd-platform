@@ -14,10 +14,10 @@
 import { readFileSync } from 'node:fs';
 import {
   CHARGE_DU_FIL, ETAPES_DU_FAUTEUIL, MOYEN_KKIAPAY, MOYENS_DU_SCEAU, PLAFOND_DU_GESTE_PCT, SCEAU_CUIVRE, TENUE_DU_SCEAU_MS,
-  estUnFilDuSceau, etapeDuFauteuil, estFranchie, filDuSceau, gesteDemande, gesteDit, heureDit, leFauteuilDit,
+  estUnFilDuSceau, etapeDuFauteuil, estFranchie, filDuSceau, gesteDemande, gesteDit, heureDit, laFenetreDit, leFauteuilDit,
   moyenDitDuSceau, signalDuSceau,
 } from '../src/shared/le-sceau-pur';
-import { nomDInviteePropre, pageDuLien } from '../src/shared/regler-la-seance-pur';
+import { ISSUES_DE_LA_FENETRE, motifDeLaFenetre, nomDInviteePropre, pageDuLien } from '../src/shared/regler-la-seance-pur';
 import { qrMatrice } from '../src/shared/qr-pur';
 import { copieAttendue, copieDuServeur } from './regler-copie-serveur.mjs';
 
@@ -215,5 +215,30 @@ const pageRegler = lis('src/apps/regler/App.tsx');
 vrai('la page a son etagere et son retour', pageRegler.includes('La Gamme · prendre un soin') && pageRegler.includes('Visez l’étiquette.') && pageRegler.includes('Retour à ma note'));
 vrai('la ligne de la Gamme se retire', pageRegler.includes('retireLeProduit(l.produitId!)'));
 vrai('le Trone dit ce qu il faut lui remettre', lis('src/apps/trone/routes/clients/ReglementEnDirect.tsx').includes('La Gamme · à lui remettre'));
+
+/* ── LA FENÊTRE SANS SUITE (25 décembre 2026) ───────────────────────────
+   Diagnostic des paiements : trois sceaux « carte », aucun paiement, et le
+   Trône n'en savait rien. La page dit ce qu'il est advenu de la fenêtre
+   KkiaPay ; le lien garde la dernière ; le Trône la lit en une phrase. */
+dit('trois issues, pas une de plus', ['fermee', 'echec', 'panne'], [...ISSUES_DE_LA_FENETRE]);
+dit('sans fenêtre, rien', '', laFenetreDit({ fenetre: null, etat: 'a-regler' }));
+dit('la fenêtre refermée se dit, à l’heure de Cotonou, avec le moyen',
+  'Sa fenêtre KkiaPay par carte s’est refermée sans paiement à 11 h 20. Encaisser au comptoir, ou lui renvoyer la note.',
+  laFenetreDit({ fenetre: { le: '2026-12-23T10:20:30Z', issue: 'fermee', moyen: 'carte' }, sceauLe: '2026-12-23T10:20:00Z', etat: 'a-regler' }));
+dit('un refus porte le motif de KkiaPay, sans point doublé',
+  'KkiaPay a refusé le paiement par carte à 11 h 20 : Paiement refusé par l’opérateur. Encaisser au comptoir, ou lui proposer un autre moyen.',
+  laFenetreDit({ fenetre: { le: '2026-12-23T10:20:30Z', issue: 'echec', moyen: 'carte', dit: 'Paiement refusé par l’opérateur.' }, etat: 'a-regler' }));
+dit('la panne se dit sans moyen quand la fenêtre ne s’est pas ouverte',
+  'KkiaPay n’a pas répondu à 11 h 20 : la fenêtre ne s’est pas ouverte. Encaisser au comptoir, ou lui renvoyer la note dans un moment.',
+  laFenetreDit({ fenetre: { le: '2026-12-23T10:20:30Z', issue: 'panne' }, etat: 'a-regler' }));
+dit('une séance scellée ne dit plus rien de la fenêtre', '', laFenetreDit({ fenetre: { le: '2026-12-23T10:20:30Z', issue: 'fermee', moyen: 'carte' }, etat: 'reglee' }));
+dit('une fenêtre d’avant le sceau courant ne se dit plus : elle a changé de moyen depuis', '',
+  laFenetreDit({ fenetre: { le: '2026-12-23T10:20:30Z', issue: 'fermee', moyen: 'carte' }, sceauLe: '2026-12-23T10:25:00Z', etat: 'a-regler' }));
+dit('le motif ne garde aucun numéro, et reste court', ['Refus …', 80], [motifDeLaFenetre('Refus 22961234567'), motifDeLaFenetre('x'.repeat(200))?.length]);
+dit('un motif vide ne s’écrit pas', undefined, motifDeLaFenetre('   '));
+const pageRegler2 = lis('src/apps/regler/App.tsx');
+vrai('la page dit la fenêtre au serveur, sans attendre, quand KkiaPay ne paie pas', pageRegler2.includes("void noteLaFenetre(jeton, issue, moyen === 'mtn' ? 'kkiapay' : moyen"));
+vrai('le Trone lit la fenêtre au fauteuil', lis('src/apps/trone/routes/clients/ReglementEnDirect.tsx').includes('laFenetreDit({ fenetre: lien.fenetre, sceauLe: lien.sceauLe, etat: e.etat })'));
+vrai('un lien mort se dit tel quel, pas comme une panne', pageRegler2.includes("r.error === 'lien' || r.error === 'lien_introuvable'"));
 console.log(`\n${n - ko}/${n} vérifications${ko ? `, ${ko} en échec` : ''}.`);
 process.exit(ko ? 1 : 0);

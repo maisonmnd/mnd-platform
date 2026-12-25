@@ -313,11 +313,22 @@ const remplis = () => {
 };
 remplis();
 const sante = await appelle();
-dit('GET : la version et les secrets en booleens, sans valeur', ['2026-12-17-a',{ public: true, private: true, secret: true, service: true }], [sante.corps.version, sante.corps.secrets]);
+dit('GET : la version et les secrets en booleens, sans valeur', ['2026-12-25-a',{ public: true, private: true, secret: true, service: true }], [sante.corps.version, sante.corps.secrets]);
 const lu = await appelle({ action: 'lire', jeton: j });
 dit('lire : le juste reste et le prenom, et la premiere ouverture se note sur le rendez-vous',
   [200, 'a-regler', 23500, 'Awa', true], [lu.status, lu.corps.page?.etat, lu.corps.page?.resteXof, lu.corps.page?.prenom, !!db.appointments[0].data.lienDeReglement.ouvertLe]);
 dit('lire : un jeton mal forme se refuse, un jeton inconnu ne dit rien', [400, 'introuvable'], [(await appelle({ action: 'lire', jeton: 'abc' })).status, (await appelle({ action: 'lire', jeton: jetonDe(new Array(14).fill(5)) })).corps.page?.etat]);
+/* LA FENETRE SANS SUITE (25 decembre 2026) : la page dit ce qu'il est advenu de la fenetre KkiaPay ; le lien garde la derniere, sans numero ; rien d'autre ne bouge. */
+const lienDuRdv = () => db.appointments[0].data.lienDeReglement;
+const pieceAvantLaFenetre = JSON.stringify(db.invoices[0].data);
+const fen1 = await appelle({ action: 'fenetre', jeton: j, issue: 'fermee', moyen: 'carte' });
+dit('fenetre : refermee sans payer, le lien la garde avec le moyen ; ni paiement ni piece ne bougent', [200, 'fermee', 'carte', undefined, false, true],
+  [fen1.status, lienDuRdv().fenetre?.issue, lienDuRdv().fenetre?.moyen, lienDuRdv().fenetre?.dit, !!lienDuRdv().payeLe, JSON.stringify(db.invoices[0].data) === pieceAvantLaFenetre]);
+const fen2 = await appelle({ action: 'fenetre', jeton: j, issue: 'echec', moyen: 'carte', dit: 'Paiement refuse par l operateur, carte 4111111111111111' });
+dit('fenetre : un refus garde son motif sans aucun numero, et la derniere fenetre remplace la premiere', [200, 'echec', 'Paiement refuse par l operateur, carte …'],
+  [fen2.status, lienDuRdv().fenetre?.issue, lienDuRdv().fenetre?.dit]);
+dit('fenetre : une issue inconnue se refuse, un jeton mal forme aussi', [400, 400],
+  [(await appelle({ action: 'fenetre', jeton: j, issue: 'perdue' })).status, (await appelle({ action: 'fenetre', jeton: 'abc', issue: 'fermee' })).status]);
 transactions.tx1 = { status: 'SUCCESS', amount: 24500, fees: 466, source: 'MTN_BENIN' };
 /* 1er décembre 2026 (A6) : la page dit le merci qu'elle a choisi ; sans lui, les 1 000 seraient « à rapprocher » (verifie-une-seule-porte). */
 const r1 = await appelle({ action: 'regler', jeton: j, transactionId: 'tx1', pourboireXof: 1000, resteVuXof: 23500 });
@@ -331,6 +342,8 @@ transactions.tx2 = { status: 'SUCCESS', amount: 23500, fees: 446, source: 'MOOV_
 const r3 = await appelle({ action: 'regler', jeton: j, transactionId: 'tx2' });
 dit('une seance deja reglee ne prend plus rien ; l argent reste au registre, a rapprocher', [409, 'deja_reglee', true, 2], [r3.status, r3.corps.error, db.payments.some((p) => p.id === 'tx2'), f1().payments.length]);
 dit('lire apres coup : reglee', 'reglee', (await appelle({ action: 'lire', jeton: j })).corps.page?.etat);
+const fen3 = await appelle({ action: 'fenetre', jeton: j, issue: 'fermee', moyen: 'carte' });
+dit('fenetre : une seance payee n en garde plus', [200, true], [fen3.status, fen3.corps.deja]);
 remplis();
 db.payments.push({ id: 'txA', branch_id: 'b1', data: { id: 'txA', partnerId: 'cc-carte', amountXof: 23500, status: 'success', provider: 'kkiapay' } });
 transactions.txA = { status: 'SUCCESS', amount: 23500, fees: 0, source: 'MTN_BENIN' };

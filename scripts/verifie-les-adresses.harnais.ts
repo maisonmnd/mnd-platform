@@ -135,9 +135,24 @@ if (!existsSync(construit)) {
   dit('une adresse à la racine est une citation', true, citeALaRacine('<a href="/payer.html">', 'payer.html'));
   dit('… depuis un sous-dossier aussi', true, citeALaRacine('<a href="../../payer.html?x=1">', 'payer.html'));
   dit('… mais pas la page d’une autre application du domaine', false, citeALaRacine('<a href="/couronne/confidentialite.html">', 'confidentialite.html'));
-  dit('la racine du domaine ne publie de public/ que les jetons Google et ce qu’une page de la vitrine cite',
-    fichiersPublics.filter((f) => /^google[0-9a-f]+\.html$/i.test(f) || f === '.nojekyll' || contenus.some((c) => citeALaRacine(c, f))),
+  /* UN RENVOI N'EST PAS UNE APPLICATION (25 décembre 2026). `/payer.html` et
+     `/regler.html` à la racine ne servent rien : ce sont des pages de renvoi
+     vers la même adresse sous /trone/, qui gardent la recherche. La règle
+     les admet à ce titre seul : une page qui porte le rafraîchissement
+     immédiat ET la canonique vers `/trone/<le même nom>`. */
+  const renvoieAuTrone = (f: string) => {
+    const chemin = join(construit, f);
+    if (!existsSync(chemin)) return false;
+    const c = readFileSync(chemin, 'utf8');
+    return c.includes('<meta http-equiv="refresh" content="0; url=') && c.includes(`/trone/${f}">`) && c.includes('location.search + location.hash');
+  };
+  dit('la racine du domaine ne publie de public/ que les jetons Google, ce qu’une page de la vitrine cite, et les renvois vers /trone/',
+    fichiersPublics.filter((f) => /^google[0-9a-f]+\.html$/i.test(f) || f === '.nojekyll' || contenus.some((c) => citeALaRacine(c, f)) || renvoieAuTrone(f)),
     fichiersPublics.filter((f) => existsSync(join(construit, f))));
+  if (adresses[0]) {
+    dit('payer.html et regler.html à la racine renvoient vers /trone/, recherche gardée (un QR ou un favori d’avant le 24 septembre arrive encore)',
+      [true, true], ['payer.html', 'regler.html'].map(renvoieAuTrone));
+  }
   const renvois = 'dist-sites/revelateur-renvoi';
   if (!existsSync(renvois)) {
     console.log('—     dist-sites/revelateur-renvoi absent : pas d’adresse publique à la construction, les renvois n’ont pas été écrits.');

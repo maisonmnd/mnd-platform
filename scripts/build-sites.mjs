@@ -277,6 +277,20 @@ for (const site of SITES) {
       .filter((f) => !statSync(path.join(dossierPublic, f)).isDirectory() && !JETON_GOOGLE.test(f) && f !== '.nojekyll' && existsSync(path.join(dist, f)));
     for (const f of auxApplications) rmSync(path.join(dist, f));
     if (auxApplications.length) console.log(`  rendus aux applications, hors de la racine du domaine : ${auxApplications.join(', ')}`);
+    /* LES DEUX ADRESSES DE PAIEMENT RENVOIENT AU TRÔNE — 25 décembre 2026.
+       Diagnostic des paiements : `/payer.html` et `/regler.html` à la racine
+       répondaient par la page introuvable. Aucun lien du code n'y mène (le
+       Trône lie `/trone/payer.html`), mais un QR imprimé avant le 24
+       septembre, un favori ou une adresse recopiée de mémoire y mènent
+       encore, et une cliente devant « Page introuvable » ne paie pas. La
+       racine ne SERT toujours pas ces applications : elle pose deux pages de
+       RENVOI (renvoi.mjs), qui gardent la recherche (`?tg=r-…`, `?r=…`) et
+       mènent sous /trone/. Sans adresse publique (développement), rien. */
+    if (ORIGINE_PAGES) {
+      const renvoyees = ['payer.html', 'regler.html'];
+      for (const f of renvoyees) writeFileSync(path.join(dist, f), pageDeRenvoi(`${ORIGINE_PAGES}/trone/${f}`));
+      console.log(`  renvois à la racine, vers /trone/ : ${renvoyees.join(', ')}`);
+    }
   }
   cpSync(dist, path.join(out, site.name), { recursive: true });
   rmSync(dist, { recursive: true, force: true });

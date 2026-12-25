@@ -121,7 +121,7 @@ const enClairDuLibelle = (libelle: string, services: readonly { name?: unknown; 
    `verse_sur_la_piece` sous la référence `reg-lien-<jeton>`, le filet et la relève du registre la reprennent (genre
    « lien »). Un jeton d'avant (`lienDeReglement.anciens`, critique #8) ouvre encore son rendez-vous. Sans la table (la
    fonction avant 0301), aucun lien de pièce : jamais une panne. Porte aussi M1 (2026-12-16-b), jamais déployée seule. */
-const VERSION = '2026-12-17-a';
+const VERSION = '2026-12-25-a';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -176,6 +176,16 @@ export type LienDeReglement = {
       s'éteint »). Le prénom qu'elle a tapé, et quand. L'argent, lui, se
       partage comme avant : le reste d'abord, le pourboire au-delà. */
   invitee?: { nom: string; le: string };
+  /** LA FENÊTRE KKIAPAY SANS SUITE — 25 décembre 2026. Le sceau disait
+      « elle règle par carte », puis plus rien : la fenêtre refermée, un
+      refus, ou KkiaPay muet, et le Trône ne voyait qu'un sceau posé sans
+      argent (trois sceaux « carte », aucun paiement, les 25 novembre et
+      23 décembre). La page le dit à la fonction (`action: 'fenetre'`), qui
+      ne garde que la DERNIÈRE fenêtre : l'instant, l'issue, et le motif
+      que KkiaPay a donné, en clair, sans numéro ni nom. Ce n'est ni un
+      paiement ni un refus de la cliente : le Trône le lit pour encaisser
+      au comptoir ou lui renvoyer la note. */
+  fenetre?: { le: string; issue: 'fermee' | 'echec' | 'panne'; moyen?: string; dit?: string };
 };
 
 export type ReglementEnLigne = {
@@ -680,6 +690,17 @@ export function leFoyerEstEntier(rdvs: readonly { id: string; data?: { lienDuFoy
     return Array.isArray(noms) && noms.length === trouves.size && noms.every((x) => trouves.has(String(x)));
   });
 }
+
+export const ISSUES_DE_LA_FENETRE: readonly IssueDeLaFenetre[] = ['fermee', 'echec', 'panne'];
+
+export type IssueDeLaFenetre = FenetreDuLien['issue'];
+
+export type FenetreDuLien = NonNullable<LienDeReglement['fenetre']>;
+
+export const motifDeLaFenetre = (dit: unknown): string | undefined => {
+  const s = String(dit ?? '').replace(/\d{4,}/g, '…').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return s || undefined;
+};
 // ── FIN copie de shared/regler-la-seance-pur.ts
 
 /** LA PRESTATION EN CLAIR SUR LA PAGE — 25 novembre 2026. Une ligne de la
@@ -2103,6 +2124,39 @@ async function sceau(req: Request, b: any) {
   return json({ ok: true });
 }
 
+/* ══ LA FENÊTRE SANS SUITE — 25 décembre 2026 ═══════════════════════════
+   Diagnostic du 25 décembre : trois sceaux « carte » (25 novembre, 23
+   décembre deux fois), aucun paiement, et le Trône n'en savait rien — la
+   fenêtre KkiaPay s'était refermée, ou KkiaPay avait dit non, et seule la
+   page l'avait vu. La page le dit ici, en un mot (`fermee`, `echec`,
+   `panne`), avec le moyen et le motif traduit que KkiaPay a donné, sans
+   numéro. La fonction n'en garde que la DERNIÈRE sur le lien (`fenetre`) :
+   ce n'est ni un paiement ni un refus de la cliente, et RIEN D'AUTRE ne
+   s'écrit. Une séance déjà payée n'en garde pas. Le journal de la fonction
+   le dit aussi, pour relire un incident daté. */
+async function fenetre(req: Request, b: any) {
+  if (!(await permis(ipOf(req), 'regler-fenetre', 30))) return json({ error: 'trop' }, 429);
+  const jeton = String(b.jeton ?? '').trim();
+  const issue = String(b.issue ?? '').trim().toLowerCase();
+  const moyen = String(b.moyen ?? '').trim().toLowerCase();
+  if (!estUnJeton(jeton) || !(ISSUES_DE_LA_FENETRE as readonly string[]).includes(issue)) return json({ error: 'bad_request' }, 400);
+  const rdv = await leRdvDuJeton(jeton);
+  if (!rdv) return json({ error: 'lien_introuvable' }, 404);
+  const d = rdv.data ?? {};
+  if (!d.lienDeReglement) return json({ error: 'lien_introuvable' }, 404);
+  if (d.lienDeReglement.payeLe) return json({ ok: true, deja: true });
+  const dit = motifDeLaFenetre(b.dit);
+  const f: FenetreDuLien = {
+    le: new Date().toISOString(), issue: issue as IssueDeLaFenetre,
+    ...(MOYENS_DU_SCEAU.includes(moyen) ? { moyen } : {}),
+    ...(dit ? { dit } : {}),
+  };
+  const { error } = await admin.from('appointments').update({ data: { ...d, lienDeReglement: { ...d.lienDeReglement, fenetre: f } } }).eq('id', rdv.id);
+  if (error) throw new Error(error.message);
+  console.warn(`regler-la-seance: fenêtre KkiaPay sans suite (${issue}${f.moyen ? `, ${f.moyen}` : ''}${dit ? ` : ${dit}` : ''})`);
+  return json({ ok: true });
+}
+
 /* ══ RÉGLER À DEUX — 23 novembre 2026 ══════════════════════════════════
    « Qui règle avec vous ? », puis « un seul lien à la fois, l'ancien
    s'éteint » (maquette LK7GvACWPzWgJ7WNZeZigp). La cliente nomme son
@@ -3202,6 +3256,7 @@ Deno.serve(async (req) => {
     if (b.action === 'veiller') return await lire(req, b, false, true);
     if (b.action === 'regler') return await regler(req, b);
     if (b.action === 'sceau') return await sceau(req, b);
+    if (b.action === 'fenetre') return await fenetre(req, b);
     if (b.action === 'inviter') return await inviter(req, b);
     if (b.action === 'prochain') return await prochain(req, b);
     if (b.action === 'gamme') return await gamme(req, b);
