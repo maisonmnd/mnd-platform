@@ -7,6 +7,11 @@ import { fmtMoney } from '../../../../shared/currency';
 import { useClients } from '../../../../shared/clients';
 import { VERS } from '../../../../shared/prochaine-action-pur';
 import { BOITES, dossiersAValiderEnGroupe, type Boite, type DossierDEncaissement } from '../../../../shared/bureau-d-opale-pur';
+import { PORTEES, memoireDuDossier, type PorteeDuPrix } from '../../../../shared/memoire-des-prix-pur';
+import { useMemoireDesPrix } from '../../../../shared/memoire-des-prix';
+import { useAppointments } from '../../../../shared/agenda';
+import { useServicesById } from '../clients/_shared';
+import { nomDuSoinDit } from '../../../../shared/en-clair-pur';
 import { useEstDirection } from '../_vie';
 import { peutVoir } from '../index';
 import { useStaff } from '../../../../shared/auth';
@@ -50,7 +55,24 @@ export function BureauDOpale({ compact = false, boiteOuverte }: { compact?: bool
   const [clients] = useClients();
   const nomDe = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients]);
   const { dossiers, comptes, faits, rapport } = useLeBureauDOpale();
-  const { applique, valideEnGroupe, trancheLeDossier, souverain } = useGestesDuBureau();
+  const { applique, valideEnGroupe, trancheLeDossier, ditLePrix, souverain } = useGestesDuBureau();
+  /* La mémoire des prix (phase G, O06) : ce que la Maison a déjà tranché pour
+     cette cliente ou cette prestation, dit sur la carte avant qu'elle ne
+     retranche ; et le petit formulaire « Dire le prix », trois portées. */
+  const [memoire] = useMemoireDesPrix();
+  const [appts] = useAppointments();
+  const byId = useServicesById();
+  const prestationsDe = (rdvId?: string): readonly string[] => (rdvId ? appts.find((a) => a.id === rdvId)?.serviceIds ?? [] : []);
+  const memoireDe = (d: DossierDEncaissement): string[] =>
+    memoireDuDossier(memoire, { clientId: d.clientId, serviceIds: prestationsDe(d.rdvId), rdvId: d.rdvId }, (sid) => { const sv = byId.get(sid); return sv ? nomDuSoinDit(sv) : undefined; });
+  const [prixEnCours, setPrixEnCours] = useState<{ reference: string; montant: string; raison: string; portee: PorteeDuPrix } | null>(null);
+  const disLePrix = (d: DossierDEncaissement) => {
+    if (!prixEnCours || prixEnCours.reference !== d.reference) return;
+    const xof = parseInt(prixEnCours.montant.replace(/[^0-9]/g, ''), 10);
+    const r = ditLePrix(d, { portee: prixEnCours.portee, prixXof: Number.isFinite(xof) ? xof : NaN, raison: prixEnCours.raison });
+    setResultats([r]);
+    if (r.ok) setPrixEnCours(null);
+  };
   /* Les réglages de la routine serveur et de l'émission seule (O03) : la direction seule, dans `mnd_settings.bureau`. */
   const [reglages] = useSettings();
   const regleLeBureau = (part: NonNullable<Settings['bureau']>) => {
@@ -119,6 +141,12 @@ export function BureauDOpale({ compact = false, boiteOuverte }: { compact?: bool
       case 'arbitrage':
         return (<>
           {d.decision?.genre === 'prix' && direction && d.cleDeDecision && <button type="button" className="bo__btn bo__btn--plein" data-bo="confirmer-le-prix" onClick={() => confirmeLePrix(d)}>{d.decision.options[0]}</button>}
+          {d.decision?.genre === 'prix' && direction && d.cleDeDecision && d.rdvId && (
+            <button type="button" className="bo__btn" data-bo="dire-le-prix" aria-expanded={prixEnCours?.reference === d.reference}
+              onClick={() => setPrixEnCours((p) => (p?.reference === d.reference ? null : { reference: d.reference, montant: d.argentXof > 0 ? String(d.argentXof) : '', raison: '', portee: 'rendez-vous' }))}>
+              Dire le prix
+            </button>
+          )}
           {d.decision?.genre === 'prix' && voirLeRdv && <span className="bo__ou">{voirLeRdv}</span>}
           {d.decision?.genre !== 'prix' && direction && d.cleDeDecision && <button type="button" className="bo__btn" data-bo="trancher" onClick={() => void tranche(d)}>Trancher</button>}
           {d.decision?.genre !== 'prix' && (voirLaPiece ?? voirLeRdv)}
@@ -212,8 +240,37 @@ export function BureauDOpale({ compact = false, boiteOuverte }: { compact?: bool
                   </p>
                   <p className="bo__probleme">{d.probleme}{d.argentXof > 0 ? <span className="bo__argent"> · {francs(d.argentXof)}</span> : null}</p>
                   {!compact && d.trouve.length > 0 && <ul className="bo__trouve">{d.trouve.map((t, i) => <li key={i}>{t}</li>)}</ul>}
+                  {!compact && d.decision?.genre === 'prix' && memoireDe(d).length > 0 && (
+                    <ul className="bo__memoire" data-bo="memoire" aria-label="Ce que la Maison a déjà tranché">{memoireDe(d).map((t, i) => <li key={i}>{t}</li>)}</ul>
+                  )}
                   {!compact && d.fait.length > 0 && <p className="bo__fait">Fait : {d.fait[d.fait.length - 1]}</p>}
                   <p className="bo__proposition">{d.proposition}</p>
+                  {prixEnCours?.reference === d.reference && (
+                    <form className="bo__prix" data-bo="prix" onSubmit={(e) => { e.preventDefault(); disLePrix(d); }}>
+                      <label className="bo__prix__champ">
+                        <span>Le prix, en francs</span>
+                        <input inputMode="numeric" autoFocus value={prixEnCours.montant} data-bo="prix-montant" onChange={(e) => setPrixEnCours((p) => (p ? { ...p, montant: e.target.value } : p))} />
+                      </label>
+                      <label className="bo__prix__champ bo__prix__champ--large">
+                        <span>Pourquoi</span>
+                        <input value={prixEnCours.raison} data-bo="prix-raison" placeholder="Locks très fines, geste convenu au fauteuil…" onChange={(e) => setPrixEnCours((p) => (p ? { ...p, raison: e.target.value } : p))} />
+                      </label>
+                      <fieldset className="bo__prix__portees" data-bo="prix-portees">
+                        <legend>Jusqu’où il porte</legend>
+                        {PORTEES.map((po) => (
+                          <label key={po.k} className="bo__prix__portee" title={po.dit}>
+                            <input type="radio" name={`portee-${d.reference}`} value={po.k} checked={prixEnCours.portee === po.k} onChange={() => setPrixEnCours((p) => (p ? { ...p, portee: po.k } : p))} />
+                            <span>{po.nom}</span>
+                          </label>
+                        ))}
+                      </fieldset>
+                      <p className="bo__prix__dit">{PORTEES.find((po) => po.k === prixEnCours.portee)?.dit}</p>
+                      <span className="bo__prix__gestes">
+                        <button type="submit" className="bo__btn bo__btn--plein" data-bo="prix-garder">Garder ce prix</button>
+                        <button type="button" className="bo__btn" onClick={() => setPrixEnCours(null)}>Laisser ouvert</button>
+                      </span>
+                    </form>
+                  )}
                 </div>
                 <span className={`bo__badge est-${BADGE[d.boite]}`}>{BOITES.find((b) => b.k === d.boite)?.nom}</span>
                 <span className="bo__gestes">{gestes(d)}</span>

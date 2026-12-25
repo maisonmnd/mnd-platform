@@ -1,8 +1,11 @@
 import { useBranch } from '../../../../shared/branches';
 import { useStaff as useMaTete } from '../../../../shared/auth';
 import { appointmentsStore } from '../../../../shared/agenda';
-import { useCategories, useProducts, useServices } from '../../../../shared/catalog';
-import { useClients } from '../../../../shared/clients';
+import { servicesStore, priceModeOf, useCategories, useProducts, useServices } from '../../../../shared/catalog';
+import { clientsStore, useClients } from '../../../../shared/clients';
+import { isFixedPrice } from '../../../../shared/pricing';
+import { decisionDuPrixDit, refusDuPrixDit, type PorteeDuPrix } from '../../../../shared/memoire-des-prix-pur';
+import { gardeUneDecisionDePrix } from '../../../../shared/memoire-des-prix';
 import { useBandSets, useModelBands } from '../../../../shared/pricing';
 import { invoicesStore, invoiceTotal } from '../../../../shared/finance';
 import { francsDits, totalDeLaPiece, versementsDeLaPiece } from '../../../../shared/cloture-du-jour-pur';
@@ -140,5 +143,39 @@ export function useGestesDuBureau() {
     noteLeFaitDuBureau(reference, `Tranché par la direction : « ${mot} ».`, moi);
   };
 
-  return { applique, valideEnGroupe, trancheLeDossier, souverain };
+  /* ══ DIRE LE PRIX — la mémoire des prix (phase G, choix O06) ═══════════
+     La direction tranche un prix douteux et dit jusqu'où il porte. Dans
+     tous les cas le Carnet reçoit le prix FIGÉ (`priceXof`), ce qui rend le
+     prix sûr à la relecture suivante (prixEstSur) ; la clé du dossier est
+     tranchée ; la décision se garde avec qui, quand, pourquoi. En plus :
+     · « cliente » écrit le prix convenu sur sa fiche (`prixFixes`), là où le
+       tarif de toujours le lira ;
+     · « catalogue » écrit le prix de la prestation au Catalogue (prix fixe
+       seulement). Rien n'est calculé ici : memoire-des-prix-pur. */
+  const ditLePrix = (d: DossierDEncaissement, o: { portee: PorteeDuPrix; prixXof: number; raison: string }): ResultatDuGeste => {
+    if (!d.rdvId || !d.cleDeDecision) return { reference: d.reference, ok: false, dit: 'Ce dossier se règle sur sa pièce.' };
+    const a = appointmentsStore.get().find((x) => x.id === d.rdvId);
+    if (!a) return { reference: d.reference, ok: false, dit: 'Le rendez-vous n’est plus au Carnet.' };
+    const serviceIds = a.serviceIds ?? [];
+    const sv = serviceIds.length === 1 ? servicesStore.get().find((s) => s.id === serviceIds[0]) : undefined;
+    const prixFixe = sv ? isFixedPrice(sv) || (priceModeOf(sv) === 'fixe' && !sv.ratePerLock && !sv.prixParLongueur && !sv.paliersDeLocks && !sv.scalesWithModel) : undefined;
+    const dit = { portee: o.portee, prixXof: o.prixXof, raison: o.raison, rdvId: a.id, clientId: a.clientId, serviceIds, avantXof: d.argentXof };
+    const refus = refusDuPrixDit(dit, { prixFixe });
+    if (refus) return { reference: d.reference, ok: false, dit: refus };
+    const le = new Date().toISOString();
+    appointmentsStore.set((prev) => prev.map((x) => (x.id === a.id && x.priceXof !== o.prixXof ? { ...x, priceXof: o.prixXof } : x)));
+    if (o.portee === 'cliente' && a.clientId && sv) {
+      clientsStore.set((prev) => prev.map((c) => (c.id === a.clientId && c.prixFixes?.[sv.id] !== o.prixXof ? { ...c, prixFixes: { ...(c.prixFixes ?? {}), [sv.id]: o.prixXof } } : c)));
+    }
+    if (o.portee === 'catalogue' && sv) {
+      servicesStore.set((prev) => prev.map((s) => (s.id === sv.id && s.priceXof !== o.prixXof ? { ...s, priceXof: o.prixXof } : s)));
+    }
+    gardeUneDecisionDePrix(decisionDuPrixDit(dit, { branchId: branch.id, par: moi, le }));
+    tranche({ branchId: branch.id, cle: d.cleDeDecision, par: moi, mot: `${francsDits(o.prixXof)} (${o.portee}) : ${o.raison.trim()}` });
+    const ou = o.portee === 'cliente' ? ', convenu sur sa fiche' : o.portee === 'catalogue' ? ', posé au Catalogue pour toutes' : '';
+    noteLeFaitDuBureau(d.reference, `Prix dit par la direction : ${francsDits(o.prixXof)}${ou} (${o.raison.trim()}).`, moi);
+    return { reference: d.reference, ok: true, dit: `${francsDits(o.prixXof)}${ou} : le dossier passe « prêt », Opale émet la facture sur votre « Valider ».` };
+  };
+
+  return { applique, valideEnGroupe, trancheLeDossier, ditLePrix, souverain };
 }

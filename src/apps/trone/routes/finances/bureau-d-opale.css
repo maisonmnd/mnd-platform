@@ -72,3 +72,22 @@ button.bo__nom:hover { text-decoration: underline; text-decoration-color: var(--
   .bo__droite, .bo__reglages { align-items: stretch; width: 100%; }
   .bo__reglage select { max-width: none; flex: 1; }
 }
+
+/* La mémoire des prix (phase G, O06) : ce que la Maison a déjà tranché, et le
+   formulaire « Dire le prix », trois portées. */
+.bo__memoire { margin: 2px 0 0; padding: 4px 10px; list-style: none; font-family: var(--font-sans); font-size: 12px; line-height: 1.45; color: var(--ink); border-left: 3px solid var(--color-indigo); background: var(--indigo-50, #EEF0F7); border-radius: 0 3px 3px 0; }
+.bo__memoire li::before { content: 'Mémoire · '; color: var(--ink-soft); letter-spacing: .04em; }
+.bo__prix { display: grid; grid-template-columns: minmax(120px, 160px) minmax(0, 1fr); gap: 8px 12px; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 3px; background: var(--surface-card); animation: bo-fondu .25s ease; }
+.bo__prix__champ { display: flex; flex-direction: column; gap: 3px; font-family: var(--font-sans); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); min-width: 0; }
+.bo__prix__champ input { font: inherit; font-family: var(--font-sans); font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--color-indigo); padding: 7px 10px; min-height: 36px; border: 1px solid var(--hairline); border-radius: 3px; background: transparent; }
+.bo__prix__champ input:focus-visible { outline: 2px solid var(--color-copper); outline-offset: 1px; }
+.bo__prix__portees { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; border: 0; }
+.bo__prix__portees legend { font-family: var(--font-sans); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); padding: 0; margin-bottom: 4px; }
+.bo__prix__portee { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-sans); font-size: 13px; color: var(--color-indigo); cursor: pointer; }
+.bo__prix__portee input { accent-color: var(--copper-700); width: 15px; height: 15px; margin: 0; }
+.bo__prix__dit { grid-column: 1 / -1; margin: 0; font-family: var(--font-sans); font-size: 12px; font-style: italic; color: var(--ink-soft); }
+.bo__prix__gestes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+@media (max-width: 720px) {
+  .bo__prix { grid-template-columns: minmax(0, 1fr); }
+  .bo__prix__gestes .bo__btn { flex: 1 1 0; min-height: 44px; }
+}

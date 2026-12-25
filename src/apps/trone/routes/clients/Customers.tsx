@@ -85,6 +85,8 @@ import { aPayerPourLaProposition, papierDeLaProposition, pieceDeLaProposition } 
 import { ficheDeLaCle } from '../../../../shared/rubis-catalogue-pur';
 import { useLaPieceEnPdf } from '../vente/pdf-de-la-piece';
 import { enClairDe, nomEtEnClair } from '../../../../shared/en-clair-pur';
+import { accordDeLaCliente, decisionDite } from '../../../../shared/memoire-des-prix-pur';
+import { useMemoireDesPrix } from '../../../../shared/memoire-des-prix';
 import { ecrituresDeLaTete, ecrituresDuCompte, lignesImpayees, soldeDuCompte, tetesDuCompte, rendezVousAVenirDuFoyer } from '../../../../shared/compte';
 import { survivantDe, fusionnerFiches } from '../../../../shared/fusion';
 import { DemanderModal } from '../equipe/DemanderModal';
@@ -2420,6 +2422,9 @@ function Customer360({
   }, [appts, client.id, lecturePalier.palier, tousServices]);
   const [fixSvc, setFixSvc] = useState('');
   const [fixMontant, setFixMontant] = useState('');
+  /* La mémoire des prix (25 décembre 2026, phase G) : la raison, la date et
+     la main derrière un prix ferme, quand il a été tranché au bureau d'Opale. */
+  const [memoireDesPrix] = useMemoireDesPrix();
   /* SA CARTE — anniversaire, merci, Cercle. Elle s'ouvre depuis sa fiche :
      c'est en la lisant qu'on pense a l'envoyer. */
   const [carteOuverte, setCarteOuverte] = useState(false);
@@ -5827,10 +5832,16 @@ function Customer360({
                     padding: '9px 0', borderTop: '1px solid var(--hairline)', flexWrap: 'wrap',
                   }}
                 >
-                  <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, color: 'var(--ink-soft)', minWidth: 0 }}>
+                  <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, color: 'var(--ink-soft)', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                     {/* Une prestation disparue du catalogue garde son accord : on
                         le dit plutôt que d'afficher une ligne muette. */}
                     {sv ? nomDuSoinDit(sv) : 'Prestation retirée du catalogue'}
+                    {(() => {
+                      const accord = accordDeLaCliente(memoireDesPrix, client.id, sid);
+                      return accord && accord.prixXof === montant
+                        ? <small style={{ fontSize: 11.5, color: 'var(--ink-soft)', fontStyle: 'italic' }}>{decisionDite(accord)}</small>
+                        : null;
+                    })()}
                   </span>
                   {enEdition ? (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
