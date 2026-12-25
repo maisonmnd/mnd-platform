@@ -10,6 +10,7 @@ import { BOITES, dossiersAValiderEnGroupe, type Boite, type DossierDEncaissement
 import { useEstDirection } from '../_vie';
 import { peutVoir } from '../index';
 import { useStaff } from '../../../../shared/auth';
+import { settingsStore, useSettings, type Settings } from '../../../../shared/settings';
 import { useStore } from '../../../../shared/store';
 import { staffAccessStore } from '../equipe/data';
 import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
@@ -50,6 +51,12 @@ export function BureauDOpale({ compact = false, boiteOuverte }: { compact?: bool
   const nomDe = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients]);
   const { dossiers, comptes, faits, rapport } = useLeBureauDOpale();
   const { applique, valideEnGroupe, trancheLeDossier, souverain } = useGestesDuBureau();
+  /* Les réglages de la routine serveur et de l'émission seule (O03) : la direction seule, dans `mnd_settings.bureau`. */
+  const [reglages] = useSettings();
+  const regleLeBureau = (part: NonNullable<Settings['bureau']>) => {
+    if (!souverain) return;
+    settingsStore.set((prev) => ({ ...prev, bureau: { ...(prev.bureau ?? {}), ...part } }));
+  };
 
   const ouverts = useMemo(() => dossiers.filter((d) => d.boite !== 'fait'), [dossiers]);
   const premiereBoite = (): Boite => boiteOuverte ?? (comptes.find((c) => c.boite !== 'fait' && c.n > 0)?.boite ?? 'pret');
@@ -105,7 +112,7 @@ export function BureauDOpale({ compact = false, boiteOuverte }: { compact?: bool
       case 'pret': {
         const factureSansDroit = d.gesteSur?.genre === 'envoyer-le-papier' && d.gesteSur.papier === 'facture' && !souverain;
         return (<>
-          {d.gesteSur && !factureSansDroit && peutValider && <button type="button" className="bo__btn bo__btn--plein" disabled={enCours} data-bo="valider" onClick={() => void valideUn(d)}>Valider</button>}
+          {d.gesteSur && !factureSansDroit && peutValider && <button type="button" className="bo__btn bo__btn--plein" disabled={enCours} data-bo="valider" onClick={() => void valideUn(d)}>{d.gesteSur.genre === 'noter-l-etat' ? (d.gesteSur.etat === 'honoré' ? 'Passer honoré' : d.gesteSur.etat === 'absente' ? 'Noter absente' : 'Noter annulé') : 'Valider'}</button>}
           {voirLaPiece ?? voirLeRdv}
         </>);
       }
@@ -146,11 +153,29 @@ export function BureauDOpale({ compact = false, boiteOuverte }: { compact?: bool
           <span className="bo__sur">Opale · les encaissements</span>
           <p className="bo__rapport" data-bo="rapport">{rapport}</p>
         </div>
-        {prets.length > 0 && peutValider && (
-          <button type="button" className="bo__btn bo__btn--plein" disabled={enCours} data-bo="valider-tout" onClick={() => void valideTout()}>
-            {prets.length === 1 ? 'Valider le dossier prêt' : `Valider les ${prets.length} prêts`}
-          </button>
-        )}
+        <div className="bo__droite">
+          {prets.length > 0 && peutValider && (
+            <button type="button" className="bo__btn bo__btn--plein" disabled={enCours} data-bo="valider-tout" onClick={() => void valideTout()}>
+              {prets.length === 1 ? 'Valider le dossier prêt' : `Valider les ${prets.length} prêts`}
+            </button>
+          )}
+          {souverain && !compact && (
+            <div className="bo__reglages" data-bo="reglages">
+              <label className="bo__reglage">
+                <span>Routine serveur</span>
+                <select value={reglages.bureau?.mode ?? 'essai'} data-bo="mode" onChange={(e) => regleLeBureau({ mode: e.target.value as 'essai' | 'actif' | 'eteint' })}>
+                  <option value="essai">À l’essai : elle lit, ne touche à rien</option>
+                  <option value="actif">Active : les gestes sûrs, seule</option>
+                  <option value="eteint">Éteinte</option>
+                </select>
+              </label>
+              <label className="bo__reglage bo__reglage--case">
+                <input type="checkbox" data-bo="emission-seule" checked={reglages.bureau?.emissionSeule === true} onChange={(e) => regleLeBureau({ emissionSeule: e.target.checked })} />
+                <span>Opale émet seule la facture d’un prix sûr</span>
+              </label>
+            </div>
+          )}
+        </div>
       </header>
 
       <div className="bo__boites" role="group" aria-label="Les boîtes" data-bo="boites">

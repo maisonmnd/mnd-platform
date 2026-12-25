@@ -49,7 +49,7 @@ import {
 import { finDeJournee, type Action } from './prochaine-action-pur';
 
 /* ⟨bureau-d-opale⟩ */
-export const VERSION_DU_BUREAU = '2026-12-25-a';
+export const VERSION_DU_BUREAU = '2026-12-25-b';
 
 const JOUR_MS = 86_400_000;
 
@@ -105,7 +105,40 @@ export type GesteDuBureau =
   | { genre: 'relier-la-piece'; cle: string; rdvId: string; pieceId: string; dit: string }
   | { genre: 'emettre-la-facture'; cle: string; rdvId: string; montantXof: number; dit: string }
   | { genre: 'envoyer-le-papier'; cle: string; pieceId: string; rdvId?: string; papier: 'recu' | 'facture'; montantXof: number; dit: string }
-  | { genre: 'demander-a-l-equipe'; cle: string; rdvId: string; dit: string };
+  | { genre: 'demander-a-l-equipe'; cle: string; rdvId: string; dit: string }
+  /** L'équipe a répondu (par WhatsApp ou au Trône) : l'état qu'elle dit s'écrit sur le rendez-vous. Ce n'est pas Opale qui dit venue ou absente : c'est la main qui l'a vue. */
+  | { genre: 'noter-l-etat'; cle: string; rdvId: string; etat: 'honoré' | 'absente' | 'annulé'; dit: string };
+
+/* ── LE BOUTON DE L'ÉQUIPE, « Venue », « Absente », « Annulé » ──────────── */
+/** La réponse rapide du modèle WhatsApp de la question (`WA_TEMPLATE_RDV_A_EU_LIEU`)
+    porte le rendez-vous et la réponse ; le webhook la lit et la rend à la
+    fonction `cloture-du-jour` (geste `bureau-reponse`), qui juge : le numéro
+    est celui d'un membre de l'équipe, la question était posée, pas encore
+    répondue. Le webhook en garde une copie (bloc ⟨bouton-du-bureau⟩). */
+export const PREFIXE_DU_BOUTON_DU_BUREAU = 'BUREAU_VENUE';
+export const RE_BOUTON_DU_BUREAU = /^BUREAU_VENUE:([A-Za-z0-9_-]{1,64}):(venue|absente|annulee)$/;
+export type ReponseDeLEquipe = 'venue' | 'absente' | 'annulee';
+export const chargeDuBoutonDuBureau = (rdvId: string, reponse: ReponseDeLEquipe): string => `${PREFIXE_DU_BOUTON_DU_BUREAU}:${rdvId}:${reponse}`;
+export function lisLeBoutonDuBureau(id: unknown): { rdvId: string; reponse: ReponseDeLEquipe } | null {
+  const m = RE_BOUTON_DU_BUREAU.exec(String(id ?? ''));
+  return m ? { rdvId: m[1], reponse: m[2] as ReponseDeLEquipe } : null;
+}
+/** L'état du Carnet que dit une réponse de l'équipe. */
+export const etatDitParLEquipe = (r: ReponseDeLEquipe): 'honoré' | 'absente' | 'annulé' => (r === 'venue' ? 'honoré' : r === 'absente' ? 'absente' : 'annulé');
+/** Les variables du modèle de la question, dans l'ordre du corps : {{1}} qui
+    on appelle, {{2}} le rendez-vous (jour, heure, prénom), {{3}} le soin. Le
+    texte au fil, pour les Conversations, dit la même chose. */
+export function questionALEquipe(o: { appel: string; jour: string; heure?: string; prenom?: string; soin?: string }): { variables: [string, string, string]; texte: string } {
+  const [y, m, d] = o.jour.slice(0, 10).split('-').map(Number);
+  const date = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  const quand = Number.isFinite(date.getTime()) ? date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) : o.jour;
+  const rdv = `${quand}${o.heure ? ` à ${o.heure.replace(':', ' h ')}` : ''}${o.prenom ? `, ${o.prenom}` : ''}`;
+  const soin = o.soin?.trim() || 'le soin prévu';
+  return {
+    variables: [o.appel, rdv, soin],
+    texte: `Bonjour ${o.appel}. Le rendez-vous de ${rdv} (${soin}) a-t-il eu lieu ? Répondez d’un bouton : Venue, Absente ou Annulé. La Maison range le dossier.`,
+  };
+}
 
 export type DecisionAttendue =
   | { genre: 'venue'; dit: string }               // venue, absente ou annulée ?
@@ -373,12 +406,16 @@ export function dossiersDuBureau(f: FaitsDuBureau): DossierDEncaissement[] {
         continue;
       }
       if (demande?.reponse) {
-        /* La réponse est là, le Trône l'applique (`appliqueLaReponse`) ; d'ici là le dossier est prêt. */
+        /* La réponse est là : l'état qu'elle dit s'écrit sur le rendez-vous
+           (geste sûr `noter-l-etat`, au Trône ou par la routine), et le
+           dossier suit son cours (honoré : la facture ; absente, annulé : clos). */
+        const etat = etatDitParLEquipe(demande.reponse);
         out.push({
           ...base, etats, boite: 'pret', priorite: priorite(age, argent), argentXof: argent,
           probleme: 'Passé sans état : l’équipe a répondu',
           trouve: [`L’équipe dit : ${demande.reponse === 'venue' ? 'venue' : demande.reponse === 'absente' ? 'absente' : 'annulée'}${demande.repondueLe ? ` (${demande.repondueLe.slice(0, 10)})` : ''}`],
-          proposition: demande.reponse === 'venue' ? 'Passer honoré, puis préparer la facture.' : demande.reponse === 'absente' ? 'Noter absente.' : 'Noter annulé.',
+          proposition: etat === 'honoré' ? 'Passer honoré, puis préparer la facture.' : etat === 'absente' ? 'Noter absente.' : 'Noter annulé.',
+          gesteSur: { genre: 'noter-l-etat', cle: `etat:${a.id}`, rdvId: a.id, etat, dit: `${a.date} ${base.heure ?? ''} : l’équipe dit ${demande.reponse} ; noter ${etat}.` },
           manque: [],
         });
         continue;
@@ -666,7 +703,7 @@ export function gestesSeule(dossiers: readonly DossierDEncaissement[], o: { emis
 
 /* ── LE RAPPORT DU SOIR ─────────────────────────────────────────────────── */
 
-const nombreDit = (n: number, un: string, plusieurs: string): string => `${n} ${n > 1 ? plusieurs : un}`;
+const nombreDitDuBureau = (n: number, un: string, plusieurs: string): string => `${n} ${n > 1 ? plusieurs : un}`;
 
 /** « Bureau d'Opale : 4 dossiers prêts (2 factures à émettre, 2 reçus),
     3 arbitrages, 32 attendent l'équipe, 47 soldes à recouvrer
@@ -674,13 +711,13 @@ const nombreDit = (n: number, un: string, plusieurs: string): string => `${n} ${
 export function rapportDuSoir(dossiers: readonly DossierDEncaissement[], faitsDuJour: number): string {
   const c = Object.fromEntries(comptesDesBoites(dossiers).map((x) => [x.boite, x])) as Record<Boite, CompteDeBoite>;
   const morceaux: string[] = [];
-  if (faitsDuJour) morceaux.push(`${nombreDit(faitsDuJour, 'geste fait', 'gestes faits')} aujourd’hui`);
-  if (c.pret.n) morceaux.push(`${nombreDit(c.pret.n, 'dossier prêt', 'dossiers prêts')} à valider`);
-  if (c.arbitrage.n) morceaux.push(nombreDit(c.arbitrage.n, 'arbitrage', 'arbitrages'));
+  if (faitsDuJour) morceaux.push(`${nombreDitDuBureau(faitsDuJour, 'geste fait', 'gestes faits')} aujourd’hui`);
+  if (c.pret.n) morceaux.push(`${nombreDitDuBureau(c.pret.n, 'dossier prêt', 'dossiers prêts')} à valider`);
+  if (c.arbitrage.n) morceaux.push(nombreDitDuBureau(c.arbitrage.n, 'arbitrage', 'arbitrages'));
   if (c.attend.n) morceaux.push(`${c.attend.n} ${c.attend.n > 1 ? 'attendent' : 'attend'} une réponse`);
-  if (c['a-verifier'].n) morceaux.push(`${nombreDit(c['a-verifier'].n, 'paiement à vérifier', 'paiements à vérifier')} (${francsDits(c['a-verifier'].argentXof)})`);
-  if (c['a-transmettre'].n) morceaux.push(`${nombreDit(c['a-transmettre'].n, 'papier', 'papiers')} à transmettre sur votre oui`);
-  if (c['a-recouvrer'].n) morceaux.push(`${nombreDit(c['a-recouvrer'].n, 'solde à recouvrer', 'soldes à recouvrer')} (${francsDits(c['a-recouvrer'].argentXof)})`);
+  if (c['a-verifier'].n) morceaux.push(`${nombreDitDuBureau(c['a-verifier'].n, 'paiement à vérifier', 'paiements à vérifier')} (${francsDits(c['a-verifier'].argentXof)})`);
+  if (c['a-transmettre'].n) morceaux.push(`${nombreDitDuBureau(c['a-transmettre'].n, 'papier', 'papiers')} à transmettre sur votre oui`);
+  if (c['a-recouvrer'].n) morceaux.push(`${nombreDitDuBureau(c['a-recouvrer'].n, 'solde à recouvrer', 'soldes à recouvrer')} (${francsDits(c['a-recouvrer'].argentXof)})`);
   if (!morceaux.length) return 'Bureau d’Opale : tout est en ordre.';
   return `Bureau d’Opale : ${morceaux.join(', ')}.`;
 }

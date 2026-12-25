@@ -106,6 +106,24 @@ export function useGestesDuBureau() {
         if (neuve) noteLeFaitDuBureau(d.reference, 'Question posée à l’équipe : ce rendez-vous a-t-il eu lieu ?', moi);
         return { reference: d.reference, ok: true, dit: neuve ? 'Question notée : elle part à l’équipe par WhatsApp au prochain passage d’Opale.' : 'La question était déjà posée.' };
       }
+      case 'noter-l-etat': {
+        /* L'état que l'équipe a dit s'écrit sur le rendez-vous, comme la main
+           l'écrirait : honoré (la marque de Grenat porte le moment
+           « équipe »), absente (annulé, absente datée), ou annulé. Un
+           rendez-vous déjà sorti de « confirmé » ne bouge pas. */
+        const a = appointmentsStore.get().find((x) => x.id === g.rdvId);
+        if (!a) return { reference: d.reference, ok: false, dit: 'Le rendez-vous n’est plus au Carnet.' };
+        if (a.status === 'honoré' || a.status === 'annulé') return { reference: d.reference, ok: true, dit: `Le Carnet le disait déjà ${a.status}.` };
+        const jour = le.slice(0, 10);
+        appointmentsStore.set((prev) => prev.map((x) => {
+          if (x.id !== g.rdvId || x.status === 'honoré' || x.status === 'annulé') return x;
+          if (g.etat === 'honoré') return { ...x, status: 'honoré', honoreParGrenat: { le, moment: 'equipe' } };
+          if (g.etat === 'absente') return { ...x, status: 'annulé', annuleeLe: le, absente: { le: jour, par: 'l’équipe' } };
+          return { ...x, status: 'annulé', annuleeLe: le, annuleePar: 'cliente' };
+        }));
+        noteLeFaitDuBureau(d.reference, `${g.etat === 'honoré' ? 'Passé honoré' : g.etat === 'absente' ? 'Notée absente' : 'Noté annulé'}, sur la réponse de l’équipe.`, moi);
+        return { reference: d.reference, ok: true, dit: g.etat === 'honoré' ? 'Passé honoré : sa facture suit.' : g.etat === 'absente' ? 'Notée absente.' : 'Noté annulé.' };
+      }
     }
   };
 

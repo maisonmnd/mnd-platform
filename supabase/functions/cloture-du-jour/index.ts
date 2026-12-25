@@ -1129,6 +1129,692 @@ export function gesteToujoursValable(g: GesteSur, f: FaitsDeLaJournee): boolean 
 }
 /* ⟨/cloture-du-jour⟩ */
 
+/* ══ LA RÈGLE DU BUREAU D'OPALE (25 décembre 2026), recopiée à l'identique de
+   src/shared/bureau-d-opale-pur.ts, à la suite du bloc ⟨cloture-du-jour⟩ dont
+   elle dépend. Le banc `verifie-le-bureau-d-opale` compare la copie à
+   l'original, caractère pour caractère. ══ */
+/* ⟨bureau-d-opale⟩ */
+export const VERSION_DU_BUREAU = '2026-12-25-b';
+
+const JOUR_MS = 86_400_000;
+
+/* ── LES SEPT ÉTATS ─────────────────────────────────────────────────────── */
+
+/** 1. Le rendez-vous : ce que le Carnet en dit, à l'heure qu'il est. */
+export type EtatRendezVous = 'a-venir' | 'en-cours' | 'passe-sans-etat' | 'honore' | 'absente' | 'annule' | 'sans-rendez-vous';
+/** 2. Les prestations : prévues à la pose, déclarées par la main (honoré ou fin de rituel), figées sur une pièce. */
+export type EtatPrestations = 'prevues' | 'declarees' | 'figees' | 'inconnues';
+/** 3. Le ticket : rien, prêt (un prix sûr, Opale peut émettre), douteux (un prix à trancher), figé (la pièce existe). */
+export type EtatTicket = 'absent' | 'pret' | 'douteux' | 'fige';
+/** 4. La facture. */
+export type EtatFacture = 'aucune' | 'brouillon' | 'emise' | 'soldee' | 'plusieurs';
+/** 5. Le paiement : rien, une partie, tout, un signalé à vérifier, trop. */
+export type EtatPaiement = 'rien' | 'partiel' | 'complet' | 'a-verifier' | 'trop-percu' | 'sans-objet';
+/** 6. Le rapprochement : les espèces n'en ont pas ; l'argent électronique est rapproché quand il vit sur sa pièce. */
+export type EtatRapprochement = 'sans-objet' | 'a-rapprocher' | 'rapproche';
+/** 7. La transmission du papier. */
+export type EtatTransmission = 'sans-objet' | 'a-transmettre' | 'a-autoriser' | 'transmise' | 'exceptee';
+
+export type SeptEtats = {
+  rendezVous: EtatRendezVous;
+  prestations: EtatPrestations;
+  ticket: EtatTicket;
+  facture: EtatFacture;
+  paiement: EtatPaiement;
+  rapprochement: EtatRapprochement;
+  transmission: EtatTransmission;
+};
+
+/* ── LES SEPT BOÎTES ────────────────────────────────────────────────────── */
+
+export type Boite = 'fait' | 'pret' | 'arbitrage' | 'attend' | 'a-verifier' | 'a-transmettre' | 'a-recouvrer';
+
+export const BOITES: readonly { k: Boite; nom: string; dit: string }[] = [
+  { k: 'fait', nom: 'Fait', dit: 'Terminé, ou fait par Opale' },
+  { k: 'pret', nom: 'Prêt à valider', dit: 'Opale a tout préparé : un oui suffit' },
+  { k: 'arbitrage', nom: 'Arbitrage', dit: 'Deux vérités se contredisent : la direction tranche' },
+  { k: 'attend', nom: 'Attend une information', dit: 'Opale a demandé, la réponse n’est pas là' },
+  { k: 'a-verifier', nom: 'Paiement à vérifier', dit: 'Un argent déclaré, pas encore prouvé' },
+  { k: 'a-transmettre', nom: 'Facture à transmettre', dit: 'Le papier attend l’autorisation de la direction' },
+  { k: 'a-recouvrer', nom: 'Solde à recouvrer', dit: 'Facturé, pas réglé' },
+];
+
+/* ── CE QU'OPALE PEUT FAIRE SEULE ───────────────────────────────────────── */
+
+/** Les gestes sûrs du bureau : ceux de Grenat, et l'émission d'une facture au
+    prix sûr d'un rendez-vous honoré (phase C : « appliquer les règles
+    certaines, calculer, préparer »). `demander-a-l-equipe` ne touche à rien :
+    Opale pose la question par WhatsApp (lot 2). */
+export type GesteDuBureau =
+  | { genre: 'passer-honore'; cle: string; rdvId: string; dit: string }
+  | { genre: 'relier-la-piece'; cle: string; rdvId: string; pieceId: string; dit: string }
+  | { genre: 'emettre-la-facture'; cle: string; rdvId: string; montantXof: number; dit: string }
+  | { genre: 'envoyer-le-papier'; cle: string; pieceId: string; rdvId?: string; papier: 'recu' | 'facture'; montantXof: number; dit: string }
+  | { genre: 'demander-a-l-equipe'; cle: string; rdvId: string; dit: string }
+  /** L'équipe a répondu (par WhatsApp ou au Trône) : l'état qu'elle dit s'écrit sur le rendez-vous. Ce n'est pas Opale qui dit venue ou absente : c'est la main qui l'a vue. */
+  | { genre: 'noter-l-etat'; cle: string; rdvId: string; etat: 'honoré' | 'absente' | 'annulé'; dit: string };
+
+/* ── LE BOUTON DE L'ÉQUIPE, « Venue », « Absente », « Annulé » ──────────── */
+/** La réponse rapide du modèle WhatsApp de la question (`WA_TEMPLATE_RDV_A_EU_LIEU`)
+    porte le rendez-vous et la réponse ; le webhook la lit et la rend à la
+    fonction `cloture-du-jour` (geste `bureau-reponse`), qui juge : le numéro
+    est celui d'un membre de l'équipe, la question était posée, pas encore
+    répondue. Le webhook en garde une copie (bloc ⟨bouton-du-bureau⟩). */
+export const PREFIXE_DU_BOUTON_DU_BUREAU = 'BUREAU_VENUE';
+export const RE_BOUTON_DU_BUREAU = /^BUREAU_VENUE:([A-Za-z0-9_-]{1,64}):(venue|absente|annulee)$/;
+export type ReponseDeLEquipe = 'venue' | 'absente' | 'annulee';
+export const chargeDuBoutonDuBureau = (rdvId: string, reponse: ReponseDeLEquipe): string => `${PREFIXE_DU_BOUTON_DU_BUREAU}:${rdvId}:${reponse}`;
+export function lisLeBoutonDuBureau(id: unknown): { rdvId: string; reponse: ReponseDeLEquipe } | null {
+  const m = RE_BOUTON_DU_BUREAU.exec(String(id ?? ''));
+  return m ? { rdvId: m[1], reponse: m[2] as ReponseDeLEquipe } : null;
+}
+/** L'état du Carnet que dit une réponse de l'équipe. */
+export const etatDitParLEquipe = (r: ReponseDeLEquipe): 'honoré' | 'absente' | 'annulé' => (r === 'venue' ? 'honoré' : r === 'absente' ? 'absente' : 'annulé');
+/** Les variables du modèle de la question, dans l'ordre du corps : {{1}} qui
+    on appelle, {{2}} le rendez-vous (jour, heure, prénom), {{3}} le soin. Le
+    texte au fil, pour les Conversations, dit la même chose. */
+export function questionALEquipe(o: { appel: string; jour: string; heure?: string; prenom?: string; soin?: string }): { variables: [string, string, string]; texte: string } {
+  const [y, m, d] = o.jour.slice(0, 10).split('-').map(Number);
+  const date = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  const quand = Number.isFinite(date.getTime()) ? date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) : o.jour;
+  const rdv = `${quand}${o.heure ? ` à ${o.heure.replace(':', ' h ')}` : ''}${o.prenom ? `, ${o.prenom}` : ''}`;
+  const soin = o.soin?.trim() || 'le soin prévu';
+  return {
+    variables: [o.appel, rdv, soin],
+    texte: `Bonjour ${o.appel}. Le rendez-vous de ${rdv} (${soin}) a-t-il eu lieu ? Répondez d’un bouton : Venue, Absente ou Annulé. La Maison range le dossier.`,
+  };
+}
+
+export type DecisionAttendue =
+  | { genre: 'venue'; dit: string }               // venue, absente ou annulée ?
+  | { genre: 'prix'; dit: string; options: string[] }
+  | { genre: 'autoriser-le-papier'; dit: string }
+  | { genre: 'verifier-le-paiement'; dit: string }
+  | { genre: 'ranger-la-collecte'; dit: string }
+  | { genre: 'trancher'; dit: string };
+
+/* ── LE DOSSIER ─────────────────────────────────────────────────────────── */
+
+export type DossierDEncaissement = {
+  /** Stable : `enc:rdv:<id>`, `enc:piece:<id>`, `enc:collecte:<id>`, `enc:devis:<id>`. */
+  reference: string;
+  genre: 'rendez-vous' | 'piece' | 'collecte' | 'devis';
+  rdvId?: string;
+  pieceId?: string;
+  numero?: string;
+  clientId?: string;
+  /** Le jour qui fait foi : celui du rendez-vous, sinon de la pièce, sinon de la collecte. */
+  jour: string;
+  heure?: string;
+  libelle?: string;
+  etats: SeptEtats;
+  boite: Boite;
+  /** Plus c'est haut, plus c'est pressant : l'ancienneté en jours, plus l'argent en jeu (un point par 10 000 F). */
+  priorite: number;
+  /** L'argent en jeu : ce qui reste à encaisser, ou le montant à facturer, ou la collecte à ranger. */
+  argentXof: number;
+  /** Ce qui cloche, en une phrase. */
+  probleme: string;
+  /** Les preuves relues, courtes. */
+  trouve: string[];
+  /** Ce qu'Opale a déjà fait (le journal du bureau) sur ce dossier. */
+  fait: string[];
+  /** Ce qu'elle propose : son geste sûr, ou la question. */
+  proposition: string;
+  gesteSur?: GesteDuBureau;
+  decision?: DecisionAttendue;
+  /** La clé que « Trancher » écrit dans `cloture_decisions` : tranchée, le dossier ne revient pas (ou avance). */
+  cleDeDecision?: string;
+  /** Ce qui manque pour avancer. */
+  manque: string[];
+};
+
+/* ── CE QUE LE BUREAU LIT ───────────────────────────────────────────────── */
+
+/** Un versement signalé (une capture, un « j'ai payé ») qui attend sa preuve. */
+export type SignaleLu = { id: string; pieceId: string; amountXof: number; method?: string; reference?: string; signaleLe?: string; confirme?: boolean; refuse?: boolean };
+/** Une collecte électronique reçue sans pièce (`collectes_mtn` non rapprochée, registre à ranger). */
+export type CollecteLue = { id: string; montantXof: number; moyen: string; le: string; clientId?: string; reference?: string; rdvId?: string };
+/** Ce qu'Opale a demandé à l'équipe pour un rendez-vous sans état, et la réponse si elle est venue. */
+export type DemandeALEquipeLue = { rdvId: string; le: string; reponse?: 'venue' | 'absente' | 'annulee'; repondueLe?: string };
+/** Une ligne du journal du bureau : ce qu'Opale a fait, par clé de dossier. */
+export type FaitDOpaleLu = { reference: string; le: string; dit: string };
+/** Une pièce telle que le bureau la lit : celle de Grenat, et les signalés. */
+export type PieceDuBureau = PieceLue & { signales?: SignaleLu[]; echeance?: string; devisId?: string; prixSur?: boolean };
+/** Un rendez-vous tel que le bureau le lit : celui de Grenat, et si son prix est FIGÉ (posé à la main ou à l'encaissement) plutôt que relu du tarif. */
+export type RdvDuBureau = RdvLu & { prixFige?: boolean; serviceIds?: readonly string[] };
+
+export type FaitsDuBureau = {
+  aujourdhui: string;
+  maintenantMs: number;
+  branchId?: string;
+  rdvs: readonly RdvDuBureau[];
+  pieces: readonly PieceDuBureau[];
+  fiches: readonly FicheLue[];
+  collectes?: readonly CollecteLue[];
+  demandes?: readonly DemandeALEquipeLue[];
+  faits?: readonly FaitDOpaleLu[];
+  envois?: readonly EnvoiDePapierLu[];
+  /** Les clés tranchées par la direction (`cloture_decisions`) : un « à revoir » tranché ne revient pas. */
+  decisions?: readonly DecisionLue[];
+  /** Au-delà, un rendez-vous ou une pièce ne fait plus de dossier (le ménage) ; 120 jours sans réglage. Un reste dû n'a pas d'horizon. */
+  horizonJours?: number;
+  /** Un reçu part encore seul tant de jours après le règlement ; au-delà il attend son oui. Sept sans réglage. */
+  rattrapageDuRecuJours?: number;
+};
+
+export const HORIZON_PAR_DEFAUT_JOURS = 120;
+export const RATTRAPAGE_DU_RECU_PAR_DEFAUT_JOURS = 7;
+/** Au-delà de ce pourcentage, une remise appartient à la direction (la règle des plafonds de `pricing.ts`). */
+export const PLAFOND_DE_REMISE_PCT = 49;
+
+/* ── LES PETITS JUGES ───────────────────────────────────────────────────── */
+
+const estFacture = (p: PieceLue): boolean => (p.kind ?? 'facture') === 'facture' && !p.pourboireDe;
+const estDevis = (p: PieceLue): boolean => p.kind === 'devis';
+
+const joursEntre = (a: string, b: string): number => {
+  const [a1, a2, a3] = a.slice(0, 10).split('-').map(Number);
+  const [b1, b2, b3] = b.slice(0, 10).split('-').map(Number);
+  return Math.round((Date.UTC(b1, b2 - 1, b3) - Date.UTC(a1, a2 - 1, a3)) / JOUR_MS);
+};
+
+const MOYENS_ELECTRONIQUES = /momo|mobile money|moov|kkiapay|fedapay|collection|carte|virement/i;
+/** L'argent qui passe par une banque ou un opérateur : il se rapproche. Les espèces, l'acompte et l'avoir, non. */
+export const estElectronique = (v: Pick<VersementLu, 'method'>): boolean => MOYENS_ELECTRONIQUES.test(v.method ?? '');
+
+/** Le reste d'une pièce : son total moins ses versements (la même lecture qu'`invoiceResteXof`). */
+export const resteDeLaPiece = (p: PieceLue): number =>
+  Math.max(0, totalDeLaPiece(p) - versementsDeLaPiece(p).reduce((s, v) => s + (Number(v.amountXof) || 0), 0));
+
+const signalesEnAttente = (p: PieceDuBureau): SignaleLu[] => (p.signales ?? []).filter((s) => !s.confirme && !s.refuse && (Number(s.amountXof) || 0) > 0);
+
+/** La plus forte remise en pourcentage d'un rendez-vous, lignes et ensemble. */
+export function remiseMaxPct(a: RdvLu): number {
+  const lignes = (a.remisesLignes ?? []).map((r) => Number(r?.pct) || 0);
+  return Math.max(Number(a.discountPct) || 0, ...lignes, 0);
+}
+
+/** LE PRIX D'UN RENDEZ-VOUS EST-IL SÛR ? Connu et positif ; figé à la pose
+    ou relu d'une tête sans prix convenus ; une seule remise ; sous le
+    plafond. Sinon, il se tranche : Opale n'émet pas une facture sur un prix
+    qu'elle ne peut pas expliquer. */
+export function prixEstSur(a: RdvDuBureau, fiche?: FicheLue): { sur: boolean; pourquoi: string[] } {
+  const pourquoi: string[] = [];
+  if (typeof a.prixXof !== 'number' || !(a.prixXof > 0)) pourquoi.push('prix inconnu');
+  if (!a.prixFige && fiche?.prixConvenus) pourquoi.push('prix convenus sur sa fiche, prix du rendez-vous relu du tarif');
+  const natures = remisesDuRdv(a, fiche).filter((n) => n !== 'prix convenus');
+  if (natures.length > 1) pourquoi.push(`deux remises (${natures.join(' et ')})`);
+  const pct = remiseMaxPct(a);
+  if (pct > PLAFOND_DE_REMISE_PCT) pourquoi.push(`remise de ${pct} %, au-delà de ${PLAFOND_DE_REMISE_PCT} %`);
+  return { sur: pourquoi.length === 0, pourquoi };
+}
+
+const finDuRdvMin = (a: RdvLu): number => (minutesDeLHeure(a.time) ?? 0) + Math.max(1, Math.round(Number(a.dureeMin) || 60));
+
+/** L'état du rendez-vous à l'instant, la lecture de Grenat (début, durée, statut). */
+export function etatDuRendezVous(a: RdvLu, f: Pick<FaitsDuBureau, 'aujourdhui' | 'maintenantMs'>): EtatRendezVous {
+  if (a.status === 'annulé') return a.absente ? 'absente' : 'annule';
+  if (a.status === 'honoré') return 'honore';
+  const ici = aCotonouLe(f.maintenantMs);
+  const minutes = ici.jour > a.date ? 24 * 60 + 1 : ici.jour < a.date ? -1 : ici.minutes;
+  if (minutes >= finDuRdvMin(a)) return 'passe-sans-etat';
+  const debut = minutesDeLHeure(a.time);
+  return debut !== null && minutes >= debut ? 'en-cours' : 'a-venir';
+}
+
+/* ── LA TRANSMISSION ────────────────────────────────────────────────────── */
+
+export function etatDeLaTransmission(
+  p: PieceLue, o: { fiche?: FicheLue; payeuse?: FicheLue; envois?: readonly EnvoiDePapierLu[]; aujourdhui: string; rattrapageJours: number },
+): { etat: EtatTransmission; dit: string; papier?: 'recu' | 'facture'; dernierPaiement?: string } {
+  const terminee = p.status === 'payée' || p.status === 'envoyée';
+  if (!terminee) return { etat: 'sans-objet', dit: p.status === 'brouillon' ? 'brouillon : pas de papier tant qu’elle n’est pas terminée' : 'pas terminée' };
+  if (p.whatsapp?.partieLe) return { etat: 'transmise', dit: 'papier parti sur son WhatsApp' };
+  const ligne = (o.envois ?? []).find((e) => e.invoiceId === p.id && (e.type ?? 'papier-de-la-piece') === 'papier-de-la-piece');
+  if (ligne && ['en-attente', 'retenu', 'en-envoi', 'à-préparer', 'envoyé'].includes(ligne.statut ?? '')) return { etat: 'transmise', dit: 'papier en salle d’attente' };
+  if (ligne && ligne.statut === 'écarté') return { etat: 'exceptee', dit: 'papier écarté de la salle par une main' };
+  const destinataire = o.payeuse?.aUnNumero ? o.payeuse : o.fiche;
+  if (!destinataire) return { etat: 'exceptee', dit: 'vente sans fiche : pas de papier' };
+  if (destinataire.sansPapiersWa) return { etat: 'exceptee', dit: 'pas de reçu ni de facture par WhatsApp (sa fiche le dit)' };
+  if (!destinataire.aUnNumero) return { etat: 'exceptee', dit: 'pas de numéro sur sa fiche : le papier ne peut pas partir' };
+  const reste = resteDeLaPiece(p);
+  if (reste > 0) return { etat: 'a-autoriser', dit: 'la facture à régler attend l’autorisation de la direction', papier: 'facture' };
+  const dernierPaiement = versementsDeLaPiece(p).map((v) => v.date ?? p.date ?? '').filter(Boolean).sort().at(-1) ?? p.date ?? o.aujourdhui;
+  const age = joursEntre(dernierPaiement, o.aujourdhui);
+  if (age > o.rattrapageJours) return { etat: 'a-autoriser', dit: `réglée il y a ${age} jours : le reçu ne part plus seul`, papier: 'recu', dernierPaiement };
+  return { etat: 'a-transmettre', dit: 'le reçu n’est pas parti', papier: 'recu', dernierPaiement };
+}
+
+/* ── LE PAIEMENT ET LE RAPPROCHEMENT D'UNE PIÈCE ────────────────────────── */
+
+function paiementDeLaPiece(p: PieceDuBureau): { etat: EtatPaiement; resteXof: number; signaleXof: number } {
+  const total = totalDeLaPiece(p);
+  const verse = versementsDeLaPiece(p).reduce((s, v) => s + (Number(v.amountXof) || 0), 0);
+  const signale = signalesEnAttente(p).reduce((s, x) => s + (Number(x.amountXof) || 0), 0);
+  const reste = Math.max(0, total - verse);
+  if (signale > 0) return { etat: 'a-verifier', resteXof: reste, signaleXof: signale };
+  if (total <= 0) return { etat: 'sans-objet', resteXof: 0, signaleXof: 0 };
+  if (verse > total) return { etat: 'trop-percu', resteXof: 0, signaleXof: 0 };
+  if (reste === 0) return { etat: 'complet', resteXof: 0, signaleXof: 0 };
+  return { etat: verse > 0 ? 'partiel' : 'rien', resteXof: reste, signaleXof: 0 };
+}
+
+/** L'argent électronique d'une pièce est rapproché dès qu'il vit sur elle
+    (`verse_sur_la_piece`, `range_sur_sa_piece` l'y posent) ; ce qui reste à
+    rapprocher, ce sont les collectes SANS pièce, qui font leur propre dossier. */
+function rapprochementDeLaPiece(p: PieceLue): EtatRapprochement {
+  const vs = versementsDeLaPiece(p);
+  if (!vs.some(estElectronique)) return 'sans-objet';
+  return 'rapproche';
+}
+
+/* ── LE JUGE ────────────────────────────────────────────────────────────── */
+
+const priorite = (ageJours: number, argentXof: number): number => Math.max(0, ageJours) + Math.round(Math.max(0, argentXof) / 10_000);
+
+const heureDite = (a: RdvLu): string | undefined => {
+  const m = minutesDeLHeure(a.time);
+  return m === null ? undefined : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
+
+export function dossiersDuBureau(f: FaitsDuBureau): DossierDEncaissement[] {
+  const horizon = f.horizonJours ?? HORIZON_PAR_DEFAUT_JOURS;
+  const rattrapage = f.rattrapageDuRecuJours ?? RATTRAPAGE_DU_RECU_PAR_DEFAUT_JOURS;
+  const tranchees = new Set((f.decisions ?? []).map((d) => d.cle));
+  const demandeDe = new Map((f.demandes ?? []).map((d) => [d.rdvId, d] as const));
+  const faitsDe = (reference: string): string[] => (f.faits ?? []).filter((x) => x.reference === reference).sort((a, b) => a.le.localeCompare(b.le)).map((x) => x.dit);
+  const pieces = f.pieces.filter((p) => !f.branchId || !p.branchId || p.branchId === f.branchId);
+  const rdvs = f.rdvs.filter((a) => !f.branchId || !a.branchId || a.branchId === f.branchId);
+  const ficheDe = (id?: string): FicheLue | undefined => (id ? f.fiches.find((c) => c.id === id) : undefined);
+  const out: DossierDEncaissement[] = [];
+  const piecesVues = new Set<string>();
+
+  /* Les pièces qu'aucun rendez-vous ne nomme : candidates au lien. */
+  const nommees = new Set<string>();
+  for (const a of rdvs) for (const p of piecesDuRdv(a, pieces)) nommees.add(p.id);
+  const orphelines = pieces.filter((p) => estFacture(p) && !p.apptId && !nommees.has(p.id));
+
+  /* ── UN DOSSIER PAR RENDEZ-VOUS PASSÉ ─────────────────────────────────── */
+  for (const a of rdvs) {
+    const age = joursEntre(a.date, f.aujourdhui);
+    if (age < 0 || age > horizon) continue;
+    const etatRdv = etatDuRendezVous(a, f);
+    if (etatRdv === 'a-venir' || etatRdv === 'en-cours') continue;
+    const fiche = ficheDe(a.clientId);
+    const leurs = piecesDuRdv(a, pieces) as PieceDuBureau[];
+    for (const p of leurs) piecesVues.add(p.id);
+    const piece = leurs[0];
+    const reference = `enc:rdv:${a.id}`;
+    const base = {
+      reference, genre: 'rendez-vous' as const, rdvId: a.id, clientId: a.clientId, jour: a.date, heure: heureDite(a), libelle: a.libelle,
+      pieceId: piece?.id, numero: piece?.number, fait: faitsDe(reference),
+    };
+    const recu = argentDuCarnet(a) + acompteRecu(a);
+    const reste = resteDuRdv(a);
+
+    /* Annulé, absente : un dossier clos, sauf si de l'argent a été reçu (un acompte à rendre ou à garder : la direction). */
+    if (etatRdv === 'annule' || etatRdv === 'absente') {
+      if (recu > 0 && !tranchees.has(`acompte:${a.id}`)) {
+        out.push({
+          ...base, boite: 'arbitrage', priorite: priorite(age, recu), argentXof: recu,
+          etats: { rendezVous: etatRdv, prestations: 'inconnues', ticket: 'absent', facture: leurs.length ? 'emise' : 'aucune', paiement: 'partiel', rapprochement: 'sans-objet', transmission: 'sans-objet' },
+          probleme: `${etatRdv === 'absente' ? 'Absente' : 'Annulé'}, ${francsDits(recu)} reçus`,
+          trouve: [`${francsDits(recu)} au Carnet (acompte ou versement)`],
+          proposition: 'Garder l’acompte, le rendre, ou le reporter sur sa prochaine venue : la direction dit.',
+          decision: { genre: 'trancher', dit: 'Que devient cet argent ?' }, cleDeDecision: `acompte:${a.id}`, manque: [],
+        });
+      }
+      continue;
+    }
+
+    /* PASSÉ, SANS ÉTAT : personne n'a dit si elle est venue. Réglé en entier,
+       Grenat le passe honoré seul ; sinon Opale demande à l'équipe (lot 2),
+       et le dossier attend sa réponse. */
+    if (etatRdv === 'passe-sans-etat') {
+      const demande = demandeDe.get(a.id);
+      const etats: SeptEtats = {
+        rendezVous: 'passe-sans-etat', prestations: 'prevues', ticket: piece ? 'fige' : 'absent',
+        facture: piece ? (piece.status === 'brouillon' ? 'brouillon' : piece.status === 'payée' ? 'soldee' : 'emise') : 'aucune',
+        paiement: recu > 0 ? (reste === 0 ? 'complet' : 'partiel') : 'rien', rapprochement: 'sans-objet', transmission: 'sans-objet',
+      };
+      const argent = typeof reste === 'number' ? reste : (a.prixXof ?? 0);
+      if (typeof a.prixXof === 'number' && a.prixXof > 0 && recu > 0 && reste === 0) {
+        out.push({
+          ...base, etats: { ...etats, paiement: 'complet' }, boite: 'pret', priorite: priorite(age, 0), argentXof: 0,
+          probleme: 'Réglé en entier, encore « confirmé »',
+          trouve: [`${francsDits(recu)} reçus pour ${francsDits(a.prixXof)}`],
+          proposition: 'Grenat le passe honoré.',
+          gesteSur: { genre: 'passer-honore', cle: `honore:${a.id}`, rdvId: a.id, dit: `${a.date} ${base.heure ?? ''} : réglé en entier, encore « confirmé » ; passer honoré.` },
+          manque: [],
+        });
+        continue;
+      }
+      if (demande?.reponse) {
+        /* La réponse est là : l'état qu'elle dit s'écrit sur le rendez-vous
+           (geste sûr `noter-l-etat`, au Trône ou par la routine), et le
+           dossier suit son cours (honoré : la facture ; absente, annulé : clos). */
+        const etat = etatDitParLEquipe(demande.reponse);
+        out.push({
+          ...base, etats, boite: 'pret', priorite: priorite(age, argent), argentXof: argent,
+          probleme: 'Passé sans état : l’équipe a répondu',
+          trouve: [`L’équipe dit : ${demande.reponse === 'venue' ? 'venue' : demande.reponse === 'absente' ? 'absente' : 'annulée'}${demande.repondueLe ? ` (${demande.repondueLe.slice(0, 10)})` : ''}`],
+          proposition: etat === 'honoré' ? 'Passer honoré, puis préparer la facture.' : etat === 'absente' ? 'Noter absente.' : 'Noter annulé.',
+          gesteSur: { genre: 'noter-l-etat', cle: `etat:${a.id}`, rdvId: a.id, etat, dit: `${a.date} ${base.heure ?? ''} : l’équipe dit ${demande.reponse} ; noter ${etat}.` },
+          manque: [],
+        });
+        continue;
+      }
+      out.push({
+        ...base, etats, boite: 'attend', priorite: priorite(age, argent), argentXof: argent,
+        probleme: 'Passé sans état : venue, absente ou annulée ?',
+        trouve: [recu > 0 ? `${francsDits(recu)} reçus` : 'rien reçu', ...(demande ? [`Demandé à l’équipe le ${demande.le.slice(0, 10)}`] : [])],
+        proposition: demande ? 'La question est posée à l’équipe ; Opale attend sa réponse.' : 'Opale demande à l’équipe par WhatsApp : « Ce rendez-vous a-t-il eu lieu ? »',
+        ...(demande ? {} : { gesteSur: { genre: 'demander-a-l-equipe', cle: `venue:${a.id}`, rdvId: a.id, dit: `${a.date} ${base.heure ?? ''} : passé, sans état ; demander à l’équipe.` } }),
+        decision: { genre: 'venue', dit: 'Venue, absente ou annulée ?' },
+        manque: ['la réponse de l’équipe'],
+      });
+      continue;
+    }
+
+    /* HONORÉ. */
+    const prestations: EtatPrestations = leurs.length ? 'figees' : 'declarees';
+    if (leurs.length === 0) {
+      /* Sans facture : une orpheline à relier (un seul candidat), sinon une
+         facture à émettre au prix sûr, sinon un arbitrage. */
+      const candidates = orphelines.filter((p) => !!a.clientId && (p.clientId === a.clientId || p.forClientId === a.clientId) && p.date === a.date
+        && typeof a.prixXof === 'number' && rituelDeLaPiece(p) === a.prixXof);
+      if (candidates.length === 1) {
+        const p = candidates[0];
+        piecesVues.add(p.id);
+        out.push({
+          ...base, pieceId: p.id, numero: p.number, boite: 'pret', priorite: priorite(age, 0), argentXof: 0,
+          etats: { rendezVous: 'honore', prestations: 'figees', ticket: 'fige', facture: p.status === 'payée' ? 'soldee' : 'emise', paiement: paiementDeLaPiece(p).etat, rapprochement: rapprochementDeLaPiece(p), transmission: 'sans-objet' },
+          probleme: 'Honoré, sa facture n’est reliée à rien',
+          trouve: [`${p.number ?? p.id} : même cliente, même jour, même prix (${francsDits(rituelDeLaPiece(p))})`],
+          proposition: 'Grenat relie la facture au rendez-vous.',
+          gesteSur: { genre: 'relier-la-piece', cle: `relier:${a.id}`, rdvId: a.id, pieceId: p.id, dit: `${p.number ?? p.id} est la sienne ; la relier.` },
+          manque: [],
+        });
+        continue;
+      }
+      if (!((a.prixXof ?? 0) > 0 || recu > 0)) continue; // une venue sans prix ni argent : rien à encaisser (une séance de suite, un geste)
+      if (tranchees.has(`sans-facture:${a.id}`)) continue;
+      /* « Confirmer ce prix » (la direction) : le prix relu devient sûr, Opale émet. */
+      const surete = tranchees.has(`prix-confirme:${a.id}`) ? { sur: true, pourquoi: ['Prix confirmé par la direction'] } : prixEstSur(a, fiche);
+      const argent = a.prixXof ?? recu;
+      const etats: SeptEtats = {
+        rendezVous: 'honore', prestations, ticket: surete.sur ? 'pret' : 'douteux', facture: 'aucune',
+        paiement: recu > 0 ? (reste === 0 ? 'complet' : 'partiel') : 'rien', rapprochement: 'sans-objet', transmission: 'sans-objet',
+      };
+      if (candidates.length > 1) {
+        out.push({
+          ...base, etats: { ...etats, ticket: 'douteux' }, boite: 'arbitrage', priorite: priorite(age, argent), argentXof: argent,
+          probleme: `Honoré sans facture reliée : ${candidates.length} factures pourraient être la sienne`,
+          trouve: candidates.map((p) => `${p.number ?? p.id} du ${p.date ?? '?'}, ${francsDits(rituelDeLaPiece(p))}`),
+          proposition: 'Dire laquelle est la sienne, ou aucune.',
+          decision: { genre: 'trancher', dit: 'Quelle facture est la sienne ?' }, cleDeDecision: `sans-facture:${a.id}`, manque: [],
+        });
+        continue;
+      }
+      if (surete.sur) {
+        out.push({
+          ...base, etats, boite: 'pret', priorite: priorite(age, argent), argentXof: argent,
+          probleme: 'Honoré sans facture',
+          trouve: [`Prix ${a.prixFige ? 'figé' : 'du tarif'} : ${francsDits(a.prixXof ?? 0)}`, ...surete.pourquoi, recu > 0 ? `${francsDits(recu)} déjà reçus au Carnet` : 'rien reçu'],
+          proposition: `Émettre la facture à ${francsDits(a.prixXof ?? 0)}${recu > 0 ? `, avec ses ${francsDits(recu)} reçus` : ''}.`,
+          gesteSur: { genre: 'emettre-la-facture', cle: `facture:${a.id}`, rdvId: a.id, montantXof: a.prixXof ?? 0, dit: `${a.date} ${base.heure ?? ''} : honoré sans facture, prix sûr ; émettre la facture à ${francsDits(a.prixXof ?? 0)}.` },
+          manque: [],
+        });
+      } else {
+        out.push({
+          ...base, etats, boite: 'arbitrage', priorite: priorite(age, argent), argentXof: argent,
+          probleme: 'Honoré sans facture, prix à trancher',
+          trouve: surete.pourquoi.concat(recu > 0 ? [`${francsDits(recu)} déjà reçus au Carnet`] : []),
+          proposition: 'Dire le prix, ou confirmer celui du rendez-vous ; Opale émet ensuite.',
+          decision: { genre: 'prix', dit: 'Quel prix pour cette venue ?', options: [typeof a.prixXof === 'number' ? `Celui du rendez-vous, ${francsDits(a.prixXof)}` : 'Celui du tarif', 'Un autre prix'] },
+          cleDeDecision: `prix-confirme:${a.id}`, manque: ['un prix sûr'],
+        });
+      }
+      continue;
+    }
+
+    /* Honoré avec pièce(s). */
+    if (leurs.length > 1 && !tranchees.has(`deux-factures:${a.id}`)) {
+      out.push({
+        ...base, boite: 'arbitrage', priorite: priorite(age, leurs.reduce((s, p) => s + resteDeLaPiece(p), 0)), argentXof: leurs.reduce((s, p) => s + totalDeLaPiece(p), 0),
+        etats: { rendezVous: 'honore', prestations, ticket: 'fige', facture: 'plusieurs', paiement: 'sans-objet', rapprochement: 'sans-objet', transmission: 'sans-objet' },
+        probleme: `${leurs.length} factures pour un seul rendez-vous`,
+        trouve: leurs.map((p) => `${p.number ?? p.id} : ${francsDits(totalDeLaPiece(p))}, reste ${francsDits(resteDeLaPiece(p))}`),
+        proposition: 'Rassembler les pièces, ou dire laquelle est de trop.',
+        decision: { genre: 'trancher', dit: 'Laquelle garder ?' }, cleDeDecision: `deux-factures:${a.id}`, manque: [],
+      });
+      continue;
+    }
+    const p = piece;
+    const paiement = paiementDeLaPiece(p);
+    const facture: EtatFacture = p.status === 'brouillon' ? 'brouillon' : p.status === 'payée' || (paiement.etat === 'complet' && p.status !== 'brouillon') ? 'soldee' : 'emise';
+    const transmission = etatDeLaTransmission(p, { fiche, payeuse: ficheDe(p.clientId), envois: f.envois, aujourdhui: f.aujourdhui, rattrapageJours: rattrapage });
+    const etats: SeptEtats = { rendezVous: 'honore', prestations, ticket: 'fige', facture, paiement: paiement.etat, rapprochement: rapprochementDeLaPiece(p), transmission: transmission.etat };
+    const contradictions: string[] = [];
+    const clesDesContradictions: string[] = [];
+    if (typeof a.prixXof === 'number' && rituelDeLaPiece(p) !== a.prixXof && !tranchees.has(`prix:${a.id}`)) clesDesContradictions.push(`prix:${a.id}`);
+    if (typeof a.prixXof === 'number' && rituelDeLaPiece(p) !== a.prixXof && !tranchees.has(`prix:${a.id}`)) contradictions.push(`prix différent : ${francsDits(a.prixXof)} au rendez-vous, ${francsDits(rituelDeLaPiece(p))} sur ${p.number ?? 'la facture'}`);
+    const surLaPiece = argentDuRituelSurLaPiece(p);
+    const auCarnet = argentDuCarnet(a);
+    if (surLaPiece !== auCarnet && !tranchees.has(`argent:${a.id}`)) clesDesContradictions.push(`argent:${a.id}`);
+    if (surLaPiece !== auCarnet && !tranchees.has(`argent:${a.id}`)) contradictions.push(`argent différent : ${francsDits(auCarnet)} au Carnet, ${francsDits(surLaPiece)} sur ${p.number ?? 'la facture'}`);
+    if (contradictions.length) {
+      out.push({
+        ...base, etats, boite: 'arbitrage', priorite: priorite(age, paiement.resteXof), argentXof: Math.max(paiement.resteXof, Math.abs(surLaPiece - auCarnet)),
+        probleme: contradictions.length > 1 ? 'Le rendez-vous et la facture ne disent pas la même chose' : contradictions[0].replace(/^./, (x) => x.toUpperCase()),
+        trouve: contradictions, proposition: 'Dire lequel a raison ; Opale aligne l’autre.',
+        decision: { genre: 'trancher', dit: 'Le Carnet ou la facture ?' }, cleDeDecision: clesDesContradictions[0], manque: [],
+      });
+      continue;
+    }
+    if (facture === 'brouillon') {
+      const surete = tranchees.has(`prix-confirme:${a.id}`) ? { sur: true, pourquoi: ['Prix confirmé par la direction'] } : prixEstSur(a, fiche);
+      out.push({
+        ...base, etats, boite: surete.sur ? 'pret' : 'arbitrage', priorite: priorite(age, totalDeLaPiece(p)), argentXof: totalDeLaPiece(p),
+        probleme: `${p.number ?? 'Sa facture'} est encore un brouillon`,
+        trouve: [`${francsDits(totalDeLaPiece(p))} sur le brouillon`, ...surete.pourquoi],
+        proposition: surete.sur ? 'Terminer la facture au prix du rendez-vous.' : 'Dire le prix, puis terminer la facture.',
+        ...(surete.sur ? { gesteSur: { genre: 'emettre-la-facture', cle: `facture:${a.id}`, rdvId: a.id, montantXof: totalDeLaPiece(p), dit: `${p.number ?? p.id} : brouillon au prix sûr ; la terminer.` } } : { decision: { genre: 'prix', dit: 'Quel prix ?', options: [`Celui du brouillon, ${francsDits(totalDeLaPiece(p))}`, 'Un autre prix'] }, cleDeDecision: `prix-confirme:${a.id}` }),
+        manque: surete.sur ? [] : ['un prix sûr'],
+      });
+      continue;
+    }
+    if (paiement.etat === 'a-verifier') {
+      out.push({
+        ...base, etats, boite: 'a-verifier', priorite: priorite(age, paiement.signaleXof), argentXof: paiement.signaleXof,
+        probleme: `${francsDits(paiement.signaleXof)} signalés, pas encore prouvés`,
+        trouve: signalesEnAttente(p).map((s) => `${francsDits(Number(s.amountXof) || 0)} par ${s.method ?? '?'}${s.reference ? ` · réf. ${s.reference}` : ' · sans référence'}`),
+        proposition: 'Vérifier l’entrée d’argent ; confirmer ou refuser. Une capture seule ne suffit pas.',
+        decision: { genre: 'verifier-le-paiement', dit: 'L’argent est-il entré ?' }, manque: ['la preuve du virement'],
+      });
+      continue;
+    }
+    if (paiement.etat === 'trop-percu' && !tranchees.has(`trop-percu:${a.id}`)) {
+      out.push({
+        ...base, etats, boite: 'arbitrage', priorite: priorite(age, 0), argentXof: 0,
+        probleme: 'Plus reçu que facturé', trouve: [`${francsDits(totalDeLaPiece(p))} facturés, ${francsDits(versementsDeLaPiece(p).reduce((s, v) => s + (Number(v.amountXof) || 0), 0))} reçus`],
+        proposition: 'Un pourboire mal rangé, ou un avoir à poser : la direction dit.', decision: { genre: 'trancher', dit: 'Pourboire, avoir, ou erreur ?' }, cleDeDecision: `trop-percu:${a.id}`, manque: [],
+      });
+      continue;
+    }
+    if (transmission.etat === 'a-transmettre') {
+      out.push({
+        ...base, etats, boite: 'pret', priorite: priorite(age, 0), argentXof: 0,
+        probleme: 'Réglée, le reçu n’est pas parti', trouve: [transmission.dit],
+        proposition: 'Le reçu part par la salle d’attente.',
+        gesteSur: { genre: 'envoyer-le-papier', cle: `papier:${p.id}`, pieceId: p.id, rdvId: a.id, papier: 'recu', montantXof: totalDeLaPiece(p), dit: `${p.number ?? p.id} : le reçu part par la salle.` },
+        manque: [],
+      });
+      continue;
+    }
+    if (transmission.etat === 'a-autoriser') {
+      const papier = transmission.papier ?? 'facture';
+      out.push({
+        ...base, etats, boite: paiement.resteXof > 0 ? 'a-transmettre' : 'a-transmettre', priorite: priorite(age, paiement.resteXof), argentXof: paiement.resteXof,
+        probleme: papier === 'facture' ? `Facture à régler non transmise, ${francsDits(paiement.resteXof)} dus` : 'Réglée, reçu jamais parti',
+        trouve: [transmission.dit],
+        proposition: papier === 'facture' ? 'Envoyer la facture à la cliente (votre oui, règle du 14 novembre).' : 'Envoyer le reçu, même tard (votre oui).',
+        gesteSur: { genre: 'envoyer-le-papier', cle: `papier:${p.id}`, pieceId: p.id, rdvId: a.id, papier, montantXof: papier === 'facture' ? paiement.resteXof : totalDeLaPiece(p), dit: `${p.number ?? p.id} : ${papier === 'facture' ? 'la facture' : 'le reçu'} part par la salle, sur votre oui.` },
+        decision: { genre: 'autoriser-le-papier', dit: 'Envoyer ?' }, manque: ['votre oui'],
+      });
+      continue;
+    }
+    if (paiement.resteXof > 0) {
+      out.push({
+        ...base, etats, boite: 'a-recouvrer', priorite: priorite(age, paiement.resteXof), argentXof: paiement.resteXof,
+        probleme: `${francsDits(paiement.resteXof)} restent dus`, trouve: [`Facture ${p.number ?? p.id} ${transmission.etat === 'transmise' ? 'transmise' : transmission.dit}`],
+        proposition: 'Faire le point avec elle (relances, plan).', manque: ['son règlement'],
+      });
+      continue;
+    }
+    out.push({ ...base, etats, boite: 'fait', priorite: 0, argentXof: 0, probleme: '', trouve: [], proposition: '', manque: [] });
+  }
+
+  /* ── LES PIÈCES SANS RENDEZ-VOUS (ventes libres, factures à part) ─────── */
+  for (const p of pieces) {
+    if (piecesVues.has(p.id) || !estFacture(p) || !p.date) continue;
+    const age = joursEntre(p.date, f.aujourdhui);
+    if (age < 0) continue;
+    const paiement = paiementDeLaPiece(p);
+    const fiche = ficheDe(p.forClientId ?? p.clientId);
+    const transmission = etatDeLaTransmission(p, { fiche, payeuse: ficheDe(p.clientId), envois: f.envois, aujourdhui: f.aujourdhui, rattrapageJours: rattrapage });
+    const reference = `enc:piece:${p.id}`;
+    const base = { reference, genre: 'piece' as const, pieceId: p.id, numero: p.number, clientId: p.clientId, jour: p.date, fait: faitsDe(reference) };
+    const facture: EtatFacture = p.status === 'brouillon' ? 'brouillon' : paiement.etat === 'complet' || p.status === 'payée' ? 'soldee' : 'emise';
+    const etats: SeptEtats = { rendezVous: 'sans-rendez-vous', prestations: 'figees', ticket: 'fige', facture, paiement: paiement.etat, rapprochement: rapprochementDeLaPiece(p), transmission: transmission.etat };
+    if (facture === 'brouillon') {
+      if (age > horizon) continue;
+      out.push({ ...base, etats, boite: 'attend', priorite: priorite(age, totalDeLaPiece(p)), argentXof: totalDeLaPiece(p), probleme: `${p.number ?? 'Une facture'} est restée brouillon`, trouve: [`${francsDits(totalDeLaPiece(p))}, du ${p.date}`], proposition: 'La terminer, ou l’effacer si elle ne vaut plus.', decision: { genre: 'trancher', dit: 'Terminer ou effacer ?' }, manque: [] });
+      continue;
+    }
+    if (paiement.etat === 'a-verifier') {
+      out.push({ ...base, etats, boite: 'a-verifier', priorite: priorite(age, paiement.signaleXof), argentXof: paiement.signaleXof, probleme: `${francsDits(paiement.signaleXof)} signalés, pas encore prouvés`, trouve: signalesEnAttente(p).map((s) => `${francsDits(Number(s.amountXof) || 0)} par ${s.method ?? '?'}${s.reference ? ` · réf. ${s.reference}` : ''}`), proposition: 'Vérifier l’entrée d’argent ; confirmer ou refuser.', decision: { genre: 'verifier-le-paiement', dit: 'L’argent est-il entré ?' }, manque: ['la preuve'] });
+      continue;
+    }
+    if (transmission.etat === 'a-transmettre' && age <= horizon) {
+      out.push({ ...base, etats, boite: 'pret', priorite: priorite(age, 0), argentXof: 0, probleme: 'Réglée, le reçu n’est pas parti', trouve: [transmission.dit], proposition: 'Le reçu part par la salle d’attente.', gesteSur: { genre: 'envoyer-le-papier', cle: `papier:${p.id}`, pieceId: p.id, papier: 'recu', montantXof: totalDeLaPiece(p), dit: `${p.number ?? p.id} : le reçu part par la salle.` }, manque: [] });
+      continue;
+    }
+    if (transmission.etat === 'a-autoriser' && (paiement.resteXof > 0 || age <= horizon)) {
+      const papier = transmission.papier ?? 'facture';
+      out.push({ ...base, etats, boite: 'a-transmettre', priorite: priorite(age, paiement.resteXof), argentXof: paiement.resteXof, probleme: papier === 'facture' ? `Facture à régler non transmise, ${francsDits(paiement.resteXof)} dus` : 'Réglée, reçu jamais parti', trouve: [transmission.dit], proposition: papier === 'facture' ? 'Envoyer la facture (votre oui).' : 'Envoyer le reçu, même tard (votre oui).', gesteSur: { genre: 'envoyer-le-papier', cle: `papier:${p.id}`, pieceId: p.id, papier, montantXof: papier === 'facture' ? paiement.resteXof : totalDeLaPiece(p), dit: `${p.number ?? p.id} : le papier part par la salle, sur votre oui.` }, decision: { genre: 'autoriser-le-papier', dit: 'Envoyer ?' }, manque: ['votre oui'] });
+      continue;
+    }
+    if (paiement.resteXof > 0) {
+      out.push({ ...base, etats, boite: 'a-recouvrer', priorite: priorite(age, paiement.resteXof), argentXof: paiement.resteXof, probleme: `${francsDits(paiement.resteXof)} restent dus`, trouve: [`Facture ${p.number ?? p.id}, ${transmission.etat === 'transmise' ? 'transmise' : transmission.dit}`], proposition: 'Faire le point avec elle.', manque: ['son règlement'] });
+    }
+  }
+
+  /* ── LES DEVIS ACCEPTÉS SANS SUITE ────────────────────────────────────── */
+  for (const p of pieces) {
+    if (!estDevis(p) || !p.date) continue;
+    if (p.status !== 'acceptée' && p.status !== 'confirmé') continue;
+    const age = joursEntre(p.date, f.aujourdhui);
+    if (age < 0 || age > horizon) continue;
+    const aSonRdv = !!p.apptId && rdvs.some((a) => a.id === p.apptId && a.status !== 'annulé');
+    const rdvParDevis = rdvs.find((a) => (a as RdvLu & { devisId?: string }).devisId === p.id && a.status !== 'annulé');
+    if (aSonRdv || rdvParDevis) continue;
+    const reference = `enc:devis:${p.id}`;
+    out.push({
+      reference, genre: 'devis', pieceId: p.id, numero: p.number, clientId: p.clientId, jour: p.date, fait: faitsDe(reference),
+      etats: { rendezVous: 'sans-rendez-vous', prestations: 'prevues', ticket: 'pret', facture: 'aucune', paiement: 'rien', rapprochement: 'sans-objet', transmission: 'sans-objet' },
+      boite: 'attend', priorite: priorite(age, totalDeLaPiece(p)), argentXof: totalDeLaPiece(p),
+      probleme: `Devis ${p.status === 'confirmé' ? 'confirmé' : 'accepté'} sans rendez-vous`,
+      trouve: [`${p.number ?? p.id} : ${francsDits(totalDeLaPiece(p))}, ${p.status} le ${p.date}`],
+      proposition: 'Lui proposer sa place (Opale, par WhatsApp), ou poser le rendez-vous.',
+      decision: { genre: 'trancher', dit: 'Poser le rendez-vous ?' }, manque: ['une date'],
+    });
+  }
+
+  /* ── LES COLLECTES SANS PIÈCE ─────────────────────────────────────────── */
+  for (const c of f.collectes ?? []) {
+    const jour = c.le.slice(0, 10);
+    const age = joursEntre(jour, f.aujourdhui);
+    const reference = `enc:collecte:${c.id}`;
+    const candidates = pieces.filter((p) => estFacture(p) && p.status !== 'brouillon' && (!c.clientId || p.clientId === c.clientId || p.forClientId === c.clientId) && resteDeLaPiece(p) === c.montantXof);
+    out.push({
+      reference, genre: 'collecte', clientId: c.clientId, jour, fait: faitsDe(reference),
+      etats: { rendezVous: 'sans-rendez-vous', prestations: 'inconnues', ticket: 'absent', facture: 'aucune', paiement: 'complet', rapprochement: 'a-rapprocher', transmission: 'sans-objet' },
+      boite: 'a-verifier', priorite: priorite(age, c.montantXof), argentXof: c.montantXof,
+      probleme: `${francsDits(c.montantXof)} reçus par ${c.moyen}, sans pièce`,
+      trouve: [`Reçu le ${jour}${c.reference ? ` · réf. ${c.reference}` : ''}${c.clientId ? '' : ' · payeuse non identifiée'}`, ...(candidates.length ? [`${candidates.length === 1 ? 'Une facture a' : `${candidates.length} factures ont`} exactement ce reste : ${candidates.map((p) => p.number ?? p.id).join(', ')}`] : [])],
+      proposition: candidates.length === 1 ? `Ranger sur ${candidates[0].number ?? candidates[0].id} (votre oui : un paiement ne se rapproche jamais seul).` : 'Dire à quelle pièce cet argent appartient, ou « pas à elle ».',
+      decision: { genre: 'ranger-la-collecte', dit: 'Sur quelle pièce ?' }, manque: ['la pièce'],
+    });
+  }
+
+  return out.sort((x, y) => y.priorite - x.priorite || x.jour.localeCompare(y.jour) || x.reference.localeCompare(y.reference));
+}
+
+/* ── LES BOÎTES, COMPTÉES ───────────────────────────────────────────────── */
+
+export type CompteDeBoite = { boite: Boite; n: number; argentXof: number };
+
+export function comptesDesBoites(dossiers: readonly DossierDEncaissement[]): CompteDeBoite[] {
+  return BOITES.map(({ k }) => {
+    const siens = dossiers.filter((d) => d.boite === k);
+    return { boite: k, n: siens.length, argentXof: siens.reduce((s, d) => s + d.argentXof, 0) };
+  });
+}
+
+/** Les dossiers qu'un seul oui valide ensemble : ceux de la boîte « prêt »
+    qui portent un geste sûr (phase F : « Permets de valider en groupe les
+    dossiers complets et conformes »). Un dossier prêt qui attend une main
+    (la réponse de l'équipe à appliquer) n'en est pas. */
+export const dossiersAValiderEnGroupe = (dossiers: readonly DossierDEncaissement[]): DossierDEncaissement[] =>
+  dossiers.filter((d) => d.boite === 'pret' && !!d.gesteSur && d.gesteSur.genre !== 'demander-a-l-equipe');
+
+/** Ce qu'Opale fait SEULE, sans attendre : les gestes de Grenat (honoré,
+    relier, le reçu du jour) et la question à l'équipe. Jamais l'émission
+    d'une facture tant que le niveau « en carte » tient (choix O03 : la
+    direction peut passer l'émission « seule » depuis la charte). */
+export function gestesSeule(dossiers: readonly DossierDEncaissement[], o: { emissionSeule: boolean }): GesteDuBureau[] {
+  const out: GesteDuBureau[] = [];
+  for (const d of dossiers) {
+    const g = d.gesteSur;
+    if (!g) continue;
+    if (d.boite === 'a-transmettre') continue; // la règle du 14 novembre
+    if (g.genre === 'emettre-la-facture' && !o.emissionSeule) continue;
+    out.push(g);
+  }
+  return out;
+}
+
+/* ── LE RAPPORT DU SOIR ─────────────────────────────────────────────────── */
+
+const nombreDitDuBureau = (n: number, un: string, plusieurs: string): string => `${n} ${n > 1 ? plusieurs : un}`;
+
+/** « Bureau d'Opale : 4 dossiers prêts (2 factures à émettre, 2 reçus),
+    3 arbitrages, 32 attendent l'équipe, 47 soldes à recouvrer
+    (1 657 000 F). » Des nombres, jamais une cliente. */
+export function rapportDuSoir(dossiers: readonly DossierDEncaissement[], faitsDuJour: number): string {
+  const c = Object.fromEntries(comptesDesBoites(dossiers).map((x) => [x.boite, x])) as Record<Boite, CompteDeBoite>;
+  const morceaux: string[] = [];
+  if (faitsDuJour) morceaux.push(`${nombreDitDuBureau(faitsDuJour, 'geste fait', 'gestes faits')} aujourd’hui`);
+  if (c.pret.n) morceaux.push(`${nombreDitDuBureau(c.pret.n, 'dossier prêt', 'dossiers prêts')} à valider`);
+  if (c.arbitrage.n) morceaux.push(nombreDitDuBureau(c.arbitrage.n, 'arbitrage', 'arbitrages'));
+  if (c.attend.n) morceaux.push(`${c.attend.n} ${c.attend.n > 1 ? 'attendent' : 'attend'} une réponse`);
+  if (c['a-verifier'].n) morceaux.push(`${nombreDitDuBureau(c['a-verifier'].n, 'paiement à vérifier', 'paiements à vérifier')} (${francsDits(c['a-verifier'].argentXof)})`);
+  if (c['a-transmettre'].n) morceaux.push(`${nombreDitDuBureau(c['a-transmettre'].n, 'papier', 'papiers')} à transmettre sur votre oui`);
+  if (c['a-recouvrer'].n) morceaux.push(`${nombreDitDuBureau(c['a-recouvrer'].n, 'solde à recouvrer', 'soldes à recouvrer')} (${francsDits(c['a-recouvrer'].argentXof)})`);
+  if (!morceaux.length) return 'Bureau d’Opale : tout est en ordre.';
+  return `Bureau d’Opale : ${morceaux.join(', ')}.`;
+}
+
+/** UN GESTE SÛR VAUT-IL ENCORE ? Relu sur les faits frais, juste avant
+    d'écrire : la même règle que Grenat (`gesteToujoursValable`). */
+export function gesteDuBureauToujoursValable(g: GesteDuBureau, f: FaitsDuBureau): boolean {
+  return dossiersDuBureau(f).some((d) => d.gesteSur?.cle === g.cle && d.gesteSur.genre === g.genre
+    && (g.genre !== 'relier-la-piece' || (d.gesteSur.genre === 'relier-la-piece' && d.gesteSur.pieceId === g.pieceId)));
+}
+/* ⟨/bureau-d-opale⟩ */
+
 /* ⟨le-caissier⟩ */
 export const VERSION_DU_CAISSIER = '2026-11-14-b';
 
@@ -2199,7 +2885,8 @@ export const verseePourLeMois = (prelevements: readonly { id?: unknown; motif?: 
 /* 2026-12-15-c : une dîme arrêtée à l'écran se rappelle le matin suivant, jamais le jour même ; l'arrêt de Grenat, dès 7 h. */
 /* 2026-12-15-d : le jour de l'arrêt lu à Cotonou (UTC+1) : une dîme arrêtée à l'écran entre minuit et 1 h se rappelle aussi le matin suivant. */
 /* 2026-12-16-a : la règle 6 lit le pourboire posé (Portes du paiement, A2) : chacun à son jour, la règle de la caisse du jour du Trône (`pourboiresDesPiecesLues`), plus tout le pourboire à chaque versement ; les pièces d'un pourboire posé ce jour sont lues. */
-const VERSION = '2026-12-16-a';
+/* 2026-12-25-a : LE BUREAU D'OPALE (mission du 25 décembre 2026, phases C, F, G ; bloc ⟨bureau-d-opale⟩) : le moment « bureau » (cron 0305, chaque heure de 7 h à 20 h) lit l'horizon entier, juge chaque dossier d'encaissement, fait seul les gestes sûrs en mode « actif » (`mnd_settings.bureau.mode`, « essai » par défaut : rien n'est écrit que le compte rendu), pose la question « ce rendez-vous a-t-il eu lieu ? » à l'équipe par WhatsApp (WA_TEMPLATE_RDV_A_EU_LIEU), reçoit sa réponse (geste `bureau-reponse`, par le webhook), et dit le rapport du soir à la direction à 19 h. */
+const VERSION = '2026-12-25-a';
 /** Le caissier dit ses rendez-vous à La journée, comme la clôture. */
 const ETIQUETTE_DU_CAISSIER = 'mnd-caissier';
 const ADRESSE = '/trone/#/la-journee';
@@ -2510,6 +3197,422 @@ async function laDimeVersee(sb: Base, corps: { id?: unknown; numero?: unknown },
    copie du bloc de src/shared/cle-du-cron-pur.ts, réécrite par
    scripts/terminer-copie-serveur.mjs ; scripts/verifie-la-cle-du-cron.mjs la
    compare. */
+/* ══ LE BUREAU D'OPALE · 25 décembre 2026 (mission du 25 décembre, phases C, F, G) ══
+   La routine serveur du bureau : LA MÊME FONCTION, appelée chaque heure de
+   7 h à 20 h à Cotonou avec {"moment":"bureau"} (cron `le-bureau-d-opale`,
+   0305). La règle est le bloc ⟨bureau-d-opale⟩ ci-dessus, recopié de
+   src/shared/bureau-d-opale-pur.ts (le banc `verifie-le-bureau-d-opale`
+   compare la copie à l'original) ; ici, ce qui lit et écrit.
+
+   ELLE LIT L'HORIZON ENTIER (120 jours) : les rendez-vous, leurs pièces et
+   toute pièce non soldée, les fiches, la salle d'attente, les décisions
+   tranchées, les demandes à l'équipe et le journal du bureau (deux documents
+   partagés, `mnd_bureau_demandes` et `mnd_bureau_faits`), les collectes MTN
+   que rien ne porte. Elle ne lit pas le tarif de la tête : un prix non figé
+   lui est inconnu, et le dossier se tranche au Trône, qui le lit.
+
+   ELLE FAIT SEULE, en mode « actif » (`mnd_settings.bureau.mode`) : les
+   gestes de Grenat (honoré, relier, le reçu par la salle), l'état que
+   l'équipe a dit, la question à l'équipe par WhatsApp (modèle
+   WA_TEMPLATE_RDV_A_EU_LIEU, au maître du rendez-vous, déposée en salle
+   d'attente : le facteur la porte, cette fonction ne parle jamais à Meta).
+   JAMAIS : l'émission
+   d'une facture (elle se fait au Trône, qui porte la numérotation et les
+   lignes), une facture non réglée (14 novembre 2026), un prix, un paiement,
+   une remise, un effacement.
+
+   CHAQUE GESTE se relit sur la ligne fraîche (`gesteDuBureauToujoursValable`),
+   s'écrit sous condition `updated_at`, et se note au journal du bureau par
+   référence de dossier, sans nom de cliente. Le mode « essai » (le défaut,
+   l'activation progressive) dit tout et n'écrit que son compte rendu
+   (`clotures_de_grenat`, « <maison>|<jour>|bureau-<heure> »). À 19 h, le
+   rapport du soir (des nombres, jamais une cliente) va à la direction, une
+   fois par jour.
+
+   LA RÉPONSE DE L'ÉQUIPE (geste `bureau-reponse`, relayé par le webhook sous
+   la clé service) : le numéro est celui à qui la question est partie, la
+   question n'était pas répondue ; la réponse s'écrit sur la demande, l'état
+   qu'elle dit s'écrit sur le rendez-vous s'il est encore « confirmé », et
+   le webhook dit « c'est noté » sur le fil (le mot rendu ici). Ce n'est pas Opale qui dit venue
+   ou absente : c'est la main qui l'a vue. */
+const CLE_DES_DEMANDES = 'mnd_bureau_demandes';
+const CLE_DES_FAITS = 'mnd_bureau_faits';
+const TYPE_DE_LA_QUESTION = 'bureau-d-opale';
+const PAR_QUI_DU_BUREAU = 'Opale';
+const ETIQUETTE_DU_BUREAU = 'mnd-bureau';
+const ADRESSE_DU_BUREAU = '/trone/#/la-journee?bureau=pret';
+const HEURE_DU_RAPPORT = 19;
+/** La devise de la Maison (DEVISE_COMPLETE, shared/identite) ; le banc la compare. */
+const DEVISE_DU_BUREAU = 'mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là';
+
+type ModeDuBureau = 'essai' | 'actif' | 'eteint';
+type ReglagesDuBureau = { mode: ModeDuBureau; emissionSeule: boolean };
+/** `mode` absent = « essai » : la routine lit et juge, n'écrit que son compte rendu. */
+function reglagesDuBureau(brut: unknown): ReglagesDuBureau {
+  const o = (brut && typeof brut === 'object' ? brut : {}) as { mode?: unknown; emissionSeule?: unknown };
+  const mode: ModeDuBureau = o.mode === 'actif' || o.mode === 'eteint' ? o.mode : 'essai';
+  return { mode, emissionSeule: o.emissionSeule === true };
+}
+
+/** Le modèle de la question (WA_TEMPLATE_RDV_A_EU_LIEU) ; le facteur porte le colis, cette fonction ne parle jamais à Meta. */
+type MetaDuBureau = { modele: string };
+/** Le type des lignes de salle du bureau ; le facteur les porte comme celles de l'équipe du matin (colis « whatsapp »). */
+type FaitDuBureauEcrit = FaitDOpaleLu & { par: string };
+
+/** Le numéro tel que Meta l'attend (229, 01, huit chiffres) : la lecture de l'équipe du matin. */
+const numeroDuBureau = (brut: unknown): string => {
+  const d = String(brut ?? '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('00229')) return d.slice(2);
+  if (d.startsWith('229')) return d;
+  if (d.length === 10 && d.startsWith('01')) return `229${d}`;
+  if (d.length === 8) return `22901${d}`;
+  return d;
+};
+const numeroQuiPartDuBureau = (n: string): boolean => /^22901\d{8}$/.test(n);
+/** Le ménage du journal et des demandes : rien au-delà de l'horizon. */
+const menageDuBureau = <T extends { le: string }>(v: readonly T[], maintenantMs: number): T[] =>
+  v.filter((x) => { const t = Date.parse(x.le); return !Number.isFinite(t) || maintenantMs - t <= HORIZON_PAR_DEFAUT_JOURS * 86_400_000; });
+
+/** UN DOCUMENT PARTAGÉ SE CHANGE SUR CE QU'IL EST : relu, transformé, écrit
+    seulement s'il n'a pas bougé entre-temps (sinon relu, trois fois). Le
+    Trône l'amorce vide (`bindDocument`) : l'upsert ne gagne que s'il n'existe
+    pas encore. `transforme` rend null : rien à écrire. */
+async function changeLeDocumentDuBureau<T>(sb: Base, cle: string, transforme: (v: T[]) => T[] | null): Promise<boolean> {
+  for (let essai = 0; essai < 3; essai += 1) {
+    const { data: lu, error } = await sb.from('documents').select('data, updated_at').eq('key', cle).maybeSingle();
+    if (error) throw new Error(String((error as { message?: string })?.message ?? error));
+    const avant = Array.isArray(lu?.data) ? (lu.data as T[]) : [];
+    const neuf = transforme(avant);
+    if (neuf === null) return false;
+    const maintenant = new Date().toISOString();
+    const { data: ecrit } = lu
+      ? await sb.from('documents').update({ data: neuf, updated_at: maintenant }).eq('key', cle).eq('updated_at', lu.updated_at).select('key')
+      : await sb.from('documents').upsert({ key: cle, data: neuf, updated_at: maintenant }, { onConflict: 'key', ignoreDuplicates: true }).select('key');
+    if ((ecrit ?? []).length > 0) return true;
+  }
+  return false;
+}
+
+/** Le rendez-vous tel que le bureau le lit : celui de Grenat, et si son prix est figé. */
+function rdvDuBureauDe(l: Ligne, prestations: ReadonlyMap<string, Prestation>, nomDe: (id?: string) => string | undefined): RdvDuBureau {
+  const d = (l.data ?? {}) as { priceXof?: unknown; serviceIds?: unknown };
+  return { ...rdvDe(l, prestations, nomDe), prixFige: typeof d.priceXof === 'number', serviceIds: Array.isArray(d.serviceIds) ? (d.serviceIds as string[]) : undefined };
+}
+const pieceDuBureauDe = (l: Ligne): PieceDuBureau => ({ ...((l.data ?? {}) as PieceDuBureau), id: l.id, branchId: (l.data?.branchId as string | undefined) ?? (l.branch_id ?? undefined) });
+
+type LectureDuBureau = {
+  rdvs: RdvDuBureau[]; pieces: PieceDuBureau[]; fiches: FicheLue[]; envois: EnvoiDePapierLu[]; decisions: DecisionLue[];
+  demandes: DemandeALEquipeLue[]; faits: FaitDuBureauEcrit[]; collectes: CollecteLue[];
+  prestations: Map<string, Prestation>; nomDe: (id?: string) => string | undefined;
+};
+
+/** Tout ce que le bureau lit, sur l'horizon : LU, JAMAIS ÉCRIT ici. */
+async function litLeBureau(sb: Base, o: { aujourdhui: string; horizonJours: number }): Promise<LectureDuBureau> {
+  const debut = new Date(Date.parse(`${o.aujourdhui}T12:00:00Z`) - o.horizonJours * 86_400_000).toISOString().slice(0, 10);
+  let lignesRdv = await parPages((de, a) => sb.from('appointments').select('id, branch_id, data, updated_at').gte('data->>date', debut).lte('data->>date', o.aujourdhui).order('id').range(de, a));
+  const pieces = new Map<string, Ligne>();
+  for (const l of await parPages((de, a) => sb.from('invoices').select('id, branch_id, data, updated_at').gte('data->>date', debut).order('id').range(de, a))) pieces.set(l.id, l);
+  /* Un reste dû n'a pas d'horizon : toute pièce non soldée se lit. */
+  for (const l of await parPages((de, a) => sb.from('invoices').select('id, branch_id, data, updated_at').neq('data->>status', 'payée').order('id').range(de, a))) pieces.set(l.id, l);
+  for (const l of await parTranches(lignesRdv.map((l) => l.id), async (t) => (await sb.from('invoices').select('id, branch_id, data, updated_at').in('data->>apptId', t)).data ?? [])) pieces.set(l.id, l);
+  const idsDesFiches = [...lignesRdv.map((l) => String(l.data?.clientId ?? '')), ...[...pieces.values()].flatMap((l) => [String(l.data?.clientId ?? ''), String(l.data?.forClientId ?? '')])];
+  const lignesFiches = await parTranches(idsDesFiches, async (t) => (await sb.from('clients').select('id, data').in('id', t)).data ?? []);
+  /* Les fiches d'essai et le service des essais : hors du bureau, comme hors de la clôture. */
+  const SERVICE_D_ESSAI = 'doiqyq0g0m';
+  const fichesDEssai = new Set(lignesFiches.filter((l) => l.data?.essai === true).map((l) => String(l.id)));
+  const rdvEssai = (d: Record<string, unknown> | null | undefined): boolean =>
+    (Array.isArray(d?.serviceIds) && (d?.serviceIds as unknown[]).includes(SERVICE_D_ESSAI)) || fichesDEssai.has(String(d?.clientId ?? ''));
+  const idsRdvEssai = new Set(lignesRdv.filter((l) => rdvEssai(l.data)).map((l) => String(l.id)));
+  lignesRdv = lignesRdv.filter((l) => !idsRdvEssai.has(String(l.id)));
+  for (const [id, l] of [...pieces.entries()]) {
+    if (fichesDEssai.has(String(l.data?.clientId ?? '')) || idsRdvEssai.has(String(l.data?.apptId ?? ''))) pieces.delete(id);
+  }
+  const prestations = new Map<string, Prestation>();
+  for (const l of await parPages((de, a) => sb.from('catalog_services').select('id, data').order('id').range(de, a))) prestations.set(l.id, (l.data ?? {}) as Prestation);
+  const fiches: FicheLue[] = lignesFiches.map((l) => {
+    const d = (l.data ?? {}) as { name?: string; sansPapiersWa?: boolean; phone?: string; prixFixes?: Record<string, unknown> };
+    return { id: l.id, nom: d.name, sansPapiersWa: d.sansPapiersWa === true, aUnNumero: !!String(d.phone ?? '').trim(), prixConvenus: Object.values(d.prixFixes ?? {}).some((v) => typeof v === 'number' && v > 0) };
+  });
+  const nomDe = (id?: string) => (id ? fiches.find((c) => c.id === id)?.nom : undefined);
+  const rdvs = lignesRdv.map((l) => rdvDuBureauDe(l, prestations, nomDe));
+  const lesPieces = [...pieces.values()].map(pieceDuBureauDe);
+  const decisionsBrutes = await parPages((de, a) => sb.from('cloture_decisions').select('id, branch_id, data').order('id').range(de, a));
+  const decisions: DecisionLue[] = decisionsBrutes.map((l) => ({ ...((l.data ?? {}) as DecisionLue), cle: String(l.data?.cle ?? ''), branchId: String(l.data?.branchId ?? l.branch_id ?? '') } as DecisionLue)).filter((d) => !!d.cle);
+  const papiers = await parTranches([...pieces.keys()], async (t) => (await sb.from('envois').select('id, data').eq('data->>type', TYPE_DU_PAPIER).in('data->>invoiceId', t)).data ?? []);
+  const envois: EnvoiDePapierLu[] = papiers.map((l) => ({ id: l.id, type: String(l.data?.type ?? ''), statut: String(l.data?.statut ?? ''), invoiceId: String(l.data?.invoiceId ?? '') }));
+  const { data: docs } = await sb.from('documents').select('key, data').in('key', [CLE_DES_DEMANDES, CLE_DES_FAITS]);
+  const doc = (k: string): unknown[] => { const v = ((docs ?? []) as { key: string; data: unknown }[]).find((d) => d.key === k)?.data; return Array.isArray(v) ? v : []; };
+  const demandes = doc(CLE_DES_DEMANDES).filter((d): d is DemandeALEquipeLue => !!d && typeof d === 'object' && typeof (d as DemandeALEquipeLue).rdvId === 'string');
+  const faits = doc(CLE_DES_FAITS).filter((d): d is FaitDuBureauEcrit => !!d && typeof d === 'object' && typeof (d as FaitDOpaleLu).reference === 'string');
+  /* Les collectes MTN que rien ne porte (0200). Une table illisible ne retient pas le bureau. */
+  let collectes: CollecteLue[] = [];
+  try {
+    const lignes = await parPages((de, a) => sb.from('collectes_mtn').select('reference, rdv_id, branch_id, montant_xof, pourboire_xof, repondu_le, transaction_mtn')
+      .eq('etat', 'recu').not('a_rapprocher', 'is', null).is('pose_le', null).order('reference').range(de, a));
+    const clientDuRdv = new Map(rdvs.map((r) => [r.id, r.clientId] as const));
+    collectes = lignes.map((c) => {
+      const rdvId = c.rdv_id ? String(c.rdv_id) : undefined;
+      const clientId = rdvId ? clientDuRdv.get(rdvId) : undefined;
+      return {
+        id: String(c.reference), montantXof: Math.max(0, (Number(c.montant_xof) || 0) - (Number(c.pourboire_xof) || 0)), moyen: 'MTN MoMo',
+        le: String(c.repondu_le ?? new Date().toISOString()), ...(c.transaction_mtn ? { reference: String(c.transaction_mtn) } : {}), ...(rdvId ? { rdvId } : {}), ...(clientId ? { clientId } : {}),
+        branchId: c.branch_id ? String(c.branch_id) : undefined,
+      } as CollecteLue & { branchId?: string };
+    });
+  } catch (e) {
+    dis('bureau · collectes illisibles', { motif: String((e as Error)?.message ?? e).slice(0, 80) });
+  }
+  return { rdvs, pieces: lesPieces, fiches, envois, decisions, demandes, faits, collectes, prestations, nomDe };
+}
+
+/** LA QUESTION À L'ÉQUIPE, par WhatsApp, au maître du rendez-vous : « Ce
+    rendez-vous a-t-il eu lieu ? » avec trois boutons. UNE LIGNE DE SALLE par
+    rendez-vous (`bureau-venue-<rdv>`), déposée « en-attente » avec son colis :
+    le facteur (envois-partent) la porte à Meta, cette fonction ne parle jamais
+    à Meta elle-même (la règle de la clôture). Déjà là, elle ne repart pas ;
+    en échec, elle se reprend. */
+async function poseLaQuestion(
+  sb: Base, o: { rdv: Ligne; jour: string; branche: string; meta: MetaDuBureau; prenom?: string; soin?: string },
+): Promise<{ ok: true; appel: string; deja: boolean } | { ok: false; motif: string }> {
+  if (!o.meta.modele) return { ok: false, motif: 'le modèle WhatsApp de la question (WA_TEMPLATE_RDV_A_EU_LIEU) n’est pas posé' };
+  const d = (o.rdv.data ?? {}) as { master?: unknown; date?: unknown; time?: unknown };
+  const maitre = String(d.master ?? '').trim();
+  if (!maitre) return { ok: false, motif: 'le rendez-vous n’a pas de maître' };
+  const { data: m } = await sb.from('team').select('id, data').eq('id', maitre).maybeSingle();
+  const fiche = (m?.data ?? {}) as { name?: unknown; phone?: unknown; archiveeLe?: unknown };
+  const numero = numeroDuBureau(fiche.phone);
+  if (!m || !numeroQuiPartDuBureau(numero)) return { ok: false, motif: 'le maître du rendez-vous n’a pas de numéro WhatsApp' };
+  if (fiche.archiveeLe) return { ok: false, motif: 'le maître du rendez-vous a quitté la Maison' };
+  const appel = String(fiche.name ?? '').trim().split(/\s+/)[0] || 'vous';
+  const id = idDeLaQuestion(o.rdv.id);
+  const { data: deja } = await sb.from('envois').select('id, data').eq('id', id).maybeSingle();
+  if (deja && String(deja.data?.statut ?? '') !== 'échec') return { ok: true, appel, deja: true };
+  const q = questionALEquipe({ appel, jour: String(d.date ?? o.jour), heure: typeof d.time === 'string' ? d.time : undefined, prenom: o.prenom, soin: o.soin });
+  const composants = [
+    { type: 'body', parameters: q.variables.map((text) => ({ type: 'text', text })) },
+    { type: 'button', sub_type: 'quick_reply', index: '0', parameters: [{ type: 'payload', payload: chargeDuBoutonDuBureau(o.rdv.id, 'venue') }] },
+    { type: 'button', sub_type: 'quick_reply', index: '1', parameters: [{ type: 'payload', payload: chargeDuBoutonDuBureau(o.rdv.id, 'absente') }] },
+    { type: 'button', sub_type: 'quick_reply', index: '2', parameters: [{ type: 'payload', payload: chargeDuBoutonDuBureau(o.rdv.id, 'annulee') }] },
+  ];
+  const quand = new Date().toISOString();
+  const ligne = {
+    id, branchId: o.branche, type: TYPE_DE_LA_QUESTION, genre: 'question-venue', canal: 'whatsapp', apptId: o.rdv.id, dateRdv: String(d.date ?? o.jour), staffId: maitre, numero, jour: o.jour,
+    quand, deposeLe: quand, partA: quand, statut: 'en-attente', parQui: PAR_QUI_DU_BUREAU,
+    colis: { genre: 'whatsapp', numero, modele: o.meta.modele, parQui: PAR_QUI_DU_BUREAU, texteAuFil: q.texte, composants },
+  };
+  const { error } = await sb.from('envois').upsert({ id, branch_id: o.branche, data: ligne }, { onConflict: 'id' });
+  return error ? { ok: false, motif: `dépôt refusé : ${String(error.message ?? '').slice(0, 80)}` } : { ok: true, appel, deja: false };
+}
+const idDeLaQuestion = (rdvId: string): string => `bureau-venue-${rdvId}`.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 160);
+
+/** Un mot à l'équipe sur son fil, après son bouton : « c'est noté », par la salle d'attente (un SMS de la salle ne convient pas : c'est WhatsApp ; le colis « whatsapp » exige un modèle, la réponse à un bouton pressé dans les 24 h part en texte libre par le webhook lui-même). Ici : rien ; le webhook répond sur le fil. */
+
+/** Le rapport du soir à la direction (les souverains), des nombres seulement. */
+async function previensLaDirectionDuBureau(sb: Base, url: string, service: string, corps: string): Promise<number> {
+  const { data: souverains } = await sb.from('staff').select('user_id').eq('role', 'souverain');
+  let envoyes = 0;
+  for (const userId of [...new Set(((souverains ?? []) as Ligne[]).map((x) => String(x.user_id ?? '')).filter(Boolean))]) {
+    try {
+      const r = await fetch(`${url}/functions/v1/push-notify`, {
+        method: 'POST', signal: AbortSignal.timeout(ENVOI_MAX_MS),
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${service}` },
+        body: JSON.stringify({ mode: 'to-staff', userId, title: 'Le bureau d’Opale', body: corps, url: ADRESSE_DU_BUREAU, tag: ETIQUETTE_DU_BUREAU }),
+      });
+      envoyes += Number(((await r.json().catch(() => ({}))) as { sent?: number }).sent ?? 0) || 0;
+    } catch (e) {
+      dis('bureau · notification en échec', { motif: String((e as Error)?.message ?? e).slice(0, 80) });
+    }
+  }
+  return envoyes;
+}
+
+/** L'état que l'équipe a dit, écrit sur la ligne du rendez-vous. */
+function rdvAvecLEtatDit(d: Record<string, unknown>, etat: 'honoré' | 'absente' | 'annulé', le: string, jour: string, moment: string): Record<string, unknown> {
+  if (etat === 'honoré') return { ...d, status: 'honoré', honoreParGrenat: { le, moment } };
+  if (etat === 'absente') return { ...d, status: 'annulé', annuleeLe: le, absente: { le: jour, par: 'l’équipe' } };
+  return { ...d, status: 'annulé', annuleeLe: le, annuleePar: 'cliente' };
+}
+
+/** LE PASSAGE DU BUREAU : lire, juger, faire les gestes sûrs, noter, compter, prévenir. */
+async function lePassageDuBureau(
+  sb: Base, url: string, service: string, o: { maintenantMs: number; essai: boolean; reglages: ReglagesDuBureau; meta: MetaDuBureau; rapport?: boolean },
+): Promise<Record<string, unknown>> {
+  const ici = aCotonouLe(o.maintenantMs);
+  const jour = ici.jour;
+  const lu = await litLeBureau(sb, { aujourdhui: jour, horizonJours: HORIZON_PAR_DEFAUT_JOURS });
+  let rdvs = lu.rdvs;
+  let lesPieces = lu.pieces;
+  let envois = lu.envois;
+  const nouveauxFaits: FaitDuBureauEcrit[] = [];
+  const nouvellesDemandes: DemandeALEquipeLue[] = [];
+  const branches = [...new Set([...rdvs.map((r) => r.branchId ?? ''), ...lesPieces.map((p) => p.branchId ?? '')].filter(Boolean))];
+  const resultats: Record<string, unknown>[] = [];
+  const total = { dossiers: 0, ouverts: 0, gestes: 0, passes: 0, questions: 0 };
+  let rapportNotifie = 0;
+  const prenomDe = (id?: string): string | undefined => { const n = lu.nomDe(id); return n ? n.trim().split(/\s+/)[0] : undefined; };
+
+  for (const branche of branches) {
+    const faitsDe = (): FaitsDuBureau => ({
+      aujourdhui: jour, maintenantMs: o.maintenantMs, branchId: branche, rdvs, pieces: lesPieces, fiches: lu.fiches,
+      collectes: lu.collectes.filter((c) => { const b = (c as CollecteLue & { branchId?: string }).branchId; return !b || b === branche; }),
+      demandes: [...lu.demandes, ...nouvellesDemandes], faits: [...lu.faits, ...nouveauxFaits], envois,
+      decisions: lu.decisions.filter((d) => { const b = (d as DecisionLue & { branchId?: string }).branchId; return !b || b === branche; }),
+    });
+    const dossiers = dossiersDuBureau(faitsDe());
+    const gestes = gestesSeule(dossiers, { emissionSeule: o.reglages.emissionSeule });
+    const faits: { genre: string; cle: string; dit: string }[] = [];
+    const passes: { cle: string; pourquoi: string }[] = [];
+    const referenceDe = (g: GesteDuBureau): string => dossiers.find((d) => d.gesteSur?.cle === g.cle)?.reference ?? ('rdvId' in g && g.rdvId ? `enc:rdv:${g.rdvId}` : `enc:piece:${(g as { pieceId?: string }).pieceId ?? ''}`);
+    const note = (g: GesteDuBureau, dit: string) => nouveauxFaits.push({ reference: referenceDe(g), le: new Date().toISOString(), dit, par: PAR_QUI_DU_BUREAU });
+
+    /* LES QUESTIONS NOTÉES AU TRÔNE ET JAMAIS PARTIES (« Demander à l'équipe »
+       sans WhatsApp au Trône) : elles partent d'ici, si le rendez-vous attend
+       toujours sa réponse. */
+    const questionsEnAttente = dossiers.filter((d) => d.boite === 'attend' && d.rdvId && !d.gesteSur && lu.demandes.some((x) => x.rdvId === d.rdvId && !x.reponse));
+    const gestesDesQuestions: GesteDuBureau[] = questionsEnAttente.map((d) => ({ genre: 'demander-a-l-equipe', cle: `venue:${d.rdvId}`, rdvId: d.rdvId!, dit: `${d.jour} ${d.heure ?? ''} : la question notée au Trône part à l’équipe.` }));
+
+    for (const g of [...gestes, ...gestesDesQuestions]) {
+      if (g.genre === 'emettre-la-facture') { passes.push({ cle: g.cle, pourquoi: 'l’émission d’une facture se fait au Trône (« Valider »)' }); continue; }
+      if (g.genre === 'envoyer-le-papier' && g.papier !== 'recu') { passes.push({ cle: g.cle, pourquoi: 'une facture non réglée ne part que par la direction (14 novembre 2026)' }); continue; }
+      if (o.essai) { faits.push({ genre: g.genre, cle: g.cle, dit: `(essai, rien écrit) ${g.dit}` }); continue; }
+      const idRdv = 'rdvId' in g ? g.rdvId : undefined;
+      const idPiece = g.genre === 'relier-la-piece' || g.genre === 'envoyer-le-papier' ? g.pieceId : undefined;
+      const frais = idRdv ? (await sb.from('appointments').select('id, branch_id, data, updated_at').eq('id', idRdv).maybeSingle()).data as Ligne | null : null;
+      const fraiche = idPiece ? (await sb.from('invoices').select('id, branch_id, data, updated_at').eq('id', idPiece).maybeSingle()).data as Ligne | null : null;
+      if ((idRdv && !frais) || (idPiece && !fraiche)) { passes.push({ cle: g.cle, pourquoi: 'la ligne n’existe plus' }); continue; }
+      const rdvsFrais = frais ? rdvs.map((r) => (r.id === frais.id ? rdvDuBureauDe(frais, lu.prestations, lu.nomDe) : r)) : rdvs;
+      const piecesFraiches = fraiche ? lesPieces.map((p) => (p.id === fraiche.id ? pieceDuBureauDe(fraiche) : p)) : lesPieces;
+      const encoreVrai = g.genre === 'demander-a-l-equipe' && gestesDesQuestions.includes(g)
+        ? dossiersDuBureau({ ...faitsDe(), rdvs: rdvsFrais }).some((d) => d.rdvId === g.rdvId && d.boite === 'attend')
+        : gesteDuBureauToujoursValable(g, { ...faitsDe(), rdvs: rdvsFrais, pieces: piecesFraiches });
+      if (!encoreVrai) { passes.push({ cle: g.cle, pourquoi: 'la donnée a bougé' }); continue; }
+      const le = new Date().toISOString();
+
+      if (g.genre === 'passer-honore' && frais) {
+        const data = { ...(frais.data ?? {}), status: 'honoré', honoreParGrenat: { le, moment: 'bureau' } };
+        const { data: ecrit } = await sb.from('appointments').update({ data }).eq('id', frais.id).eq('updated_at', frais.updated_at).select('id');
+        if (!(ecrit ?? []).length) { passes.push({ cle: g.cle, pourquoi: 'la donnée a bougé' }); continue; }
+        rdvs = rdvs.map((r) => (r.id === frais.id ? { ...r, status: 'honoré', honoreParGrenat: { le, moment: 'bureau' } } : r));
+        faits.push({ genre: g.genre, cle: g.cle, dit: g.dit }); note(g, 'Passé honoré (réglé en entier).');
+      } else if (g.genre === 'noter-l-etat' && frais) {
+        const statut = String(frais.data?.status ?? '');
+        if (statut === 'honoré' || statut === 'annulé') { passes.push({ cle: g.cle, pourquoi: `le Carnet le disait déjà ${statut}` }); continue; }
+        const data = rdvAvecLEtatDit(frais.data ?? {}, g.etat, le, jour, 'equipe');
+        const { data: ecrit } = await sb.from('appointments').update({ data }).eq('id', frais.id).eq('updated_at', frais.updated_at).select('id');
+        if (!(ecrit ?? []).length) { passes.push({ cle: g.cle, pourquoi: 'la donnée a bougé' }); continue; }
+        rdvs = rdvs.map((r) => (r.id === frais.id ? ({ ...r, ...data, id: r.id } as RdvDuBureau) : r));
+        faits.push({ genre: g.genre, cle: g.cle, dit: g.dit }); note(g, `${g.etat === 'honoré' ? 'Passé honoré' : g.etat === 'absente' ? 'Notée absente' : 'Noté annulé'}, sur la réponse de l’équipe.`);
+      } else if (g.genre === 'relier-la-piece' && frais && fraiche) {
+        const { data: ecrit } = await sb.from('invoices').update({ data: { ...(fraiche.data ?? {}), apptId: frais.id } })
+          .eq('id', fraiche.id).eq('updated_at', fraiche.updated_at).select('id');
+        if (!(ecrit ?? []).length) { passes.push({ cle: g.cle, pourquoi: 'la donnée a bougé' }); continue; }
+        if (!frais.data?.invoiceId) {
+          await sb.from('appointments').update({ data: { ...(frais.data ?? {}), invoiceId: fraiche.id } }).eq('id', frais.id).eq('updated_at', frais.updated_at);
+        }
+        lesPieces = lesPieces.map((p) => (p.id === fraiche.id ? { ...p, apptId: frais.id } : p));
+        faits.push({ genre: g.genre, cle: g.cle, dit: g.dit }); note(g, `Facture ${String(fraiche.data?.number ?? fraiche.id)} reliée au rendez-vous.`);
+      } else if (g.genre === 'envoyer-le-papier' && fraiche) {
+        /* Le dépôt en salle, « à-préparer » : une pièce, une ligne ; en échec, reprise ; toute autre reste. */
+        const id = idDuPapier(fraiche.id);
+        const d = (fraiche.data ?? {}) as PieceLue;
+        const ligne = {
+          id, branchId: d.branchId ?? branche, type: TYPE_DU_PAPIER, canal: 'whatsapp', statut: A_PREPARER,
+          invoiceId: fraiche.id, ...(g.rdvId ? { apptId: g.rdvId } : {}), clientId: d.clientId, papier: g.papier, montantXof: g.montantXof,
+          jour, prenom: initialesDe(lu.nomDe(d.forClientId ?? d.clientId)), deposeLe: le, quand: le, parQui: PAR_QUI_DU_BUREAU, parLeBureau: true,
+        };
+        const { error } = await sb.from('envois').insert({ id, branch_id: d.branchId ?? branche, data: ligne });
+        if (error && (error as { code?: string }).code === '23505') {
+          const { data: repris } = await sb.from('envois').update({ data: ligne }).eq('id', id).eq('data->>statut', 'échec').select('id');
+          if (!(repris ?? []).length) { passes.push({ cle: g.cle, pourquoi: 'déjà en salle' }); continue; }
+        } else if (error) { passes.push({ cle: g.cle, pourquoi: `dépôt refusé : ${String(error.message ?? '').slice(0, 80)}` }); continue; }
+        envois = [...envois.filter((e) => e.id !== id), { id, type: TYPE_DU_PAPIER, statut: A_PREPARER, invoiceId: fraiche.id }];
+        faits.push({ genre: g.genre, cle: g.cle, dit: g.dit }); note(g, `Reçu ${String(d.number ?? fraiche.id)} déposé en salle d’attente.`);
+      } else if (g.genre === 'demander-a-l-equipe' && frais) {
+        const soin = rdvDuBureauDe(frais, lu.prestations, lu.nomDe).libelle;
+        const r = await poseLaQuestion(sb, { rdv: frais, jour, branche, meta: o.meta, prenom: prenomDe(String(frais.data?.clientId ?? '') || undefined), soin });
+        if (!r.ok) { passes.push({ cle: g.cle, pourquoi: r.motif }); continue; }
+        if (!lu.demandes.some((x) => x.rdvId === frais.id) && !nouvellesDemandes.some((x) => x.rdvId === frais.id)) nouvellesDemandes.push({ rdvId: frais.id, le });
+        faits.push({ genre: g.genre, cle: g.cle, dit: g.dit });
+        if (!r.deja) { note(g, `Question posée à ${r.appel} par WhatsApp : ce rendez-vous a-t-il eu lieu ?`); total.questions += 1; }
+      }
+    }
+
+    /* Le bureau rejugé après les gestes : c'est lui que le compte rendu dit. */
+    const finale = dossiersDuBureau(faitsDe());
+    const comptes = comptesDesBoites(finale);
+    const faitsDuJour = [...lu.faits, ...nouveauxFaits].filter((x) => Number.isFinite(Date.parse(x.le)) && aCotonouLe(Date.parse(x.le)).jour === jour).length;
+    const rapport = rapportDuSoir(finale, faitsDuJour);
+    total.dossiers += finale.length; total.ouverts += finale.filter((d) => d.boite !== 'fait').length; total.gestes += faits.length; total.passes += passes.length;
+    const idCr = `${branche}|${jour}|bureau-${String(ici.heure).padStart(2, '0')}`;
+    const compteRendu = {
+      id: idCr, branchId: branche, jour, moment: 'bureau', heure: ici.heure, mode: o.reglages.mode, source: o.essai ? 'essai' : 'cron',
+      version: VERSION, regle: VERSION_DU_BUREAU, ecritLe: new Date().toISOString(), comptes, rapport, gestesFaits: faits, gestesPasses: passes,
+    };
+    const { error: errCr } = await sb.from('clotures_de_grenat').upsert({ id: idCr, branch_id: branche, data: compteRendu }, { onConflict: 'id' });
+    if (errCr) dis('bureau · compte rendu non écrit', { branche, motif: String(errCr.message ?? '').slice(0, 80) });
+
+    /* LE RAPPORT DU SOIR : à 19 h, une fois par jour et par maison, jamais à l'essai. */
+    if (!o.essai && (ici.heure === HEURE_DU_RAPPORT || o.rapport === true)) {
+      const idRapport = `${branche}|${jour}|bureau-rapport`;
+      const { data: avant } = await sb.from('clotures_de_grenat').select('id').eq('id', idRapport).maybeSingle();
+      if (!avant) {
+        const notifies = await previensLaDirectionDuBureau(sb, url, service, rapport);
+        await sb.from('clotures_de_grenat').upsert({ id: idRapport, branch_id: branche, data: { id: idRapport, branchId: branche, jour, moment: 'bureau-rapport', rapport, comptes, notifieLe: new Date().toISOString(), notifies, version: VERSION } }, { onConflict: 'id' });
+        rapportNotifie += notifies;
+      }
+    }
+    resultats.push({ branche, dossiers: finale.length, ouverts: finale.filter((d) => d.boite !== 'fait').length, comptes, gestes: faits.length, passes: passes.length, rapport, faits, passesDites: passes });
+  }
+
+  /* Le journal et les demandes, écrits une fois, sur ce qu'ils sont. */
+  if (nouveauxFaits.length) await changeLeDocumentDuBureau<FaitDuBureauEcrit>(sb, CLE_DES_FAITS, (v) => [...menageDuBureau(v, o.maintenantMs), ...nouveauxFaits]);
+  if (nouvellesDemandes.length) {
+    await changeLeDocumentDuBureau<DemandeALEquipeLue>(sb, CLE_DES_DEMANDES, (v) => {
+      const deja = new Set(v.map((d) => d.rdvId));
+      const neuves = nouvellesDemandes.filter((d) => !deja.has(d.rdvId));
+      return neuves.length ? [...menageDuBureau(v, o.maintenantMs), ...neuves] : null;
+    });
+  }
+  dis('bureau', { jour, heure: ici.heure, mode: o.reglages.mode, essai: o.essai, branches: branches.length, total, rapportNotifie });
+  return { jour, heure: ici.heure, mode: o.reglages.mode, essai: o.essai, resultats, total, rapportNotifie };
+}
+
+/** LA RÉPONSE DE L'ÉQUIPE, relayée par le webhook (clé service). */
+async function laReponseDuBureau(sb: Base, corps: { rdvId?: unknown; reponse?: unknown; numero?: unknown }, maintenantMs: number): Promise<Record<string, unknown>> {
+  const rdvId = String(corps.rdvId ?? '').trim();
+  const reponse = corps.reponse;
+  const numero = numeroDuBureau(corps.numero);
+  if (!rdvId || (reponse !== 'venue' && reponse !== 'absente' && reponse !== 'annulee')) return { ok: false, code: 'illisible' };
+  /* Seul le numéro à qui la question est partie répond. */
+  const { data: envoi } = await sb.from('envois').select('data').eq('id', idDeLaQuestion(rdvId)).maybeSingle();
+  if (!envoi) return { ok: false, code: 'aucune-question' };
+  if (!numero || numeroDuBureau(envoi.data?.numero).slice(-8) !== numero.slice(-8)) return { ok: false, code: 'pas-le-numero-questionne' };
+  const le = new Date(maintenantMs).toISOString();
+  const jour = aCotonouLe(maintenantMs).jour;
+  const etat = etatDitParLEquipe(reponse);
+  const ecrite = await changeLeDocumentDuBureau<DemandeALEquipeLue>(sb, CLE_DES_DEMANDES, (v) => {
+    const d = v.find((x) => x.rdvId === rdvId);
+    if (d?.reponse) return null;
+    return [...v.filter((x) => x.rdvId !== rdvId), { rdvId, le: d?.le ?? le, reponse, repondueLe: le }];
+  });
+  if (!ecrite) return { ok: false, code: 'deja-repondu', mot: `Merci : ce rendez-vous avait déjà sa réponse, rien ne change.\n${DEVISE_DU_BUREAU}` };
+  /* L'état sur le rendez-vous, s'il est encore « confirmé » ou « en attente », sous condition. */
+  const { data: frais } = await sb.from('appointments').select('id, branch_id, data, updated_at').eq('id', rdvId).maybeSingle();
+  let etatEcrit = false;
+  const statut = String((frais as Ligne | null)?.data?.status ?? '');
+  if (frais && statut !== 'honoré' && statut !== 'annulé') {
+    const { data: ecrit } = await sb.from('appointments').update({ data: rdvAvecLEtatDit((frais as Ligne).data ?? {}, etat, le, jour, 'equipe') }).eq('id', rdvId).eq('updated_at', (frais as Ligne).updated_at).select('id');
+    etatEcrit = (ecrit ?? []).length > 0;
+  }
+  const ditLEtat = etat === 'honoré' ? 'passé honoré' : etat === 'absente' ? 'notée absente' : 'noté annulé';
+  await changeLeDocumentDuBureau<FaitDuBureauEcrit>(sb, CLE_DES_FAITS, (v) => [...menageDuBureau(v, maintenantMs), {
+    reference: `enc:rdv:${rdvId}`, le, dit: `L’équipe répond par WhatsApp : ${reponse}${etatEcrit ? ` ; ${ditLEtat} au Carnet` : ''}.`, par: PAR_QUI_DU_BUREAU,
+  }]);
+  /* Le mot à l'équipe : le webhook le dit sur le fil (il tient la fenêtre des 24 h), cette fonction ne parle jamais à Meta. */
+  return { ok: true, code: 'notee', reponse, etatEcrit, mot: `Merci, c’est noté : ${reponse === 'venue' ? 'venue' : reponse === 'absente' ? 'absente' : 'annulé'}.${etat === 'honoré' ? ' La Maison prépare sa facture.' : ''}\n${DEVISE_DU_BUREAU}` };
+}
+
 /* ⟨cle-du-cron⟩ */
 /** Deux clés sont-elles la même ? À TEMPS CONSTANT : `===` s'arrête au
     premier caractère qui diffère, et ce temps-là se mesure de l'extérieur,
@@ -2550,7 +3653,13 @@ async function laPorte(sb: Base, req: Request, service: string): Promise<'cron' 
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-  if (req.method === 'GET') return json({ ok: true, fonction: 'cloture-du-jour', version: VERSION, regle: VERSION_DE_LA_CLOTURE, caissier: VERSION_DU_CAISSIER });
+  if (req.method === 'GET') {
+    return json({
+      ok: true, fonction: 'cloture-du-jour', version: VERSION, regle: VERSION_DE_LA_CLOTURE, bureau: VERSION_DU_BUREAU,
+      /* Le modèle de la question du bureau : posé ou non, jamais sa valeur. */
+      modeleDeLaQuestion: !!(Deno.env.get('WA_TEMPLATE_RDV_A_EU_LIEU') ?? '').trim(),
+      caissier: VERSION_DU_CAISSIER });
+  }
   if (req.method !== 'POST') return json({ ok: false, motif: 'POST seulement', version: VERSION }, 405);
   const url = (Deno.env.get('SUPABASE_URL') ?? '').trim();
   const service = (Deno.env.get('CLE_SERVICE') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
@@ -2559,13 +3668,29 @@ Deno.serve(async (req) => {
   try {
     const porte = await laPorte(sb, req, service);
     if (!porte) return json({ ok: false, motif: 'reserve-au-cron-et-aux-souverains', version: VERSION }, 403);
-    const corps = (await req.json().catch(() => ({}))) as { source?: string; moment?: string; geste?: string; id?: unknown; numero?: unknown };
+    const corps = (await req.json().catch(() => ({}))) as { source?: string; moment?: string; geste?: string; id?: unknown; numero?: unknown; rdvId?: unknown; reponse?: unknown; rapport?: unknown };
     /* LE TOUCHER « VERSÉE » (15 décembre 2026) : relayé par whatsapp-webhook, la clé service seule. */
     if (corps.geste === 'dime-versee') {
       if (porte !== 'cron') return json({ ok: false, motif: 'reserve-au-webhook', version: VERSION }, 403);
       return json({ version: VERSION, ...(await laDimeVersee(sb, corps, Date.now())) });
     }
+    const metaDuBureau: MetaDuBureau = { modele: (Deno.env.get('WA_TEMPLATE_RDV_A_EU_LIEU') ?? '').trim() };
+    /* LA RÉPONSE DE L'ÉQUIPE AU BUREAU (25 décembre 2026) : relayée par whatsapp-webhook, la clé service seule. */
+    if (corps.geste === 'bureau-reponse') {
+      if (porte !== 'cron') return json({ ok: false, motif: 'reserve-au-webhook', version: VERSION }, 403);
+      return json({ version: VERSION, ...(await laReponseDuBureau(sb, corps, Date.now())) });
+    }
     const essai = porte === 'souverain' || corps.source === 'essai';
+    /* LE BUREAU D'OPALE (25 décembre 2026) : son propre passage, à ses heures
+       (le cron 0305), sous son réglage. Un souverain l'essaie depuis le Trône :
+       tout est dit, rien n'est écrit que le compte rendu. */
+    if (corps.moment === 'bureau') {
+      const { data: docBureau } = await sb.from('documents').select('data').eq('key', 'mnd_settings').maybeSingle();
+      const reglagesBureau = reglagesDuBureau((docBureau?.data as { bureau?: unknown } | null)?.bureau);
+      if (reglagesBureau.mode === 'eteint') return json({ ok: true, version: VERSION, moment: 'bureau', regle: VERSION_DU_BUREAU, rien: 'le bureau d’Opale est éteint (réglage de la direction)' });
+      const passage = await lePassageDuBureau(sb, url, service, { maintenantMs: Date.now(), essai: essai || reglagesBureau.mode === 'essai', reglages: reglagesBureau, meta: metaDuBureau, rapport: corps.rapport === true && porte === 'cron' });
+      return json({ ok: true, version: VERSION, moment: 'bureau', regle: VERSION_DU_BUREAU, ...passage });
+    }
     const matin = corps.moment === 'matin';
     /* LE CAISSIER (13 novembre 2026) : le passage des cinq minutes. */
     const caisse = corps.moment === 'caisse';

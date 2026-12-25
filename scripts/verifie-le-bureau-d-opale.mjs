@@ -30,7 +30,24 @@ async function lanceLeBanc() {
 }
 
 const PUR = 'src/shared/bureau-d-opale-pur.ts';
+const FN = 'supabase/functions/cloture-du-jour/index.ts';
+const WEBHOOK = 'supabase/functions/whatsapp-webhook/index.ts';
+const SQL = 'supabase/migrations/0305_le_bureau_d_opale.sql';
 const PANNES = [
+  /* Lot 3 : la réponse de l'équipe, la routine serveur, le webhook, le cron. */
+  ['la reponse de l equipe ne fait plus de geste sur', PUR, "gesteSur: { genre: 'noter-l-etat', cle: `etat:${a.id}`", "gesteSurX: { genre: 'noter-l-etat', cle: `etat:${a.id}`"],
+  ['un caractere change dans la copie de la fonction', FN, "export const VERSION_DU_BUREAU = '2026-12-25-b';", "export const VERSION_DU_BUREAU = '2026-12-25-c';"],
+  ['la routine ecrit a l essai', FN, "if (o.essai) { faits.push({ genre: g.genre, cle: g.cle, dit: `(essai, rien écrit) ${g.dit}` }); continue; }", "if (false) { faits.push({ genre: g.genre, cle: g.cle, dit: `(essai, rien écrit) ${g.dit}` }); continue; }"],
+  ['la routine emet une facture', FN, "if (g.genre === 'emettre-la-facture') { passes.push({ cle: g.cle, pourquoi: 'l’émission d’une facture se fait au Trône (« Valider »)' }); continue; }\n", ''],
+  ['la routine envoie une facture non reglee (14 novembre)', FN, "if (g.genre === 'envoyer-le-papier' && g.papier !== 'recu') { passes.push({ cle: g.cle, pourquoi: 'une facture non réglée ne part que par la direction (14 novembre 2026)' }); continue; }\n", ''],
+  ['la routine ecrit sans relire', FN, ": gesteDuBureauToujoursValable(g, { ...faitsDe(), rdvs: rdvsFrais, pieces: piecesFraiches });", ": true;"],
+  ['la routine passe honore sans condition', FN, "honoreParGrenat: { le, moment: 'bureau' } };\n        const { data: ecrit } = await sb.from('appointments').update({ data }).eq('id', frais.id).eq('updated_at', frais.updated_at).select('id');", "honoreParGrenat: { le, moment: 'bureau' } };\n        const { data: ecrit } = await sb.from('appointments').update({ data }).eq('id', frais.id).select('id');"],
+  ['la question part sans modele', FN, "if (!o.meta.modele) return { ok: false, motif: 'le modèle WhatsApp de la question (WA_TEMPLATE_RDV_A_EU_LIEU) n’est pas posé' };", "if (false) return { ok: false, motif: 'le modèle WhatsApp de la question (WA_TEMPLATE_RDV_A_EU_LIEU) n’est pas posé' };"],
+  ['n importe quel numero repond', FN, "if (!numero || numeroDuBureau(envoi.data?.numero).slice(-8) !== numero.slice(-8)) return { ok: false, code: 'pas-le-numero-questionne' };", "if (false) return { ok: false, code: 'pas-le-numero-questionne' };"],
+  ['le mode absent vaut actif', FN, "const mode: ModeDuBureau = o.mode === 'actif' || o.mode === 'eteint' ? o.mode : 'essai';", "const mode: ModeDuBureau = o.mode === 'essai' || o.mode === 'eteint' ? o.mode : 'actif';"],
+  ['le rapport du soir part a chaque passage', FN, "if (!o.essai && (ici.heure === HEURE_DU_RAPPORT || o.rapport === true)) {", "if (!o.essai) {"],
+  ['le bouton du bureau entre dans les conversations', WEBHOOK, "        if (lisLeBoutonDuBureau(e.bouton?.id)) continue;\n", ''],
+  ['le cron du bureau tourne la nuit', SQL, "'7 6-19 * * *'", "'7 * * * *'"],
   ['la facture non reglee part seule (regle du 14 novembre)', PUR, "    if (d.boite === 'a-transmettre') continue; // la règle du 14 novembre\n", ''],
   ['la facture s emet seule sans l accord de la charte', PUR, "    if (g.genre === 'emettre-la-facture' && !o.emissionSeule) continue;\n", ''],
   ['un vieux recu part seul', PUR, "  if (age > o.rattrapageJours) return { etat: 'a-autoriser'", "  if (false) return { etat: 'a-autoriser'"],
@@ -47,7 +64,7 @@ const PANNES = [
   ['un acompte d un annule oublie', PUR, '      if (recu > 0 && !tranchees.has(`acompte:${a.id}`)) {', '      if (false) {'],
   ['la collecte rangee seule', PUR, "      proposition: candidates.length === 1 ? `Ranger sur ${candidates[0].number ?? candidates[0].id} (votre oui : un paiement ne se rapproche jamais seul).`", "      proposition: candidates.length === 1 ? `Ranger sur ${candidates[0].number ?? candidates[0].id}.`"],
   ['un devis dont le rendez-vous existe ressort', PUR, '    if (aSonRdv || rdvParDevis) continue;\n', ''],
-  ['le rapport nomme mal les boites', PUR, "  if (c.arbitrage.n) morceaux.push(nombreDit(c.arbitrage.n, 'arbitrage', 'arbitrages'));\n", ''],
+  ['le rapport nomme mal les boites', PUR, "  if (c.arbitrage.n) morceaux.push(nombreDitDuBureau(c.arbitrage.n, 'arbitrage', 'arbitrages'));\n", ''],
   ['le prix confirme par la direction ne vaut rien', PUR, "      const surete = tranchees.has(`prix-confirme:${a.id}`) ? { sur: true, pourquoi: ['Prix confirmé par la direction'] } : prixEstSur(a, fiche);\n      const argent = a.prixXof ?? recu;", "      const surete = prixEstSur(a, fiche);\n      const argent = a.prixXof ?? recu;"],
   ['le solde a recouvrer fait une ligne de plus', PUR, "export const BOITES_A_TRAITER: readonly Boite[] = ['pret', 'arbitrage', 'attend', 'a-verifier', 'a-transmettre'];", "export const BOITES_A_TRAITER: readonly Boite[] = ['pret', 'arbitrage', 'attend', 'a-verifier', 'a-transmettre', 'a-recouvrer'];"],
   ['la ligne de la boite se range a la main', 'src/shared/actions-faites-pur.ts', "a.sorte !== 'rendez-vous' && a.sorte !== 'demande' && a.sorte !== 'encaissement'", "a.sorte !== 'rendez-vous' && a.sorte !== 'demande'"],

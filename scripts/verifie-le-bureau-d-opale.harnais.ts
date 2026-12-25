@@ -6,6 +6,7 @@ import {
   BOITES, HORIZON_PAR_DEFAUT_JOURS, RATTRAPAGE_DU_RECU_PAR_DEFAUT_JOURS, PLAFOND_DE_REMISE_PCT,
   comptesDesBoites, dossiersAValiderEnGroupe, dossiersDuBureau, etatDeLaTransmission, etatDuRendezVous, gesteDuBureauToujoursValable,
   gestesSeule, prixEstSur, rapportDuSoir, remiseMaxPct, resteDeLaPiece, estElectronique, actionsDuBureau, faitsAGarderDuBureau, BOITES_A_TRAITER,
+  chargeDuBoutonDuBureau, lisLeBoutonDuBureau, etatDitParLEquipe, questionALEquipe,
   type DossierDEncaissement, type FaitsDuBureau, type PieceDuBureau, type RdvDuBureau,
 } from '../src/shared/bureau-d-opale-pur';
 import type { FicheLue } from '../src/shared/cloture-du-jour-pur';
@@ -72,8 +73,16 @@ const etats = (d?: DossierDEncaissement) => d && Object.values(d.etats);
   dit('la question posée : plus de geste, le dossier attend la réponse', ['attend', undefined, 'La question est posée à l’équipe ; Opale attend sa réponse.'], [demande?.boite, demande?.gesteSur, demande?.proposition]);
   vrai('... et le dossier dit quand elle a été posée', !!demande?.trouve.some((t) => t.includes('2026-12-22')));
   const repondu = un({ rdvs: [rdv({ id: 'r1', status: 'confirmé', date: '2026-12-22', time: '10:00' })], demandes: [{ rdvId: 'r1', le: '2026-12-22T18:00:00Z', reponse: 'venue', repondueLe: '2026-12-22T18:30:00Z' }] });
-  dit('la réponse « venue » : prêt (la main l applique), proposition honoré puis facture', ['pret', 'Passer honoré, puis préparer la facture.'], [repondu?.boite, repondu?.proposition]);
-  dit('la réponse « absente »', 'Noter absente.', un({ rdvs: [rdv({ id: 'r1', status: 'confirmé', date: '2026-12-22', time: '10:00' })], demandes: [{ rdvId: 'r1', le: 'x', reponse: 'absente' }] })?.proposition);
+  dit('la réponse « venue » : prêt, geste sûr « noter l état » honoré, proposition honoré puis facture', ['pret', 'Passer honoré, puis préparer la facture.', 'noter-l-etat', 'honoré', 'etat:r1'], [repondu?.boite, repondu?.proposition, repondu?.gesteSur?.genre, repondu?.gesteSur?.genre === 'noter-l-etat' ? repondu.gesteSur.etat : null, repondu?.gesteSur?.cle]);
+  const absente = un({ rdvs: [rdv({ id: 'r1', status: 'confirmé', date: '2026-12-22', time: '10:00' })], demandes: [{ rdvId: 'r1', le: 'x', reponse: 'absente' }] });
+  dit('la réponse « absente » : noter absente, un geste sûr que la routine fait seule', ['Noter absente.', 'absente'], [absente?.proposition, absente?.gesteSur?.genre === 'noter-l-etat' ? absente.gesteSur.etat : null]);
+  dit('la réponse « annulée » : noter annulé', 'annulé', (() => { const g = un({ rdvs: [rdv({ id: 'r1', status: 'confirmé', date: '2026-12-22', time: '10:00' })], demandes: [{ rdvId: 'r1', le: 'x', reponse: 'annulee' }] })?.gesteSur; return g?.genre === 'noter-l-etat' ? g.etat : null; })());
+  vrai('le dossier « l équipe a répondu » entre dans le lot « Valider les N prêts »', dossiersAValiderEnGroupe([repondu!]).length === 1);
+  vrai('... et la routine le fait seule', gestesSeule([repondu!], { emissionSeule: false }).some((g) => g.genre === 'noter-l-etat'));
+  dit('le geste relu vaut tant que la réponse est là, plus quand le rendez-vous est honoré', [true, false], [
+    gesteDuBureauToujoursValable(repondu!.gesteSur!, faits({ rdvs: [rdv({ id: 'r1', status: 'confirmé', date: '2026-12-22', time: '10:00' })], demandes: [{ rdvId: 'r1', le: 'x', reponse: 'venue' }] })),
+    gesteDuBureauToujoursValable(repondu!.gesteSur!, faits({ rdvs: [rdv({ id: 'r1', status: 'honoré', date: '2026-12-22', time: '10:00' })], demandes: [{ rdvId: 'r1', le: 'x', reponse: 'venue' }] })),
+  ]);
   const regle = un({ rdvs: [rdv({ id: 'r2', status: 'confirmé', date: '2026-12-22', time: '10:00', payments: [{ id: 'p', amountXof: 45_000, method: 'Espèces', date: '2026-12-22' }] })] });
   dit('réglé en entier, encore confirmé : prêt, Grenat le passe honoré seul', ['pret', 'passer-honore', 'honore:r2', 'complet'], [regle?.boite, regle?.gesteSur?.genre, regle?.gesteSur?.cle, regle?.etats.paiement]);
   const partiel = un({ rdvs: [rdv({ id: 'r3', status: 'confirmé', date: '2026-12-22', time: '10:00', payments: [{ id: 'p', amountXof: 20_000, method: 'Espèces', date: '2026-12-22' }] })] });
@@ -282,6 +291,74 @@ const etats = (d?: DossierDEncaissement) => d && Object.values(d.etats);
     && panneau.includes("d.gesteSur && souverain && <button type=\"button\" className=\"bo__btn bo__btn--plein\""));
   vrai('le rapport du soir se lit en tête du panneau', panneau.includes('data-bo="rapport">{rapport}'));
   vrai('aucun émoji dans le panneau', !/[\u{1F300}-\u{1FAFF}]/u.test(panneau));
+  vrai('le Trône écrit l état que l équipe a dit (noter-l-etat) : honoré avec la marque « equipe », absente datée, annulé', gestes.includes("case 'noter-l-etat':")
+    && gestes.includes("honoreParGrenat: { le, moment: 'equipe' }") && gestes.includes("absente: { le: jour, par: 'l’équipe' }"));
+  vrai('la direction règle la routine (mode) et l émission seule (O03) depuis le panneau, et elle seule', panneau.includes('data-bo="mode"') && panneau.includes('data-bo="emission-seule"') && panneau.includes('if (!souverain) return;'));
+  const reglages = readFileSync('src/shared/settings.ts', 'utf8');
+  vrai('le réglage vit dans mnd_settings.bureau : mode essai | actif | eteint, emissionSeule', reglages.includes("bureau?: { mode?: 'essai' | 'actif' | 'eteint'; emissionSeule?: boolean };"));
+}
+
+/* ── ⑭ LE BOUTON DE L'ÉQUIPE ET LA QUESTION ─────────────────────────────── */
+{
+  dit('le bouton porte le rendez-vous et la réponse, et se relit', { rdvId: 'r1', reponse: 'absente' }, lisLeBoutonDuBureau(chargeDuBoutonDuBureau('r1', 'absente')));
+  dit('un bouton étranger, une réponse inconnue, un identifiant trop long : rien', [null, null, null], [lisLeBoutonDuBureau('EQUIPE_TARD:2026-12-25:9'), lisLeBoutonDuBureau('BUREAU_VENUE:r1:venue2'), lisLeBoutonDuBureau(`BUREAU_VENUE:${'a'.repeat(65)}:venue`)]);
+  dit('la réponse dit l état du Carnet', ['honoré', 'absente', 'annulé'], [etatDitParLEquipe('venue'), etatDitParLEquipe('absente'), etatDitParLEquipe('annulee')]);
+  const q = questionALEquipe({ appel: 'Awa', jour: '2026-12-22', heure: '10:00', prenom: 'C.', soin: 'Lavage doux' });
+  dit('les trois variables du modèle : qui, le rendez-vous en clair, le soin', ['Awa', 'mardi 22 décembre à 10 h 00, C.', 'Lavage doux'], q.variables);
+  vrai('le texte au fil pose la question et nomme les trois boutons', q.texte.includes('a-t-il eu lieu ?') && q.texte.includes('Venue, Absente ou Annulé'));
+  dit('sans heure ni prénom ni soin : la phrase tient', ['vous', 'lundi 21 décembre', 'le soin prévu'], questionALEquipe({ appel: 'vous', jour: '2026-12-21' }).variables);
+}
+
+/* ── ⑮ LA ROUTINE SERVEUR : la copie, les gestes, le webhook, le cron ───── */
+{
+  const lf = (s: string) => s.replace(/\r\n/g, '\n');
+  const entre = (src: string, nom: string): string | null => {
+    const ouvre = `/* ⟨${nom}⟩ */\n`;
+    const i = src.indexOf(ouvre);
+    const k = src.indexOf(`\n/* ⟨/${nom}⟩ */`, i);
+    return i < 0 || k < 0 ? null : src.slice(i + ouvre.length, k);
+  };
+  const original = entre(lf(readFileSync('src/shared/bureau-d-opale-pur.ts', 'utf8')), 'bureau-d-opale');
+  const fonction = lf(readFileSync('supabase/functions/cloture-du-jour/index.ts', 'utf8'));
+  const webhook = lf(readFileSync('supabase/functions/whatsapp-webhook/index.ts', 'utf8'));
+  const sql = lf(readFileSync('supabase/migrations/0305_le_bureau_d_opale.sql', 'utf8'));
+  vrai('l original porte son bloc', !!original && original.length > 1000);
+  dit('la fonction cloture-du-jour porte la copie du bloc, caractère pour caractère', original, entre(fonction, 'bureau-d-opale'));
+  vrai('la copie suit le bloc ⟨cloture-du-jour⟩ dont elle dépend', fonction.indexOf('/* ⟨/cloture-du-jour⟩ */') < fonction.indexOf('/* ⟨bureau-d-opale⟩ */'));
+  const boutonOriginal = (original ?? '').slice((original ?? '').indexOf('export const PREFIXE_DU_BOUTON_DU_BUREAU'), (original ?? '').indexOf('\n}\n', (original ?? '').indexOf('export function lisLeBoutonDuBureau')) + 2);
+  dit('le webhook porte la copie du bouton du bureau', boutonOriginal, entre(webhook, 'bouton-du-bureau'));
+  const routine = fonction.slice(fonction.indexOf('/* ⟨/bureau-d-opale⟩ */'));
+  const sectionDuBureau = fonction.slice(fonction.indexOf('/* ══ LE BUREAU D\'OPALE · 25 décembre 2026'), fonction.indexOf('/* ⟨cle-du-cron⟩ */'));
+  vrai('la section du bureau existe, avant la clé du cron', sectionDuBureau.length > 2000);
+  vrai('le moment « bureau » a son passage, sous le réglage de la direction (mnd_settings.bureau)', routine.includes("if (corps.moment === 'bureau') {") && routine.includes('reglagesDuBureau(') && routine.includes("if (reglagesBureau.mode === 'eteint')"));
+  vrai('le mode absent vaut « essai » : rien n est écrit que le compte rendu', routine.includes("const mode: ModeDuBureau = o.mode === 'actif' || o.mode === 'eteint' ? o.mode : 'essai';")
+    && routine.includes("if (o.essai) { faits.push({ genre: g.genre, cle: g.cle, dit: `(essai, rien écrit) ${g.dit}` }); continue; }"));
+  vrai('la routine joue la règle recopiée : dossiersDuBureau, gestesSeule, rapportDuSoir, comptesDesBoites', ['dossiersDuBureau(faitsDe())', 'gestesSeule(dossiers, { emissionSeule: o.reglages.emissionSeule })', 'rapportDuSoir(finale, faitsDuJour)', 'comptesDesBoites(finale)'].every((t) => routine.includes(t)));
+  vrai('chaque geste se relit sur la ligne fraîche (gesteDuBureauToujoursValable) et s écrit sous condition updated_at', routine.includes('gesteDuBureauToujoursValable(g, { ...faitsDe(), rdvs: rdvsFrais, pieces: piecesFraiches })')
+    && routine.includes("honoreParGrenat: { le, moment: 'bureau' } };\n        const { data: ecrit } = await sb.from('appointments').update({ data }).eq('id', frais.id).eq('updated_at', frais.updated_at).select('id');")
+    && routine.includes("const data = rdvAvecLEtatDit(frais.data ?? {}, g.etat, le, jour, 'equipe');\n        const { data: ecrit } = await sb.from('appointments').update({ data }).eq('id', frais.id).eq('updated_at', frais.updated_at).select('id');"));
+  vrai('la routine n émet jamais une facture : elle passe la main au Trône', routine.includes("if (g.genre === 'emettre-la-facture') { passes.push({ cle: g.cle, pourquoi: 'l’émission d’une facture se fait au Trône (« Valider »)' }); continue; }"));
+  vrai('la règle du 14 novembre tient au serveur : seul le reçu part seul', routine.includes("if (g.genre === 'envoyer-le-papier' && g.papier !== 'recu') { passes.push({ cle: g.cle, pourquoi: 'une facture non réglée ne part que par la direction (14 novembre 2026)' }); continue; }"));
+  vrai('la question part au maître du rendez-vous, par le modèle WA_TEMPLATE_RDV_A_EU_LIEU, une ligne de salle par rendez-vous', routine.includes("Deno.env.get('WA_TEMPLATE_RDV_A_EU_LIEU')") && routine.includes("const idDeLaQuestion = (rdvId: string): string => `bureau-venue-${rdvId}`") && routine.includes("if (deja && String(deja.data?.statut ?? '') !== 'échec') return { ok: true, appel, deja: true };"));
+  vrai('la question part par la salle d attente (colis whatsapp, le facteur) : cette fonction ne parle jamais à Meta, comme la clôture', routine.includes("colis: { genre: 'whatsapp', numero, modele: o.meta.modele, parQui: PAR_QUI_DU_BUREAU, texteAuFil: q.texte, composants },") && !/graph\.facebook\.com/.test(sectionDuBureau));
+  vrai('sans modèle, la question ne part pas et la demande ne se note pas (rien de faux au Trône)', routine.includes("if (!o.meta.modele) return { ok: false, motif: 'le modèle WhatsApp de la question (WA_TEMPLATE_RDV_A_EU_LIEU) n’est pas posé' };")
+    && routine.includes("if (!r.ok) { passes.push({ cle: g.cle, pourquoi: r.motif }); continue; }\n        if (!lu.demandes.some((x) => x.rdvId === frais.id)"));
+  vrai('les trois boutons du modèle portent la charge BUREAU_VENUE', ['venue', 'absente', 'annulee'].every((r) => routine.includes(`chargeDuBoutonDuBureau(o.rdv.id, '${r}')`)));
+  vrai('la réponse : le numéro questionné seul, une seule réponse, l état sur le rendez-vous encore « confirmé » sous condition', routine.includes("if (!numero || numeroDuBureau(envoi.data?.numero).slice(-8) !== numero.slice(-8)) return { ok: false, code: 'pas-le-numero-questionne' };")
+    && routine.includes("if (d?.reponse) return null;") && routine.includes("if (frais && statut !== 'honoré' && statut !== 'annulé') {") && /rdvAvecLEtatDit\(\(frais as Ligne\)\.data \?\? \{\}, etat, le, jour, 'equipe'\) \}\)\.eq\('id', rdvId\)\.eq\('updated_at'/.test(routine));
+  vrai('la réponse est réservée au webhook (clé service)', routine.includes("if (corps.geste === 'bureau-reponse') {\n      if (porte !== 'cron') return json({ ok: false, motif: 'reserve-au-webhook', version: VERSION }, 403);"));
+  vrai('le webhook relaie le bouton à cloture-du-jour (geste bureau-reponse) et le tient hors des conversations', webhook.includes("body: JSON.stringify({ geste: 'bureau-reponse', rdvId: b.rdvId, reponse: b.reponse, numero: e.numero }),") && webhook.includes('if (lisLeBoutonDuBureau(e.bouton?.id)) continue;'));
+  vrai('le journal et les demandes s écrivent sur ce qu ils sont (relus, écrits sous condition updated_at, trois fois)', routine.includes("async function changeLeDocumentDuBureau<T>(sb: Base, cle: string, transforme: (v: T[]) => T[] | null): Promise<boolean> {\n  for (let essai = 0; essai < 3; essai += 1) {")
+    && routine.includes(".eq('key', cle).eq('updated_at', lu.updated_at).select('key')"));
+  vrai('le rapport du soir : à 19 h, une fois par jour et par maison, à la direction, jamais à l essai, des nombres seulement', routine.includes('const HEURE_DU_RAPPORT = 19;') && routine.includes("if (!o.essai && (ici.heure === HEURE_DU_RAPPORT || o.rapport === true)) {")
+    && routine.includes("const idRapport = `${branche}|${jour}|bureau-rapport`;") && routine.includes("body: corps, url: ADRESSE_DU_BUREAU, tag: ETIQUETTE_DU_BUREAU") && !/previensLaDirectionDuBureau\([^)]*qui\b/.test(routine));
+  vrai('le compte rendu de chaque passage s écrit dans clotures_de_grenat, par maison, jour et heure', routine.includes("const idCr = `${branche}|${jour}|bureau-${String(ici.heure).padStart(2, '0')}`;"));
+  vrai('la routine lit l horizon entier et toute pièce non soldée, hors fiches d essai', routine.includes(".gte('data->>date', debut).lte('data->>date', o.aujourdhui)") && routine.includes(".neq('data->>status', 'payée')") && routine.includes("const fichesDEssai = new Set(lignesFiches.filter((l) => l.data?.essai === true)"));
+  vrai('la routine se dit à GET (version du bureau, le modèle posé ou non, jamais sa valeur)', fonction.includes('bureau: VERSION_DU_BUREAU') && fonction.includes("modeleDeLaQuestion: !!(Deno.env.get('WA_TEMPLATE_RDV_A_EU_LIEU') ?? '').trim(),"));
+  vrai('la devise de la fonction est celle de la Maison', fonction.includes("const DEVISE_DU_BUREAU = 'mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là';") && readFileSync('src/shared/identite.ts', 'utf8').includes("export const DEVISE_COMPLETE = 'mi nyɔ́ ɖɛkpɛ, votre beauté est déjà là';"));
+  vrai('0305 pose le cron du bureau, chaque heure de 6 h à 19 h UTC, sur cloture-du-jour au moment « bureau », et rien d autre (aucune table)', sql.includes("select cron.schedule('le-bureau-d-opale', '7 6-19 * * *',") && sql.includes(`appelle_fonction_edge('cloture-du-jour', '{"source":"cron","moment":"bureau"}'::jsonb)`)
+    && sql.includes("select cron.unschedule(jobid) from cron.job where jobname = 'le-bureau-d-opale';") && !/create table/i.test(sql));
+  vrai('aucun nom de cliente dans la fonction, la migration ni le banc : des identifiants et des initiales', !/clientName\s*\}\)/.test(routine) && routine.includes('prenom: initialesDe(lu.nomDe(d.forClientId ?? d.clientId))'));
 }
 
 console.log(`\n${n - ko}/${n} vérifications tiennent.`);

@@ -279,7 +279,7 @@ const racine = process.cwd();
    15 decembre 2026 : un de plus, le toucher « Versee » rendu a cloture-du-jour, borne a vingt secondes.
    15 decembre 2026 (la reception accuse d abord) : un de plus, fetchBorne, la borne de chaque appel a la base
    (dix secondes, six pour la garde, trente pour le coffre). */
-for (const [n, f, combien] of [['n0', 'whatsapp-webhook', 15], ['n1', 'whatsapp-envoi', 6]] as const) {
+for (const [n, f, combien] of [['n0', 'whatsapp-webhook', 16], ['n1', 'whatsapp-envoi', 6]] as const) {
   const appels = appelsReseau(readFileSync(path.join(racine, `supabase/functions/${f}/index.ts`), 'utf8'));
   const nus = appels.filter((a) => !a.includes('signal: AbortSignal.timeout('));
   dit(`${n} chaque fetch de ${f} porte une borne de temps (${combien} appels)`, appels.length === combien && nus.length === 0,
@@ -386,7 +386,8 @@ reprise();
   /* 17 novembre 2026 : une boucle de plus, le « Je confirme » ecrit rendu a la porte du site (des messages neufs seulement). */
   /* 21 novembre 2026 : une boucle de plus, le bouton de l'equipe du matin (estNeuf d'abord). */
   /* 15 decembre 2026 : une boucle de plus, le toucher « Versee » de l'engagement du 1er (estNeuf d'abord). */
-  dit('n4 chaque boucle de gestes ne joue que les messages neufs (15 boucles)', boucles.length === 15 && nues.length === 0, { boucles: boucles.length, nues });
+  /* 25 decembre 2026 : une boucle de plus, le bouton de l'equipe au bureau d'Opale (estNeuf d'abord). */
+  dit('n4 chaque boucle de gestes ne joue que les messages neufs (16 boucles)', boucles.length === 16 && nues.length === 0, { boucles: boucles.length, nues });
 }
 
 /* ── n79 · la cle d'unicite ────────────────────────────────────────── */

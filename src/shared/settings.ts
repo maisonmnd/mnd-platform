@@ -168,6 +168,17 @@ export type Settings = {
       (`factureApresMin`) n'existe plus depuis le 14 novembre 2026 : aucune
       facture ne part sans la direction. */
   caissier?: { actif?: boolean };
+  /** LE BUREAU D'OPALE — 25 décembre 2026 (shared/bureau-d-opale-pur.ts) :
+      la routine serveur (la fonction `cloture-du-jour`, moment « bureau »,
+      cron 0305, chaque heure de 7 h à 20 h). `mode` absent = « essai » : elle
+      lit, juge, écrit son compte rendu, et ne touche à rien (activation
+      progressive) ; « actif » : elle fait seule les gestes sûrs (honoré,
+      relier, le reçu, la question à l'équipe) ; « eteint » : rien. Le panneau
+      du bureau au Trône vit quel que soit le mode. `emissionSeule` (choix
+      O03) : Opale émet seule, au Trône, la facture d'un prix sûr ; absent =
+      non, elle la propose et attend « Valider ». La direction seule règle,
+      dans le panneau du bureau. */
+  bureau?: { mode?: 'essai' | 'actif' | 'eteint'; emissionSeule?: boolean };
   /** OPALE AU TRÔNE — 15 décembre 2026 (shared/opale-au-trone-pur.ts) :
       allumée par défaut (`actif` absent = oui). Les consignes écrites à Opale
       sont lues et faites par la fonction `assistants-maison` (cron chaque
