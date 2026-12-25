@@ -2,6 +2,16 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LA FACTURATION, BELLE À REGARDER — 25 décembre 2026, sur son « J'ai juste besoin d'esthétique : beau à regarder, agréable à naviguer ». Trône seul, rien ne change dans ce que la page fait.
+
+- **L'en-tête** : la période, « + Créer » (en retrait, le bandeau porte déjà son cuivre) et « Plus » montent à côté du titre (`PageHead actions`), plus de rangée au-dessus des chiffres ; cachés sur « Plus » et dans l'éditeur.
+- **Les trois chiffres** tiennent dans UNE tablette (`.trv-facn-trio`), séparés d'un filet ; étiquettes en petites capitales, chiffres en Cormorant 34 ; le chiffre touché porte un filet cuivre en bas ; au téléphone, un chiffre par ligne (étiquette et mot à gauche, le chiffre à droite). Les trois chiffres des devis prennent la même tablette, plus discrète.
+- **La barre** (`.trv-facn-barre`) : les onglets à gauche, la recherche et les filtres à droite sur la même ligne ; quand la place manque (panneau ouvert, ou moins de 1 250 px) les filtres font leur rangée au-dessus des onglets.
+- **Les lignes** : un voile au survol (`::before`, sans toucher aux filets), le montant en Cormorant 20, un peu plus d'air entre les groupes.
+- **Le panneau** : une ombre douce ; « Fermer » à droite ; ses blocs se séparent d'un filet au lieu de boîtes dans la boîte ; le récapitulatif garde seul son filet cuivre ; le nom ne se souligne qu'au survol. Au téléphone, le panneau perd son cadre : la page est le cadre.
+- Tout est dans `vente.css` (bloc « LA FACTURATION, BELLE À REGARDER ») et dans la tête de `Factures.tsx` (`actionsDeLaTete`, `.trv-facn-barre`). Aucune règle, aucun geste, aucune adresse ne bouge.
+- **Bancs** : `banc-les-factures-simplifiees` vert (son « Plus » se cherche désormais dans `.tr-page-head__actions` ; il photographie aussi la liste au téléphone et vérifie 360 px) ; les dix-sept `verifie-*` qui relisent `Factures.tsx` verts, sauf `verifie-le-reste-d-une-facture` (III.6, la Caisse), déjà rouge sur le tronc avant ce lot.
+- **Reste** : la regarder avec elle sur ses vraies pièces ; l'éditeur (le brouillon) n'a pas été retouché.
 ## LE DIAGNOSTIC DES PAIEMENTS — 25 décembre 2026 : AUCUNE PANNE TROUVÉE, QUATRE CORRECTIONS (regler-la-seance '2026-12-25-a' ; sites trone, revelateur, mnd-platform à republier)
 
 Yéman a collé une mission « nous ne recevons plus les paiements MTN MoMo ni KkiaPay », en lecture seule. Ce qui a été VÉRIFIÉ (tout par `mise-en-ligne.mjs requete`, les journaux Supabase — table `logs` seule, 24 h de rétention — et la santé GET des fonctions) :

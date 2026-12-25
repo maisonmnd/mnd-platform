@@ -392,7 +392,8 @@ await clique('Fermer', '.trv-facn__panneau .trv-ach-lien');
 await attend(400);
 
 /* ── 8. PLUS, ET UNE ADRESSE QUI OUVRE SA PIECE ── */
-await clique('Plus', '.trv-ach-tete .trv-ach-lien');
+/* « Plus » vit dans l'en-tête de la page depuis le 25 décembre 2026 (la période, « Créer » et « Plus » à côté du titre). */
+await clique('Plus', '.tr-page-head__actions .trv-ach-lien');
 await attend(600);
 dit('« Plus » : les mois d avant, la facture hors caisse, les outils de la direction', (await textes('.trv-ach-bonjour'))[0] === 'Ce qui sert moins souvent.'
   && (await evalue(`document.body.innerText.includes('Facture hors caisse') && document.body.innerText.includes('Conformité au rituel') && document.body.innerText.includes('Rassembler les pièces d’un rituel') && !document.body.innerText.includes('Une facture à la main')`)) === true,
@@ -413,6 +414,13 @@ const deborde = async () => evalue(`(() => { const z = document.querySelector('.
 await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 await attend(800);
 dit('au telephone, rien ne deborde dans A traiter', (await deborde()) === 0, String(await deborde()));
+await photo('facturation-telephone-liste', 390, 844, true);
+/* Le plus étroit des téléphones de la Maison (360 px) : rien ne déborde non plus. */
+await cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 780, deviceScaleFactor: 2, mobile: true });
+await attend(500);
+dit('a 360 px, rien ne deborde dans A traiter', (await deborde()) === 0, String(await deborde()));
+await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await attend(300);
 await cliqueSurLaLigne('Awa du banc', 'Ouvrir la facture');
 await attend(700);
 dit('au telephone, la piece prend l ecran : la liste se cache, rien ne deborde', (await panneauOuvert()) === true && (await listeVisible()) === false && (await deborde()) === 0, JSON.stringify([await listeVisible(), await deborde()]));

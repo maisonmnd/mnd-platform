@@ -2186,3 +2186,108 @@ fieldset.trv-vente__corps { border: 0; padding: 0; margin: 0; min-width: 0; min-
    sous la case de recherche. */
 .trv-pick:disabled, .trv-choix:disabled { opacity: .45; cursor: not-allowed; }
 .trv-pick:disabled:hover, .trv-choix:disabled:hover { border-color: var(--hairline); background: var(--surface-card); }
+
+/* ══ LA FACTURATION, BELLE À REGARDER — 25 décembre 2026 ═══════════════════
+   « J'ai juste besoin d'esthétique : beau à regarder, agréable à naviguer »
+   (Yéman). La page ne change rien à ce qu'elle fait ; elle respire :
+   - la période, « Créer » et « Plus » montent dans l'en-tête, à côté du titre ;
+   - les trois chiffres tiennent dans UNE tablette, séparés d'un filet, au
+     lieu de trois boîtes ; au téléphone, chaque chiffre tient sur une ligne ;
+   - les onglets et la recherche partagent la même barre ;
+   - une ligne s'éclaire au survol ; le montant se lit en Cormorant ;
+   - le panneau est UN document : ses blocs se séparent d'un filet, plus de
+     boîtes dans la boîte ; le récapitulatif garde seul son filet cuivre ;
+   - au téléphone, le panneau perd son cadre : la page est le cadre.
+   Cormorant 300 pour les chiffres et les titres, Jost pour le reste ; le
+   cuivre en filet et sur le geste principal, jamais en texte courant. */
+.trv-factures .tr-page-head__actions { align-items: center; gap: 8px 12px; }
+/* La période à la hauteur du bouton « Créer », pas plus haute. */
+.trv-factures .tr-page-head__actions .mnd-select { min-width: 150px; padding-top: 8px; padding-bottom: 8px; }
+.trv-factures .trv-facn-tete { gap: 20px; }
+
+/* La tablette des trois chiffres. */
+.trv-factures .trv-facn-trio { gap: 0; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface-card); overflow: hidden; }
+.trv-factures .trv-facn-indic { border: 0; border-radius: 0; padding: 18px 20px 16px; gap: 6px; background: transparent;
+  transition: background-color var(--dur-fast) var(--ease-soft), box-shadow var(--dur-fast) var(--ease-soft); }
+.trv-factures .trv-facn-indic + .trv-facn-indic { border-left: 1px solid var(--hairline); }
+.trv-factures .trv-facn-indic .trv-ach-tuile__nom { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); }
+.trv-factures .trv-facn-indic .trv-ach-tuile__chiffre { font-size: 34px; font-weight: var(--weight-light); }
+.trv-factures .trv-facn-indic .trv-ach-tuile__dit { font-size: 13px; color: var(--ink-soft); }
+.trv-factures .trv-facn-indic .trv-ach-tuile__dit.trv-facn-retard { color: #8F3B30; }
+.trv-factures .trv-facn-indic:hover { background: var(--hover-veil); }
+.trv-factures .trv-facn-indic[aria-pressed="true"] { background: var(--copper-50); box-shadow: inset 0 -2px 0 var(--color-copper); }
+.trv-factures .trv-facn-indic.trv-stk-tuile--alerte { box-shadow: inset 0 2px 0 var(--color-copper); }
+.trv-factures .trv-facn-indic.trv-stk-tuile--alerte[aria-pressed="true"] { box-shadow: inset 0 2px 0 var(--color-copper), inset 0 -2px 0 var(--color-copper); }
+.trv-factures .trv-facn-indic:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus-ring); }
+.trv-factures .trv-facn--ouvert .trv-facn-indic { padding: 14px 16px 12px; }
+.trv-factures .trv-facn--ouvert .trv-facn-indic .trv-ach-tuile__chiffre { font-size: 28px; }
+
+/* Les onglets et la recherche, une seule barre. */
+.trv-facn-barre { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 24px; border-bottom: 1px solid var(--hairline); }
+.trv-facn-barre .trv-tabs { border-bottom: 0; margin-bottom: 0; flex: 0 0 auto; }
+.trv-facn-barre .trv-facn-filtres { flex: 1 1 auto; flex-wrap: nowrap; justify-content: flex-end; min-width: 0; padding-bottom: 8px; }
+.trv-facn-barre .trv-facn-filtres .mnd-input, .trv-facn-barre .trv-facn-filtres input[type="search"] { flex: 1 1 240px; max-width: 340px; min-width: 0; }
+.trv-facn-barre .trv-facn-filtres .mnd-select { flex: 0 0 auto; }
+.trv-facn-barre .trv-facn-filtres .mnd-input, .trv-facn-barre .trv-facn-filtres .mnd-select { padding-top: 8px; padding-bottom: 8px; }
+/* Quand la place manque (le panneau ouvert, un écran étroit), les filtres
+   font une rangée à eux au-dessus des onglets ; les onglets gardent la ligne. */
+.trv-facn--ouvert .trv-facn-barre .trv-facn-filtres { order: -1; flex: 1 1 100%; justify-content: flex-start; padding-bottom: 12px; }
+.trv-facn--ouvert .trv-facn-barre .trv-facn-filtres .mnd-input, .trv-facn--ouvert .trv-facn-barre .trv-facn-filtres input[type="search"] { max-width: none; }
+@media (max-width: 1250px) {
+  .trv-facn-barre .trv-facn-filtres { order: -1; flex: 1 1 100%; justify-content: flex-start; padding-bottom: 12px; }
+  .trv-facn-barre .trv-facn-filtres .mnd-input, .trv-facn-barre .trv-facn-filtres input[type="search"] { max-width: none; }
+}
+
+/* Les listes : la ligne s'éclaire au survol, le montant en Cormorant. */
+.trv-factures .trv-facn__liste .trv-ach { gap: 26px; }
+.trv-factures .trv-stk-groupe__t { padding-bottom: 8px; }
+.trv-factures .trv-stk-groupe__t .trv-stk-sous { font-variant-numeric: tabular-nums; }
+.trv-factures .trv-fac-ligne { position: relative; isolation: isolate; }
+.trv-factures .trv-fac-ligne::before { content: ''; position: absolute; inset: 0 -12px; z-index: -1; border-radius: 3px; background: transparent;
+  transition: background-color var(--dur-fast) var(--ease-soft); pointer-events: none; }
+.trv-factures .trv-fac-ligne:hover::before { background: var(--hover-veil); }
+.trv-factures .trv-fac-ligne .trv-ach-ligne__total { font-family: var(--font-serif); font-weight: var(--weight-light); font-size: 20px; color: var(--color-indigo); }
+.trv-factures .trv-fac-ligne .trv-stk-nom { font-size: 15.5px; }
+.trv-factures .trv-fac-ligne .trv-stk-sous { font-size: 12.5px; margin-top: 2px; }
+.trv-factures .trv-fac-jour { font-size: 12.5px; }
+
+/* Les trois chiffres des devis : la même tablette, plus discrète. */
+.trv-factures .trv-ach-tuiles { gap: 0; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface-card); overflow: hidden; }
+.trv-factures .trv-ach-tuiles .trv-ach-tuile { border: 0; border-radius: 0; padding: 14px 18px 12px; background: transparent; }
+.trv-factures .trv-ach-tuiles .trv-ach-tuile + .trv-ach-tuile { border-left: 1px solid var(--hairline); }
+.trv-factures .trv-ach-tuiles .trv-ach-tuile__nom { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); }
+.trv-factures .trv-ach-tuiles .trv-ach-tuile__chiffre { font-size: 30px; font-weight: var(--weight-light); }
+.trv-factures .trv-ach-tuiles .trv-ach-tuile__dit { font-size: 13px; color: var(--ink-soft); }
+
+/* Le panneau : un document, pas des boîtes dans la boîte. */
+.trv-factures .trv-facn__panneau { padding: 20px 24px 24px; box-shadow: var(--shadow-sm); }
+.trv-factures .trv-facn__panneau .trv-ach { margin-top: 0; }
+.trv-factures .trv-facn__panneau .trv-fac > .trv-ach-tete:first-child { justify-content: flex-end; margin: -4px 0 -8px; }
+.trv-factures .trv-facn__panneau .trv-stk-fichetete__nom { font-size: 32px; }
+.trv-factures .trv-fac-nom { text-decoration-color: transparent; transition: text-decoration-color var(--dur-fast) var(--ease-soft); }
+.trv-factures .trv-fac-nom:hover, .trv-factures .trv-fac-nom:focus-visible { text-decoration-color: var(--color-copper); }
+.trv-factures .trv-facn__panneau .trv-stk-blocs { gap: 2px; }
+.trv-factures .trv-facn__panneau .trv-stk-bloc { border: 0; border-top: 1px solid var(--hairline); border-radius: 0; padding: 18px 0 10px; background: transparent; }
+.trv-factures .trv-facn__panneau .trv-stk-bloc__t { font-size: 10.5px; }
+.trv-factures .trv-facn__panneau .trv-ach-encart.trv-fac-plus { border: 0; border-top: 1px solid var(--hairline); border-radius: 0; padding: 14px 0 0; background: transparent; }
+.trv-factures .trv-facn__panneau .trv-fac-recap { padding: 12px 16px; }
+.trv-factures .trv-facn__panneau .trv-fac-histo { font-size: 12.5px; }
+
+@media (max-width: 760px) {
+  .trv-factures .trv-facn-trio, .trv-factures .trv-ach-tuiles { grid-template-columns: minmax(0, 1fr); }
+  .trv-factures .trv-facn-indic, .trv-factures .trv-ach-tuiles .trv-ach-tuile { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nom chiffre" "dit chiffre";
+    align-items: center; column-gap: 14px; row-gap: 2px; padding: 12px 16px; }
+  .trv-factures .trv-facn-indic + .trv-facn-indic, .trv-factures .trv-ach-tuiles .trv-ach-tuile + .trv-ach-tuile { border-left: 0; border-top: 1px solid var(--hairline); }
+  .trv-factures .trv-facn-indic .trv-ach-tuile__nom, .trv-factures .trv-ach-tuiles .trv-ach-tuile__nom { grid-area: nom; }
+  .trv-factures .trv-facn-indic .trv-ach-tuile__chiffre, .trv-factures .trv-ach-tuiles .trv-ach-tuile__chiffre { grid-area: chiffre; font-size: 26px; text-align: right; }
+  .trv-factures .trv-facn-indic .trv-ach-tuile__dit, .trv-factures .trv-ach-tuiles .trv-ach-tuile__dit { grid-area: dit; font-size: 12.5px; }
+  .trv-factures .trv-facn-indic.trv-stk-tuile--alerte { box-shadow: inset 2px 0 0 var(--color-copper); }
+  .trv-factures .trv-facn-indic.trv-stk-tuile--alerte[aria-pressed="true"] { box-shadow: inset 2px 0 0 var(--color-copper); }
+  .trv-facn-barre .trv-facn-filtres { flex: 1 1 100%; flex-wrap: wrap; padding-bottom: 10px; }
+  .trv-facn-barre .trv-facn-filtres .mnd-input, .trv-facn-barre .trv-facn-filtres input[type="search"] { flex: 1 1 100%; min-width: 0; max-width: none; }
+  .trv-factures .trv-facn__panneau { border: 0; border-radius: 0; padding: 0; box-shadow: none; background: transparent; }
+  .trv-factures .trv-fac-ligne::before { inset: 0 -8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trv-factures .trv-facn-indic, .trv-factures .trv-fac-ligne::before, .trv-factures .trv-fac-nom { transition: none; }
+}

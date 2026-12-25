@@ -2130,30 +2130,32 @@ export default function Factures() {
     setTri('tous');
     setVue('liste');
   };
+  /* LA PÉRIODE, « CRÉER » ET « PLUS » DANS L'EN-TÊTE (25 décembre 2026, « beau
+     à regarder, agréable à naviguer ») : à côté du titre, comme le Calendrier,
+     au lieu d'une rangée de plus au-dessus des chiffres. « Créer » se tient en
+     retrait : le cuivre du bandeau porte déjà son « + Créer ». */
+  const actionsDeLaTete = (
+    <>
+      <Select aria-label="La période" value={periode.cle} onChange={(e) => { setPeriodeCle(e.target.value); }} style={{ fontSize: 13 }}>
+        {[...periodesOffertes(aujourdhui), ...(periodesOffertes(aujourdhui).some((p) => p.cle === periode.cle) ? [] : [periode])].map((p) => (
+          <option key={p.cle} value={p.cle}>{p.nom}</option>
+        ))}
+      </Select>
+      {/* « CRÉER » (F13) : un devis, ou une facture hors caisse. */}
+      <div className="trv-facn-creer">
+        <Button variant="ghost" size="sm" aria-expanded={creerOuvert} onClick={() => setCreerOuvert((o) => !o)}>+ Créer</Button>
+        {creerOuvert && (
+          <div className="trv-facn-creer__liste" role="menu">
+            <button type="button" role="menuitem" onClick={() => { setCreerOuvert(false); openNew('devis'); }}>Nouveau devis</button>
+            <button type="button" role="menuitem" onClick={() => { setCreerOuvert(false); openNew('facture'); }}>Facture hors caisse</button>
+          </div>
+        )}
+      </div>
+      <button type="button" className="trv-ach-lien" onClick={() => setVue('plus')}>Plus</button>
+    </>
+  );
   const laTeteDeLaFacturation = () => (
     <div className="trv-facn-tete">
-      <div className="trv-ach-tete">
-        <div className="trv-ach-rang">
-          <Select aria-label="La période" value={periode.cle} onChange={(e) => { setPeriodeCle(e.target.value); }} style={{ fontSize: 13 }}>
-            {[...periodesOffertes(aujourdhui), ...(periodesOffertes(aujourdhui).some((p) => p.cle === periode.cle) ? [] : [periode])].map((p) => (
-              <option key={p.cle} value={p.cle}>{p.nom}</option>
-            ))}
-          </Select>
-        </div>
-        <div className="trv-ach-rang">
-          {/* « CRÉER » (F13) : un devis, ou une facture hors caisse. */}
-          <div className="trv-facn-creer">
-            <Button variant="copper" size="sm" aria-expanded={creerOuvert} onClick={() => setCreerOuvert((o) => !o)}>+ Créer</Button>
-            {creerOuvert && (
-              <div className="trv-facn-creer__liste" role="menu">
-                <button type="button" role="menuitem" onClick={() => { setCreerOuvert(false); openNew('devis'); }}>Nouveau devis</button>
-                <button type="button" role="menuitem" onClick={() => { setCreerOuvert(false); openNew('facture'); }}>Facture hors caisse</button>
-              </div>
-            )}
-          </div>
-          <button type="button" className="trv-ach-lien" onClick={() => setVue('plus')}>Plus</button>
-        </div>
-      </div>
       <div className="trv-facn-trio">
         <button type="button" className="trv-facn-indic" aria-pressed={indicateur === 'facture'} onClick={() => toucheLeChiffre('facture')}>
           <span className="trv-ach-tuile__nom">Facturé sur la période</span>
@@ -2171,6 +2173,8 @@ export default function Factures() {
           <span className={`trv-ach-tuile__dit${chiffresPeriode.retardXof ? ' trv-facn-retard' : ''}`}>{chiffresPeriode.retardXof ? `dont ${argent(chiffresPeriode.retardXof)} en retard` : chiffresPeriode.ouvertes ? 'rien en retard' : 'Tout est réglé.'}</span>
         </button>
       </div>
+      {/* Les onglets et la recherche partagent la même barre (25 décembre 2026). */}
+      <div className="trv-facn-barre">
       <div className="trv-tabs" role="tablist" aria-label="Facturation">
         {([['a-traiter', 'À traiter', lignesATraiter.length], ['devis', 'Devis', 0], ['factures', 'Factures', 0], ['paiements', 'Paiements', nbAVerifier]] as const).map(([k, nom, n]) => (
           <button key={k} role="tab" aria-selected={onglet === k} className={`trv-tab ${onglet === k ? 'is-active' : ''}`} onClick={() => changeOnglet(k)}>
@@ -2195,6 +2199,7 @@ export default function Factures() {
             {avecLesMoyensDeLaMaison(methods).map((m) => <option key={m} value={m}>{m}</option>)}
           </Select>
         )}
+      </div>
       </div>
     </div>
   );
@@ -2863,7 +2868,7 @@ export default function Factures() {
 
   return (
     <div className="mnd-rise trv-factures">
-      <PageHead eyebrow="Vente · documents de marque" title="Facturation." />
+      <PageHead eyebrow="Vente · documents de marque" title="Facturation." actions={!draft && vue !== 'plus' ? actionsDeLaTete : undefined} />
 
       {/* ===== LA FACTURATION (3 décembre 2026) : la liste à gauche, la pièce
           ouverte dans son panneau à droite (F06) ; au téléphone, la pièce
