@@ -2,6 +2,14 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## L'ÉQUIPE SOUS LE CODE DES PRÊTS, ET LES RÈGLES DE MARQUE DE L'ÉQUIPE ET DE LA DICTÉE — 25 décembre 2026, **EN LIGNE** (le Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun modèle Meta). Commit 404bed455, sur son « construis les trois corrections » (les trois points de la revue du 24 décembre encore vrais au tronc). Servi au build 20261225174422 @ d55a6ede5 (gh-pages 713ecddd9, 667/667), publié par la session « Page de conversation style WhatsApp ». Dans cette session-ci, le lancement de l'agent de mise en ligne avait été refusé par le classifieur du mode automatique.
+
+- **Le code des Prêts vaut pour tout l'écran L'équipe.** Il ne fermait que le volet « Son prêt ». Le reste se lisait encore dans la puce de la liste, dans l'onglet et dans le fil. Code posé et fermé (`pretsVerrouilles`) : la puce dit « Prêt en cours » (`resumeDeLaPersonne({ pretSousCode })`), l'onglet dit « Son prêt » sans reste, et le fil tait le prêt accordé et ses remboursements (`vientDuRegistreDesPrets`). **La retenue du bulletin reste visible**, avec la ligne « prêt » du net et du pont : elle appartient à la paie, et l'écran Paie la montre sans code.
+- **rh.css et dictee.css** : les pastilles à 999px et les coins à 5–6 px passent à 2–4 px (les cercles à 50 % restent). Les compteurs des onglets et du menu, la puce « cuivre » de la liste, l'état « à venir » et les phrases `.dct-commande` et `.dct-erreur` sont désormais à l'indigo ou à l'encre ; le cuivre ne garde que les filets, les fonds et les boutons.
+- **Pas fait, et voulu** : il reste 514 textes en `--copper-700` ailleurs dans le code, et `mnd-badge--copper` en utilise un lui-même. Les changer partout est une décision de marque à prendre avec elle.
+- Banc : `verifie-le-personnel` (112 OK, dont 7 de plus sur le code fermé). Au même sommet, `verifie-le-bilan-sous-cle` reste rouge sur ④ et ⑥, sans lien avec ce lot : une consultation privée d'une heure à 10:00 tient à côté d'un rituel de Team à 10:00, sans doute par la règle du petit service (≤ 1 h partage l'heure chez Team, 20 novembre). Le banc ou la règle est à trancher avec elle.
+- Rien n'a encore été vu à l'écran avec elle, code des Prêts fermé.
+
 ## TROIS FONCTIONS SORTIES DU TIROIR — 25 décembre 2026, EN LIGNE (fete-de-couronne v1, rappels-d-echeance v1, site-publier v1, verify_jwt non, @ 15f3736a2) ; elles ne font encore RIEN, et c’est voulu
 
 « Mets en ligne les trois fonctions jamais déployées » (Yéman, 25 décembre 2026, après que `mise-en-ligne.mjs etat` les a dites « JAMAIS MISE EN LIGNE »). Déployées telles qu’elles sont au dépôt, sans rien d’autre : ni cron, ni secret, ni modèle Meta. La note du 1er décembre « ne PAS déployer fete-de-couronne » est levée par cette demande.
