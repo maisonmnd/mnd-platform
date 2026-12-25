@@ -69,4 +69,12 @@ Sur son « construis le reste jusqu'à 5 », la branche a été fusionnée au tr
 | Secret | `WA_TEMPLATE_RDV_A_EU_LIEU` posé ; coché au Trône (`supabase/reglage_rdv_a_eu_lieu_approuve_20261225.sql`, repli_ d'abord) |
 | Document des modèles | fiche 47 et journal, 48 modèles |
 
-Le bureau reste en mode « essai » : il écrit son compte rendu chaque heure et ne fait rien d'autre. Le mode « actif » est à elle, depuis le panneau du bureau. Aucun essai réel de la question à l'équipe : il demande le mode actif et un rendez-vous d'essai passé sans état.
+Le même jour, à 17 h 40 UTC, sur son « passe le bureau en mode actif » puis « Actif, sans la question » (56 questions seraient parties à quatre membres de l'équipe, pour des rendez-vous remontant au 27 août), le bureau est passé en mode « actif » par `supabase/reglage_bureau_actif_20261225.sql` et le secret du modèle a été retiré. Premier passage actif à 18 h 07 UTC :
+
+| Ce qu'il a fait | Détail |
+| --- | --- |
+| 4 gestes | une pièce reliée à sa cliente ; un rendez-vous du 16 décembre réglé en entier passé honoré ; deux reçus déposés en salle d'attente (35 000 F et 10 000 F), au nom d'Opale |
+| 55 passes | 54 questions non posées, « le modèle n'est pas posé » ; 1 reçu déjà en salle |
+| Rapport du soir | écrit (`bureau-rapport`) mais `notifies: 0` : aucun appareil de la direction n'est abonné aux notifications du Trône |
+
+La question à l'équipe reste donc éteinte. Avant de remettre le secret, un garde-fou est à construire : la question pour les rendez-vous des sept derniers jours seulement, cinq au plus par personne et par passage, les plus anciens dans ses arbitrages.

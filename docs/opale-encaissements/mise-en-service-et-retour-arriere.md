@@ -31,7 +31,7 @@ Retour arrière : `select cron.unschedule('le-bureau-d-opale');` (ou « Éteinte
 
 ## 4. Le mode « actif »
 
-Pas : la direction passe « Active » dans le panneau du bureau (Aujourd'hui, à droite). Rien d'autre.
+FAIT le 25 décembre 2026, 17 h 40 UTC, par `supabase/reglage_bureau_actif_20261225.sql` (repli_ d'abord), sans la question (secret retiré, voir §5). Pas : la direction passe « Active » dans le panneau du bureau (Aujourd'hui, à droite). Rien d'autre.
 
 Effet : la routine fait seule les gestes sûrs (honoré, relier, le reçu, l'état dit par l'équipe). Elle n'émet aucune facture, n'envoie aucune facture non réglée, ne touche à aucun prix.
 
@@ -39,7 +39,7 @@ Retour arrière : « Essai » ou « Éteinte » dans le panneau. Les gestes déj
 
 ## 5. La question à l'équipe (modèle Meta)
 
-FAIT le 25 décembre 2026 : modèle déposé et approuvé chez Meta (ID 1164695959636944), secret posé, coché au Trône (`supabase/reglage_rdv_a_eu_lieu_approuve_20261225.sql`). Le pas était : déposer le modèle `rdv_a_eu_lieu` chez Meta (texte et boutons dans `configuration-et-routines.md`, §5) ; une fois approuvé, `printf '%s' "rdv_a_eu_lieu" | node scripts/mise-en-ligne.mjs secret WA_TEMPLATE_RDV_A_EU_LIEU` ; cocher le modèle au Trône. Essai réel : un rendez-vous d'essai passé sans état, le maître reçoit la question sur son WhatsApp, touche « Venue », le Carnet dit « honoré » et le fil dit « c'est noté ».
+FAIT le 25 décembre 2026 : modèle déposé et approuvé chez Meta (ID 1164695959636944), secret posé, coché au Trône (`supabase/reglage_rdv_a_eu_lieu_approuve_20261225.sql`). PUIS RETIRÉ le même jour (`node scripts/mise-en-ligne.mjs secret WA_TEMPLATE_RDV_A_EU_LIEU --retire`), sur sa décision « Actif, sans la question » : 56 questions seraient parties d'un coup. À remettre seulement après un garde-fou (sept derniers jours, cinq par personne et par passage). Le pas était : déposer le modèle `rdv_a_eu_lieu` chez Meta (texte et boutons dans `configuration-et-routines.md`, §5) ; une fois approuvé, `printf '%s' "rdv_a_eu_lieu" | node scripts/mise-en-ligne.mjs secret WA_TEMPLATE_RDV_A_EU_LIEU` ; cocher le modèle au Trône. Essai réel : un rendez-vous d'essai passé sans état, le maître reçoit la question sur son WhatsApp, touche « Venue », le Carnet dit « honoré » et le fil dit « c'est noté ».
 
 Effet : en mode actif, chaque rendez-vous passé sans état reçoit une question, une fois ; la réponse écrit l'état.
 
