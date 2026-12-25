@@ -5,10 +5,13 @@
 import {
   BOITES, HORIZON_PAR_DEFAUT_JOURS, RATTRAPAGE_DU_RECU_PAR_DEFAUT_JOURS, PLAFOND_DE_REMISE_PCT,
   comptesDesBoites, dossiersAValiderEnGroupe, dossiersDuBureau, etatDeLaTransmission, etatDuRendezVous, gesteDuBureauToujoursValable,
-  gestesSeule, prixEstSur, rapportDuSoir, remiseMaxPct, resteDeLaPiece, estElectronique,
+  gestesSeule, prixEstSur, rapportDuSoir, remiseMaxPct, resteDeLaPiece, estElectronique, actionsDuBureau, faitsAGarderDuBureau, BOITES_A_TRAITER,
   type DossierDEncaissement, type FaitsDuBureau, type PieceDuBureau, type RdvDuBureau,
 } from '../src/shared/bureau-d-opale-pur';
 import type { FicheLue } from '../src/shared/cloture-du-jour-pur';
+import { estDArgent, filtreDe } from '../src/shared/aujourdhui-pur';
+import { seRange } from '../src/shared/actions-faites-pur';
+import { readFileSync } from 'node:fs';
 
 let ko = 0;
 let n = 0;
@@ -222,6 +225,63 @@ const etats = (d?: DossierDEncaissement) => d && Object.values(d.etats);
   dit('etatDeLaTransmission : le reçu de 5 jours part', ['a-transmettre', 'recu'], [t.etat, t.papier]);
   dit('resteDeLaPiece : « payée » sans versement écrit vaut soldée (lecture ancienne) ; émise sans versement, tout reste', [0, 0, 45_000, 20_000],
     [resteDeLaPiece(piece({ id: 'p' })), resteDeLaPiece(piece({ id: 'p', payments: [] })), resteDeLaPiece(piece({ id: 'p', status: 'envoyée', payments: [] })), resteDeLaPiece(piece({ id: 'p', status: 'envoyée', payments: [{ id: 'v', date: '2026-12-20', amountXof: 25_000, method: 'Espèces' }] }))]);
+}
+
+/* ── ⑪ LA CLÉ DE LA DÉCISION, LE PRIX CONFIRMÉ ─────────────────────────── */
+{
+  const douteux = un({ rdvs: [rdv({ id: 'd1', discountPct: 60 })] });
+  dit('un arbitrage de prix porte sa clé « prix-confirme »', ['arbitrage', 'prix-confirme:d1'], [douteux?.boite, douteux?.cleDeDecision]);
+  const confirme = un({ rdvs: [rdv({ id: 'd1', discountPct: 60 })], decisions: [{ cle: 'prix-confirme:d1' }] });
+  dit('... confirmé par la direction : prêt, la facture s émet au prix du rendez-vous', ['pret', 'emettre-la-facture', 45_000], [confirme?.boite, confirme?.gesteSur?.genre, confirme?.gesteSur?.genre === 'emettre-la-facture' ? confirme.gesteSur.montantXof : null]);
+  vrai('... et le dossier le dit', !!confirme?.trouve.some((x) => x.includes('confirmé par la direction')));
+  const annule = un({ rdvs: [rdv({ id: 'x2', status: 'annulé', depositXof: 10_000, depositConfirmed: true })] });
+  dit('l acompte d un annulé : clé « acompte »', 'acompte:x2', annule?.cleDeDecision);
+  const deux = un({ rdvs: [rdv({ id: 'g1', invoiceId: 'q1' })], pieces: [piece({ id: 'q1' }), piece({ id: 'q2', apptId: 'g1' })] });
+  dit('deux factures : clé « deux-factures »', 'deux-factures:g1', deux?.cleDeDecision);
+  const prixDiff = un({ rdvs: [rdv({ id: 'f9', invoiceId: 'p9', prixXof: 50_000 })], pieces: [piece({ id: 'p9' })] });
+  dit('prix différent : clé « prix »', 'prix:f9', prixDiff?.cleDeDecision);
+  const trop = un({ rdvs: [rdv({ id: 't1', invoiceId: 'pt', payments: [{ id: 'v', amountXof: 50_000, method: 'Espèces', date: '2026-12-20' }] })], pieces: [piece({ id: 'pt', payments: [{ id: 'v', date: '2026-12-20', amountXof: 50_000, method: 'Espèces' }] })] });
+  dit('trop perçu : clé « trop-percu »', ['arbitrage', 'trop-percu:t1'], [trop?.boite, trop?.cleDeDecision]);
+  const tropTranche = dossiersDuBureau(faits({ rdvs: [rdv({ id: 't1', invoiceId: 'pt', payments: [{ id: 'v', amountXof: 50_000, method: 'Espèces', date: '2026-12-20' }] })], pieces: [piece({ id: 'pt', payments: [{ id: 'v', date: '2026-12-20', amountXof: 50_000, method: 'Espèces' }] })], decisions: [{ cle: 'trop-percu:t1' }] }));
+  vrai('... tranché : plus d arbitrage', !tropTranche.some((d) => d.boite === 'arbitrage'));
+}
+
+/* ── ⑫ LA BOÎTE DANS « À TRAITER » ──────────────────────────────────────── */
+{
+  const tout = dossiersDuBureau(faits({
+    rdvs: [rdv({ id: 'h1' }), rdv({ id: 'h2', date: '2026-12-18' }), rdv({ id: 'r1', status: 'confirmé', date: '2026-12-22', time: '10:00' }), rdv({ id: 'h4', discountPct: 60 }), rdv({ id: 'f4', invoiceId: 'p4', payments: [] })],
+    pieces: [piece({ id: 'p4', status: 'envoyée', payments: [] }), piece({ id: 'z2', date: '2026-10-10', status: 'envoyée', payments: [], whatsapp: { partieLe: 'x' } })],
+    collectes: [{ id: 'k1', montantXof: 25_000, moyen: 'MTN MoMo', le: '2026-12-23T10:00:00Z' }],
+  }));
+  const lignes = actionsDuBureau(tout);
+  dit('une ligne par boîte qui appelle une main, jamais pour un solde à recouvrer ni pour le fait', ['bureau:pret', 'bureau:arbitrage', 'bureau:attend', 'bureau:a-verifier', 'bureau:a-transmettre'], lignes.map((a) => a.cle));
+  dit('les boîtes à traiter, dans l ordre', ['pret', 'arbitrage', 'attend', 'a-verifier', 'a-transmettre'], [...BOITES_A_TRAITER]);
+  dit('la sorte « encaissement », de l argent, sous le filtre Paiements, ne se range pas à la main', ['encaissement', true, 'paiements', false], [lignes[0].sorte, estDArgent(lignes[0]), filtreDe(lignes[0]), seRange(lignes[0])]);
+  dit('le verbe compte les dossiers', 'Valider 2 dossiers prêts', lignes[0].quoi);
+  dit('l échéance est la fin du jour du plus ancien (le 18, 20 h 30 à Cotonou)', '2026-12-18T19:30:00.000Z', lignes[0].echeance);
+  vrai('le geste ouvre le bureau sur sa boîte', lignes[0].geste.vers === '/la-journee?bureau=pret' && lignes[0].geste.libelle === 'Ouvrir le bureau');
+  vrai('l argent de la boîte se dit dans le détail (45 000 F à facturer × 2)', !!lignes[0].detail?.replace(/\u00a0/g, ' ').includes('90 000'));
+  vrai('aucun nom de cliente dans les lignes', !lignes.some((a) => /Cliente/.test(`${a.nom} ${a.quoi} ${a.detail ?? ''}`)));
+  dit('rien : aucune ligne', 0, actionsDuBureau([]).length);
+  dit('le journal garde 120 jours', ['b'], faitsAGarderDuBureau([{ le: '2026-08-01T00:00:00Z', reference: 'a' }, { le: '2026-12-20T00:00:00Z', reference: 'b' }], MAINTENANT).map((x) => x.reference));
+}
+
+/* ── ⑬ LE TRÔNE PORTE LE BUREAU (le texte des écrans) ──────────────────── */
+{
+  const auj = readFileSync('src/apps/trone/routes/aujourdhui/Aujourdhui.tsx', 'utf8');
+  const lj = readFileSync('src/apps/trone/routes/finances/LaJournee.tsx', 'utf8');
+  const crochet = readFileSync('src/apps/trone/prochaine-action/useActions.ts', 'utf8');
+  const panneau = readFileSync('src/apps/trone/routes/finances/BureauDOpale.tsx', 'utf8');
+  const gestes = readFileSync('src/apps/trone/routes/finances/useGestesDuBureau.ts', 'utf8');
+  vrai('Aujourd hui monte le bureau, pour qui voit les prix', /\{prix && \([\s\S]{0,200}<BureauDOpale compact \/>/.test(auj));
+  vrai('La journée monte le bureau, ouvert sur la boîte de l adresse', lj.includes('<BureauDOpale boiteOuverte={boiteDemandee} />') && lj.includes("adresse.get('bureau')"));
+  vrai('la boîte entre dans À traiter par la même prise, pour qui voit les prix', crochet.includes('const duBureau = prix ? actionsDuBureau(bureau.dossiers') && crochet.includes('...duBureau]'));
+  vrai('« Valider les N prêts » passe chaque dossier un à un et dit chacun', gestes.includes('for (const d of dossiersAValiderEnGroupe(dossiers)) out.push(await applique(d, faitsFrais));'));
+  vrai('chaque geste se relit avant d écrire', gestes.includes('if (!gesteDuBureauToujoursValable(g, faitsFrais)) return'));
+  vrai('la règle du 14 novembre tient au Trône : la facture non réglée ne part que par la direction', gestes.includes("if (!souverain) return { reference: d.reference, ok: false, dit: 'Une facture non réglée ne part que par la direction (règle du 14 novembre).' };")
+    && panneau.includes("d.gesteSur && souverain && <button type=\"button\" className=\"bo__btn bo__btn--plein\""));
+  vrai('le rapport du soir se lit en tête du panneau', panneau.includes('data-bo="rapport">{rapport}'));
+  vrai('aucun émoji dans le panneau', !/[\u{1F300}-\u{1FAFF}]/u.test(panneau));
 }
 
 console.log(`\n${n - ko}/${n} vérifications tiennent.`);

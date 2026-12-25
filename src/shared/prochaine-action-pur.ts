@@ -137,6 +137,7 @@ export type SorteDAction =
   | 'relance'       // une relance arrivée à échéance
   | 'envoi'         // un envoi retenu qui attend un oui
   | 'attente'       // la liste d'attente
+  | 'encaissement'  // une boîte du bureau d'Opale (25 décembre 2026) : de l'argent, ne se range pas à la main
   | 'autre';
 
 export type Action = {

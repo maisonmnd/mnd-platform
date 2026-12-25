@@ -32,8 +32,9 @@ export const signatureDeLAction = (a: Pick<Action, 'quoi' | 'detail' | 'depuis'>
   `${a.quoi}|${a.detail ?? ''}|${a.depuis ?? ''}`;
 
 /** Une ligne se range-t-elle par « C'est fait » ? Tout, sauf un rendez-vous
-    du jour et une demande. */
-export const seRange = (a: Pick<Action, 'sorte'>): boolean => a.sorte !== 'rendez-vous' && a.sorte !== 'demande';
+    du jour, une demande, et une boîte du bureau d'Opale (25 décembre 2026 :
+    elle se vide quand ses dossiers sont réglés, jamais d'un toucher). */
+export const seRange = (a: Pick<Action, 'sorte'>): boolean => a.sorte !== 'rendez-vous' && a.sorte !== 'demande' && a.sorte !== 'encaissement';
 
 const jourACotonou = (ms: number): string => new Date(ms + 3_600_000).toISOString().slice(0, 10);
 

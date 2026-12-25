@@ -38,6 +38,8 @@ import { actionsDuJour, motDeLaSalle, selonLesAcces, jourDeCotonou, type EchueLu
 import { echeanceDeLaFacture, estEchue, signalesEnAttente } from '../../../shared/facturation-pur';
 import { trieLesActions, type Action, type Offre } from '../../../shared/prochaine-action-pur';
 import { actionsDesDossiers } from '../../../shared/dossiers-pur';
+import { actionsDuBureau } from '../../../shared/bureau-d-opale-pur';
+import { useLeBureauDOpale } from '../routes/finances/useLeBureauDOpale';
 import { restesDus } from '../routes/vente/journee-de-caisse-pur';
 import { peutVoir, voitLesPrix } from '../routes/index';
 import { staffAccessStore, useEnvois } from '../routes/equipe/data';
@@ -150,6 +152,10 @@ export function useActions(): Action[] {
   const [messagesWa] = useMessagesWa();
   const [dixBrut] = useLesDixDuLundi();
   const suggestionPrete = useTablesDeLaSuggestion();
+  /* LE BUREAU D'OPALE (25 décembre 2026) : une ligne par boîte qui appelle
+     une main, de l'argent (pour qui voit les prix) ; la même prise que le
+     panneau d'Aujourd'hui et de La journée. */
+  const bureau = useLeBureauDOpale();
 
   /* SUGGÉRER UN RENDEZ-VOUS (2 décembre 2026) : les clientes qui ont dépassé
      leur rythme, une fois par jour du salon et à chaque changement du carnet,
@@ -239,9 +245,10 @@ export function useActions(): Action[] {
       devisDesDossiers: new Set(dossiers.map((d) => d.liens.devisId).filter((x): x is string => !!x)),
       aSuggerer,
     });
-    const toutes = sansLesFaites(appliqueLesPrises([...duJour, ...actionsDesDossiers(dossiers, maintenant)], prises, prisesDesBoites), faites, maintenant);
+    const duBureau = prix ? actionsDuBureau(bureau.dossiers, { francs: (xof) => fmtMoney(xof, currency) }) : [];
+    const toutes = sansLesFaites(appliqueLesPrises([...duJour, ...actionsDesDossiers(dossiers, maintenant), ...duBureau], prises, prisesDesBoites), faites, maintenant);
     const visibles = selonLesAcces(toutes, { voitLesPrix: prix, peut: (chemin) => peutVoir(role, chemin, mesDomaines) });
     return trieLesActions(visibles, maintenant);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [maintenant, clients, dossiers, envois, branch.id, appts, boites, recus, boitesDeLEquipe, recusEquipe, prisesDesBoites, prises, faites, byId, argent, currency, attentes, brouillons, bilans, pieces, prix, role, accesTous, clefDuTarif, aSuggerer]);
+  }, [maintenant, clients, dossiers, envois, branch.id, appts, boites, recus, boitesDeLEquipe, recusEquipe, prisesDesBoites, prises, faites, byId, argent, currency, attentes, brouillons, bilans, pieces, prix, role, accesTous, clefDuTarif, aSuggerer, bureau.dossiers]);
 }

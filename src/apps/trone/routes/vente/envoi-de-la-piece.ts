@@ -120,8 +120,12 @@ export function useEnvoiDeLaPiece() {
       Jamais pour la régularisation d'un rituel passé (18 octobre 2026). Jamais
       si le papier de la pièce est déjà parti (1er novembre 2026) : le reçu
       n'est pas renvoyé, et l'écran dit depuis quand. */
-  const apresReglement = async (pieceId: string, montantXof: number, jourDuPaiement: string, jourDuRituel: string) => {
-    if (!recuAEnvoyer({ jourDuPaiement, jourDuRituel, aujourdhui: aujourdhui() }) || !(montantXof > 0)) return;
+  /* `memePasse` (25 décembre 2026, le bureau d'Opale) : le reçu d'un
+     règlement des jours d'avant, jamais parti, que la direction fait partir
+     d'un geste exprès (« Valider ») ; comme `aRegler`, le geste exprès lève
+     la règle « pas de papier pour un rattrapage », la clé d'unicité reste. */
+  const apresReglement = async (pieceId: string, montantXof: number, jourDuPaiement: string, jourDuRituel: string, o?: { memePasse?: boolean }) => {
+    if ((!o?.memePasse && !recuAEnvoyer({ jourDuPaiement, jourDuRituel, aujourdhui: aujourdhui() })) || !(montantXof > 0)) return;
     const piece = laPiece(pieceId);
     if (!piece) return;
     if (sansPapierPour(piece)) { toast(`Facture ${piece.number} : pas de reçu par WhatsApp, sa fiche le demande.`); return; }

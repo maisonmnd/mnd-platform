@@ -45,6 +45,8 @@ import {
   totalDeLaPiece, versementsDeLaPiece, minutesDeLHeure, aCotonouLe,
   type DecisionLue, type EnvoiDePapierLu, type FicheLue, type PieceLue, type RdvLu, type VersementLu,
 } from './cloture-du-jour-pur';
+/* Hors du bloc serveur : les lignes d'Aujourd'hui sont du Trône seul. */
+import { finDeJournee, type Action } from './prochaine-action-pur';
 
 /* ⟨bureau-d-opale⟩ */
 export const VERSION_DU_BUREAU = '2026-12-25-a';
@@ -143,6 +145,8 @@ export type DossierDEncaissement = {
   proposition: string;
   gesteSur?: GesteDuBureau;
   decision?: DecisionAttendue;
+  /** La clé que « Trancher » écrit dans `cloture_decisions` : tranchée, le dossier ne revient pas (ou avance). */
+  cleDeDecision?: string;
   /** Ce qui manque pour avancer. */
   manque: string[];
 };
@@ -340,7 +344,7 @@ export function dossiersDuBureau(f: FaitsDuBureau): DossierDEncaissement[] {
           probleme: `${etatRdv === 'absente' ? 'Absente' : 'Annulé'}, ${francsDits(recu)} reçus`,
           trouve: [`${francsDits(recu)} au Carnet (acompte ou versement)`],
           proposition: 'Garder l’acompte, le rendre, ou le reporter sur sa prochaine venue : la direction dit.',
-          decision: { genre: 'trancher', dit: 'Que devient cet argent ?' }, manque: [],
+          decision: { genre: 'trancher', dit: 'Que devient cet argent ?' }, cleDeDecision: `acompte:${a.id}`, manque: [],
         });
       }
       continue;
@@ -414,7 +418,8 @@ export function dossiersDuBureau(f: FaitsDuBureau): DossierDEncaissement[] {
       }
       if (!((a.prixXof ?? 0) > 0 || recu > 0)) continue; // une venue sans prix ni argent : rien à encaisser (une séance de suite, un geste)
       if (tranchees.has(`sans-facture:${a.id}`)) continue;
-      const surete = prixEstSur(a, fiche);
+      /* « Confirmer ce prix » (la direction) : le prix relu devient sûr, Opale émet. */
+      const surete = tranchees.has(`prix-confirme:${a.id}`) ? { sur: true, pourquoi: ['Prix confirmé par la direction'] } : prixEstSur(a, fiche);
       const argent = a.prixXof ?? recu;
       const etats: SeptEtats = {
         rendezVous: 'honore', prestations, ticket: surete.sur ? 'pret' : 'douteux', facture: 'aucune',
@@ -426,7 +431,7 @@ export function dossiersDuBureau(f: FaitsDuBureau): DossierDEncaissement[] {
           probleme: `Honoré sans facture reliée : ${candidates.length} factures pourraient être la sienne`,
           trouve: candidates.map((p) => `${p.number ?? p.id} du ${p.date ?? '?'}, ${francsDits(rituelDeLaPiece(p))}`),
           proposition: 'Dire laquelle est la sienne, ou aucune.',
-          decision: { genre: 'trancher', dit: 'Quelle facture est la sienne ?' }, manque: [],
+          decision: { genre: 'trancher', dit: 'Quelle facture est la sienne ?' }, cleDeDecision: `sans-facture:${a.id}`, manque: [],
         });
         continue;
       }
@@ -434,7 +439,7 @@ export function dossiersDuBureau(f: FaitsDuBureau): DossierDEncaissement[] {
         out.push({
           ...base, etats, boite: 'pret', priorite: priorite(age, argent), argentXof: argent,
           probleme: 'Honoré sans facture',
-          trouve: [`Prix ${a.prixFige ? 'figé' : 'du tarif'} : ${francsDits(a.prixXof ?? 0)}`, recu > 0 ? `${francsDits(recu)} déjà reçus au Carnet` : 'rien reçu'],
+          trouve: [`Prix ${a.prixFige ? 'figé' : 'du tarif'} : ${francsDits(a.prixXof ?? 0)}`, ...surete.pourquoi, recu > 0 ? `${francsDits(recu)} déjà reçus au Carnet` : 'rien reçu'],
           proposition: `Émettre la facture à ${francsDits(a.prixXof ?? 0)}${recu > 0 ? `, avec ses ${francsDits(recu)} reçus` : ''}.`,
           gesteSur: { genre: 'emettre-la-facture', cle: `facture:${a.id}`, rdvId: a.id, montantXof: a.prixXof ?? 0, dit: `${a.date} ${base.heure ?? ''} : honoré sans facture, prix sûr ; émettre la facture à ${francsDits(a.prixXof ?? 0)}.` },
           manque: [],
@@ -446,7 +451,7 @@ export function dossiersDuBureau(f: FaitsDuBureau): DossierDEncaissement[] {
           trouve: surete.pourquoi.concat(recu > 0 ? [`${francsDits(recu)} déjà reçus au Carnet`] : []),
           proposition: 'Dire le prix, ou confirmer celui du rendez-vous ; Opale émet ensuite.',
           decision: { genre: 'prix', dit: 'Quel prix pour cette venue ?', options: [typeof a.prixXof === 'number' ? `Celui du rendez-vous, ${francsDits(a.prixXof)}` : 'Celui du tarif', 'Un autre prix'] },
-          manque: ['un prix sûr'],
+          cleDeDecision: `prix-confirme:${a.id}`, manque: ['un prix sûr'],
         });
       }
       continue;
@@ -460,7 +465,7 @@ export function dossiersDuBureau(f: FaitsDuBureau): DossierDEncaissement[] {
         probleme: `${leurs.length} factures pour un seul rendez-vous`,
         trouve: leurs.map((p) => `${p.number ?? p.id} : ${francsDits(totalDeLaPiece(p))}, reste ${francsDits(resteDeLaPiece(p))}`),
         proposition: 'Rassembler les pièces, ou dire laquelle est de trop.',
-        decision: { genre: 'trancher', dit: 'Laquelle garder ?' }, manque: [],
+        decision: { genre: 'trancher', dit: 'Laquelle garder ?' }, cleDeDecision: `deux-factures:${a.id}`, manque: [],
       });
       continue;
     }
@@ -470,27 +475,30 @@ export function dossiersDuBureau(f: FaitsDuBureau): DossierDEncaissement[] {
     const transmission = etatDeLaTransmission(p, { fiche, payeuse: ficheDe(p.clientId), envois: f.envois, aujourdhui: f.aujourdhui, rattrapageJours: rattrapage });
     const etats: SeptEtats = { rendezVous: 'honore', prestations, ticket: 'fige', facture, paiement: paiement.etat, rapprochement: rapprochementDeLaPiece(p), transmission: transmission.etat };
     const contradictions: string[] = [];
+    const clesDesContradictions: string[] = [];
+    if (typeof a.prixXof === 'number' && rituelDeLaPiece(p) !== a.prixXof && !tranchees.has(`prix:${a.id}`)) clesDesContradictions.push(`prix:${a.id}`);
     if (typeof a.prixXof === 'number' && rituelDeLaPiece(p) !== a.prixXof && !tranchees.has(`prix:${a.id}`)) contradictions.push(`prix différent : ${francsDits(a.prixXof)} au rendez-vous, ${francsDits(rituelDeLaPiece(p))} sur ${p.number ?? 'la facture'}`);
     const surLaPiece = argentDuRituelSurLaPiece(p);
     const auCarnet = argentDuCarnet(a);
+    if (surLaPiece !== auCarnet && !tranchees.has(`argent:${a.id}`)) clesDesContradictions.push(`argent:${a.id}`);
     if (surLaPiece !== auCarnet && !tranchees.has(`argent:${a.id}`)) contradictions.push(`argent différent : ${francsDits(auCarnet)} au Carnet, ${francsDits(surLaPiece)} sur ${p.number ?? 'la facture'}`);
     if (contradictions.length) {
       out.push({
         ...base, etats, boite: 'arbitrage', priorite: priorite(age, paiement.resteXof), argentXof: Math.max(paiement.resteXof, Math.abs(surLaPiece - auCarnet)),
         probleme: contradictions.length > 1 ? 'Le rendez-vous et la facture ne disent pas la même chose' : contradictions[0].replace(/^./, (x) => x.toUpperCase()),
         trouve: contradictions, proposition: 'Dire lequel a raison ; Opale aligne l’autre.',
-        decision: { genre: 'trancher', dit: 'Le Carnet ou la facture ?' }, manque: [],
+        decision: { genre: 'trancher', dit: 'Le Carnet ou la facture ?' }, cleDeDecision: clesDesContradictions[0], manque: [],
       });
       continue;
     }
     if (facture === 'brouillon') {
-      const surete = prixEstSur(a, fiche);
+      const surete = tranchees.has(`prix-confirme:${a.id}`) ? { sur: true, pourquoi: ['Prix confirmé par la direction'] } : prixEstSur(a, fiche);
       out.push({
         ...base, etats, boite: surete.sur ? 'pret' : 'arbitrage', priorite: priorite(age, totalDeLaPiece(p)), argentXof: totalDeLaPiece(p),
         probleme: `${p.number ?? 'Sa facture'} est encore un brouillon`,
         trouve: [`${francsDits(totalDeLaPiece(p))} sur le brouillon`, ...surete.pourquoi],
         proposition: surete.sur ? 'Terminer la facture au prix du rendez-vous.' : 'Dire le prix, puis terminer la facture.',
-        ...(surete.sur ? { gesteSur: { genre: 'emettre-la-facture', cle: `facture:${a.id}`, rdvId: a.id, montantXof: totalDeLaPiece(p), dit: `${p.number ?? p.id} : brouillon au prix sûr ; la terminer.` } } : { decision: { genre: 'prix', dit: 'Quel prix ?', options: [`Celui du brouillon, ${francsDits(totalDeLaPiece(p))}`, 'Un autre prix'] } }),
+        ...(surete.sur ? { gesteSur: { genre: 'emettre-la-facture', cle: `facture:${a.id}`, rdvId: a.id, montantXof: totalDeLaPiece(p), dit: `${p.number ?? p.id} : brouillon au prix sûr ; la terminer.` } } : { decision: { genre: 'prix', dit: 'Quel prix ?', options: [`Celui du brouillon, ${francsDits(totalDeLaPiece(p))}`, 'Un autre prix'] }, cleDeDecision: `prix-confirme:${a.id}` }),
         manque: surete.sur ? [] : ['un prix sûr'],
       });
       continue;
@@ -505,11 +513,11 @@ export function dossiersDuBureau(f: FaitsDuBureau): DossierDEncaissement[] {
       });
       continue;
     }
-    if (paiement.etat === 'trop-percu') {
+    if (paiement.etat === 'trop-percu' && !tranchees.has(`trop-percu:${a.id}`)) {
       out.push({
         ...base, etats, boite: 'arbitrage', priorite: priorite(age, 0), argentXof: 0,
         probleme: 'Plus reçu que facturé', trouve: [`${francsDits(totalDeLaPiece(p))} facturés, ${francsDits(versementsDeLaPiece(p).reduce((s, v) => s + (Number(v.amountXof) || 0), 0))} reçus`],
-        proposition: 'Un pourboire mal rangé, ou un avoir à poser : la direction dit.', decision: { genre: 'trancher', dit: 'Pourboire, avoir, ou erreur ?' }, manque: [],
+        proposition: 'Un pourboire mal rangé, ou un avoir à poser : la direction dit.', decision: { genre: 'trancher', dit: 'Pourboire, avoir, ou erreur ?' }, cleDeDecision: `trop-percu:${a.id}`, manque: [],
       });
       continue;
     }
@@ -684,3 +692,55 @@ export function gesteDuBureauToujoursValable(g: GesteDuBureau, f: FaitsDuBureau)
     && (g.genre !== 'relier-la-piece' || (d.gesteSur.genre === 'relier-la-piece' && d.gesteSur.pieceId === g.pieceId)));
 }
 /* ⟨/bureau-d-opale⟩ */
+
+/* ── LES BOÎTES DANS « À TRAITER » (Aujourd'hui) ───────────────────────── */
+
+/** Les boîtes qui appellent une main : pas « fait », et pas « solde à
+    recouvrer » (les restes dus ont déjà leur ligne « Faire le point »). */
+export const BOITES_A_TRAITER: readonly Boite[] = ['pret', 'arbitrage', 'attend', 'a-verifier', 'a-transmettre'];
+
+const VERBE_DE_LA_BOITE: Record<Boite, (n: number) => string> = {
+  fait: () => '',
+  pret: (n) => (n > 1 ? `Valider ${n} dossiers prêts` : 'Valider 1 dossier prêt'),
+  arbitrage: (n) => (n > 1 ? `Trancher ${n} arbitrages` : 'Trancher 1 arbitrage'),
+  attend: (n) => (n > 1 ? `${n} dossiers attendent une réponse` : '1 dossier attend une réponse'),
+  'a-verifier': (n) => (n > 1 ? `Vérifier ${n} paiements déclarés` : 'Vérifier 1 paiement déclaré'),
+  'a-transmettre': (n) => (n > 1 ? `Autoriser ${n} papiers à transmettre` : 'Autoriser 1 papier à transmettre'),
+  'a-recouvrer': () => '',
+};
+
+/** UNE LIGNE PAR BOÎTE, pas une par dossier (choix O01 : « une boîte dans
+    À traiter et dans La journée ») : un dossier a souvent déjà sa ligne
+    cliente (« Clore le rendez-vous », « Faire le point », « Vérifier le
+    paiement ») ; la boîte groupe sans doubler. De l'argent : pour qui voit les
+    prix. Son échéance est la fin du jour du dossier le plus ancien, pour que
+    le retard se dise ; son geste ouvre le bureau sur cette boîte. */
+export function actionsDuBureau(dossiers: readonly DossierDEncaissement[], o?: { francs?: (xof: number) => string; vers?: (boite: Boite) => string }): Action[] {
+  const francs = o?.francs ?? francsDits;
+  const vers = o?.vers ?? ((b: Boite) => `/la-journee?bureau=${b}`);
+  const out: Action[] = [];
+  for (const b of BOITES_A_TRAITER) {
+    const siens = dossiers.filter((d) => d.boite === b);
+    if (!siens.length) continue;
+    const plusAncien = siens.reduce((m, d) => (d.jour < m ? d.jour : m), siens[0].jour);
+    const argent = siens.reduce((s, d) => s + d.argentXof, 0);
+    const detail = [BOITES.find((x) => x.k === b)?.dit ?? '', argent > 0 ? francs(argent) : ''].filter(Boolean).join(' · ');
+    out.push({
+      cle: `bureau:${b}`, sorte: 'encaissement', nom: 'Le bureau d’Opale',
+      quoi: VERBE_DE_LA_BOITE[b](siens.length), detail,
+      echeance: finDeJournee(`${plusAncien}T11:00:00.000Z`), depuis: `${plusAncien}T11:00:00.000Z`,
+      geste: { libelle: 'Ouvrir le bureau', vers: vers(b) },
+    });
+  }
+  return out;
+}
+
+/* ── LE JOURNAL DU BUREAU, SON MÉNAGE ──────────────────────────────────── */
+
+/** Les lignes du journal qui valent encore : celles de l'horizon (120 jours
+    sans réglage). Le reste tombe au passage, comme les « C'est fait ». */
+export function faitsAGarderDuBureau<F extends { le: string }>(faits: readonly F[], maintenantMs: number, horizonJours = HORIZON_PAR_DEFAUT_JOURS): F[] {
+  const limite = maintenantMs - horizonJours * 86_400_000;
+  return faits.filter((x) => { const t = Date.parse(x.le); return Number.isFinite(t) && t >= limite; });
+}
+/* ⟨/bureau-d-opale-trone⟩ */

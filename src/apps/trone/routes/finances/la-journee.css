@@ -64,3 +64,6 @@
   .lj-etat { grid-column: 2; justify-self: start; }
   .lj-verdict { font-size: 22px; }
 }
+
+/* Le bureau d'Opale (25 décembre 2026) : au-dessus de la clôture de Grenat, tous les dossiers ouverts sur l'horizon. */
+.lj-bureau { margin-bottom: 24px; }

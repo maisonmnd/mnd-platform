@@ -24,6 +24,7 @@ import { RdvModal } from '../clients/_shared';
 import { EnDirect } from '../clients/EnDirect';
 import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
 import { useLaMaisonATraiter } from './useLaMaisonATraiter';
+import { BureauDOpale } from '../finances/BureauDOpale';
 import './aujourdhui.css';
 
 /* ══ AUJOURD'HUI · 1er décembre 2026 ═══════════════════════════════════════
@@ -328,6 +329,14 @@ export default function Aujourdhui() {
               </div>
             )}
         </section>
+
+        {/* LE BUREAU D'OPALE (25 décembre 2026, choix O01) : sous la journée,
+            pour qui voit les prix ; la même prise que la boîte d'« À traiter ». */}
+        {prix && (
+          <section className="tra-auj__zone tra-auj__bureau-zone" aria-label="Le bureau d’Opale" data-auj="bureau" hidden={!journeeVisible}>
+            <BureauDOpale compact />
+          </section>
+        )}
 
         {laMaison && (
           <>

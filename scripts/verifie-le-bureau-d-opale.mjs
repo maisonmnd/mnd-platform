@@ -48,6 +48,11 @@ const PANNES = [
   ['la collecte rangee seule', PUR, "      proposition: candidates.length === 1 ? `Ranger sur ${candidates[0].number ?? candidates[0].id} (votre oui : un paiement ne se rapproche jamais seul).`", "      proposition: candidates.length === 1 ? `Ranger sur ${candidates[0].number ?? candidates[0].id}.`"],
   ['un devis dont le rendez-vous existe ressort', PUR, '    if (aSonRdv || rdvParDevis) continue;\n', ''],
   ['le rapport nomme mal les boites', PUR, "  if (c.arbitrage.n) morceaux.push(nombreDit(c.arbitrage.n, 'arbitrage', 'arbitrages'));\n", ''],
+  ['le prix confirme par la direction ne vaut rien', PUR, "      const surete = tranchees.has(`prix-confirme:${a.id}`) ? { sur: true, pourquoi: ['Prix confirmé par la direction'] } : prixEstSur(a, fiche);\n      const argent = a.prixXof ?? recu;", "      const surete = prixEstSur(a, fiche);\n      const argent = a.prixXof ?? recu;"],
+  ['le solde a recouvrer fait une ligne de plus', PUR, "export const BOITES_A_TRAITER: readonly Boite[] = ['pret', 'arbitrage', 'attend', 'a-verifier', 'a-transmettre'];", "export const BOITES_A_TRAITER: readonly Boite[] = ['pret', 'arbitrage', 'attend', 'a-verifier', 'a-transmettre', 'a-recouvrer'];"],
+  ['la ligne de la boite se range a la main', 'src/shared/actions-faites-pur.ts', "a.sorte !== 'rendez-vous' && a.sorte !== 'demande' && a.sorte !== 'encaissement'", "a.sorte !== 'rendez-vous' && a.sorte !== 'demande'"],
+  ['la boite n est plus de l argent', 'src/shared/aujourdhui-pur.ts', "a.sorte === 'point' || a.sorte === 'encaissement'", "a.sorte === 'point'"],
+  ['le trop percu tranche revient', PUR, "    if (paiement.etat === 'trop-percu' && !tranchees.has(`trop-percu:${a.id}`)) {", "    if (paiement.etat === 'trop-percu') {"],
   ['un geste relu vaut toujours', PUR, "  return dossiersDuBureau(f).some((d) => d.gesteSur?.cle === g.cle && d.gesteSur.genre === g.genre", '  return true || dossiersDuBureau(f).some((d) => d.gesteSur?.cle === g.cle && d.gesteSur.genre === g.genre'],
 ];
 

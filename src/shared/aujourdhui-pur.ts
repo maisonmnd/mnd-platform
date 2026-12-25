@@ -695,8 +695,8 @@ export const cheminDe = (vers: string): string => {
   const p = vers.split('?')[0].split('#')[0];
   return p || '/';
 };
-/** Une ligne d'ARGENT : un reste dû. Les autres lignes ne disent aucun montant. */
-export const estDArgent = (a: Pick<Action, 'sorte'>): boolean => a.sorte === 'point';
+/** Une ligne d'ARGENT : un reste dû, ou une boîte du bureau d'Opale (25 décembre 2026). Les autres lignes ne disent aucun montant. */
+export const estDArgent = (a: Pick<Action, 'sorte'>): boolean => a.sorte === 'point' || a.sorte === 'encaissement';
 
 /** CE QU'UNE PERSONNE VOIT (C01) : une ligne d'argent ne paraît qu'à qui voit
     les prix (`voitLesPrix`) ; une ligne dont le geste mène à un écran fermé
@@ -785,7 +785,7 @@ export function filtreDe(a: Pick<Action, 'sorte' | 'cle'>): Exclude<FiltreDuJour
   switch (a.sorte) {
     case 'message': return 'messages';
     case 'demande': case 'relance': return 'demandes';
-    case 'point': case 'rendez-vous': return 'paiements';
+    case 'point': case 'rendez-vous': case 'encaissement': return 'paiements';
     default: return a.cle.startsWith('devis:') || a.cle.startsWith('confirmer:') ? 'demandes' : 'relances';
   }
 }

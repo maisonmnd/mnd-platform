@@ -1,0 +1,205 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { toast } from '../../../../ds/components';
+import { demandeUnTexte } from '../../../../ds/demande';
+import { useBranch } from '../../../../shared/branches';
+import { fmtMoney } from '../../../../shared/currency';
+import { useClients } from '../../../../shared/clients';
+import { VERS } from '../../../../shared/prochaine-action-pur';
+import { BOITES, dossiersAValiderEnGroupe, type Boite, type DossierDEncaissement } from '../../../../shared/bureau-d-opale-pur';
+import { useEstDirection } from '../_vie';
+import { peutVoir } from '../index';
+import { useStaff } from '../../../../shared/auth';
+import { useStore } from '../../../../shared/store';
+import { staffAccessStore } from '../equipe/data';
+import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
+import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
+import { useLeBureauDOpale } from './useLeBureauDOpale';
+import { useGestesDuBureau, type ResultatDuGeste } from './useGestesDuBureau';
+import './bureau-d-opale.css';
+
+/* ══ LE BUREAU D'OPALE · LE PANNEAU — 25 décembre 2026 ════════════════════
+   Le même panneau dans Aujourd'hui (à droite, sous La journée, pour qui voit
+   les prix), dans La journée et dans la Caisse (`compact`). Sept boîtes en
+   chips, les dossiers de la boîte ouverte en cartes : le jour, la cliente,
+   le problème, ce qu'Opale a trouvé, ce qu'elle a fait, ce qu'elle propose,
+   et le geste qui va avec (un seul plein : « Valider »). « Valider les N
+   prêts » passe chaque dossier un à un et dit le résultat de chacun. Une
+   clôture ne ferme rien ici : un dossier ouvert reste ouvert jusqu'à ce que
+   ses sept états soient en ordre. Aucun nom de cliente dans le rapport. */
+
+const BADGE: Record<Boite, string> = { fait: 'ok', pret: 'cuivre', arbitrage: 'ko', attend: 'doux', 'a-verifier': 'ko', 'a-transmettre': 'cuivre', 'a-recouvrer': 'doux' };
+const CARTES_VISIBLES = 8;
+
+const jourCourt = (iso: string): string => {
+  const d = new Date(`${iso}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '');
+};
+
+export function BureauDOpale({ compact = false, boiteOuverte }: { compact?: boolean; boiteOuverte?: Boite }) {
+  const navigate = useNavigate();
+  const { currency } = useBranch();
+  const moi = useStaff();
+  const [accesTous] = useStore(staffAccessStore);
+  const peut = (chemin: string) => peutVoir(moi?.role, chemin, accesTous[moi?.user_id ?? ''] ?? {});
+  const direction = useEstDirection();
+  const encaisse = usePeutEncaisser();
+  const peutValider = direction || encaisse;
+  const [clients] = useClients();
+  const nomDe = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients]);
+  const { dossiers, comptes, faits, rapport } = useLeBureauDOpale();
+  const { applique, valideEnGroupe, trancheLeDossier, souverain } = useGestesDuBureau();
+
+  const ouverts = useMemo(() => dossiers.filter((d) => d.boite !== 'fait'), [dossiers]);
+  const premiereBoite = (): Boite => boiteOuverte ?? (comptes.find((c) => c.boite !== 'fait' && c.n > 0)?.boite ?? 'pret');
+  const [boite, setBoite] = useState<Boite>(premiereBoite);
+  useEffect(() => { if (boiteOuverte) setBoite(boiteOuverte); }, [boiteOuverte]);
+  const siens = useMemo(() => ouverts.filter((d) => d.boite === boite), [ouverts, boite]);
+  const [toutVoir, setToutVoir] = useState(false);
+  useEffect(() => { setToutVoir(false); }, [boite]);
+  const montres = toutVoir || compact ? siens.slice(0, compact ? 4 : siens.length) : siens.slice(0, CARTES_VISIBLES);
+  const prets = dossiersAValiderEnGroupe(dossiers).filter((d) => !(d.gesteSur?.genre === 'envoyer-le-papier' && d.gesteSur.papier === 'facture' && !souverain));
+  const [enCours, setEnCours] = useState(false);
+  const [resultats, setResultats] = useState<ResultatDuGeste[] | null>(null);
+  const francs = (xof: number) => fmtMoney(xof, currency);
+
+  const valideUn = async (d: DossierDEncaissement) => {
+    if (!peutValider) { toast('Valider un dossier demande d’ouvrir la Caisse.'); return; }
+    setEnCours(true);
+    try { setResultats([await applique(d, faits)]); } finally { setEnCours(false); }
+  };
+  const valideTout = async () => {
+    if (!peutValider || !prets.length) return;
+    setEnCours(true);
+    try { setResultats(await valideEnGroupe(prets, faits)); } finally { setEnCours(false); }
+  };
+  const tranche = async (d: DossierDEncaissement) => {
+    if (!direction) { toast('La direction seule tranche.'); return; }
+    if (!d.cleDeDecision) { toast('Ce dossier se règle sur sa pièce.'); return; }
+    const mot = await demandeUnTexte({
+      quoi: 'Le bureau d’Opale', titre: d.decision?.dit ?? 'Trancher ?', dit: `${d.probleme}. ${d.trouve.join(' ; ')}`,
+      etiquette: 'Votre décision, en une phrase', gabarit: 'La facture a raison : le Carnet est à corriger.',
+      accepter: 'Trancher', refuser: 'Laisser ouvert',
+    });
+    if (mot === null) return;
+    trancheLeDossier(d.cleDeDecision, mot, d.reference);
+    setResultats([{ reference: d.reference, ok: true, dit: `Tranché : « ${mot} ».` }]);
+  };
+  const confirmeLePrix = (d: DossierDEncaissement) => {
+    if (!direction) { toast('La direction seule confirme un prix.'); return; }
+    if (!d.cleDeDecision) return;
+    trancheLeDossier(d.cleDeDecision, d.decision?.genre === 'prix' ? d.decision.options[0] : 'Prix confirmé', d.reference);
+    setResultats([{ reference: d.reference, ok: true, dit: 'Prix confirmé : le dossier passe « prêt », Opale émet la facture sur votre « Valider ».' }]);
+  };
+  const ouvre = (d: DossierDEncaissement) => {
+    if (d.genre === 'collecte') { navigate(d.rdvId ? adresseDeLaVente({ rdv: d.rdvId, collecte: d.reference.slice('enc:collecte:'.length) }) : '/mtn'); return; }
+    if (d.pieceId) { navigate(`/factures?id=${d.pieceId}`); return; }
+    if (d.rdvId) navigate(VERS.rendezVous(d.rdvId));
+  };
+
+  const gestes = (d: DossierDEncaissement) => {
+    const voirLaPiece = d.pieceId ? <button type="button" className="bo__btn" onClick={() => ouvre(d)}>{d.genre === 'devis' ? 'Ouvrir le devis' : 'Ouvrir la facture'}</button> : null;
+    const voirLeRdv = d.rdvId ? <button type="button" className="bo__btn" onClick={() => navigate(VERS.rendezVous(d.rdvId!))}>Voir le rendez-vous</button> : null;
+    switch (d.boite) {
+      case 'pret': {
+        const factureSansDroit = d.gesteSur?.genre === 'envoyer-le-papier' && d.gesteSur.papier === 'facture' && !souverain;
+        return (<>
+          {d.gesteSur && !factureSansDroit && peutValider && <button type="button" className="bo__btn bo__btn--plein" disabled={enCours} data-bo="valider" onClick={() => void valideUn(d)}>Valider</button>}
+          {voirLaPiece ?? voirLeRdv}
+        </>);
+      }
+      case 'arbitrage':
+        return (<>
+          {d.decision?.genre === 'prix' && direction && d.cleDeDecision && <button type="button" className="bo__btn bo__btn--plein" data-bo="confirmer-le-prix" onClick={() => confirmeLePrix(d)}>{d.decision.options[0]}</button>}
+          {d.decision?.genre === 'prix' && voirLeRdv && <span className="bo__ou">{voirLeRdv}</span>}
+          {d.decision?.genre !== 'prix' && direction && d.cleDeDecision && <button type="button" className="bo__btn" data-bo="trancher" onClick={() => void tranche(d)}>Trancher</button>}
+          {d.decision?.genre !== 'prix' && (voirLaPiece ?? voirLeRdv)}
+        </>);
+      case 'attend':
+        return (<>
+          {d.gesteSur?.genre === 'demander-a-l-equipe' && peutValider && <button type="button" className="bo__btn" data-bo="demander" onClick={() => void valideUn(d)}>Demander à l’équipe</button>}
+          {voirLaPiece ?? voirLeRdv}
+        </>);
+      case 'a-verifier':
+        return d.genre === 'collecte'
+          ? <button type="button" className="bo__btn" data-bo="ranger" onClick={() => ouvre(d)}>{d.rdvId ? 'Ranger sur sa séance' : 'Voir les collectes MTN'}</button>
+          : voirLaPiece;
+      case 'a-transmettre':
+        return (<>
+          {d.gesteSur && souverain && <button type="button" className="bo__btn bo__btn--plein" disabled={enCours} data-bo="envoyer" onClick={() => void valideUn(d)}>{d.gesteSur.genre === 'envoyer-le-papier' && d.gesteSur.papier === 'recu' ? 'Envoyer le reçu' : 'Envoyer la facture'}</button>}
+          {voirLaPiece}
+        </>);
+      case 'a-recouvrer':
+        return (<>
+          {d.clientId && peut('/point') && <button type="button" className="bo__btn" onClick={() => navigate(`/point?client=${encodeURIComponent(d.clientId!)}`)}>Faire le point</button>}
+          {voirLaPiece}
+        </>);
+      default: return null;
+    }
+  };
+
+  return (
+    <section className={`bo${compact ? ' bo--compact' : ''}`} data-bo="bureau" aria-label="Le bureau d’Opale">
+      <header className="bo__tete">
+        <div className="bo__titres">
+          <span className="bo__sur">Opale · les encaissements</span>
+          <p className="bo__rapport" data-bo="rapport">{rapport}</p>
+        </div>
+        {prets.length > 0 && peutValider && (
+          <button type="button" className="bo__btn bo__btn--plein" disabled={enCours} data-bo="valider-tout" onClick={() => void valideTout()}>
+            {prets.length === 1 ? 'Valider le dossier prêt' : `Valider les ${prets.length} prêts`}
+          </button>
+        )}
+      </header>
+
+      <div className="bo__boites" role="group" aria-label="Les boîtes" data-bo="boites">
+        {BOITES.filter((b) => b.k !== 'fait').map((b) => {
+          const c = comptes.find((x) => x.boite === b.k);
+          return (
+            <button key={b.k} type="button" aria-pressed={boite === b.k} className={`bo__boite est-${BADGE[b.k]}`} title={b.dit} data-bo-boite={b.k} onClick={() => setBoite(b.k)}>
+              <span>{b.nom}</span><b>{c?.n ?? 0}</b>
+            </button>
+          );
+        })}
+      </div>
+
+      {resultats && (
+        <div className="bo__resultats" role="status" data-bo="resultats">
+          {resultats.map((r) => <p key={r.reference} className={r.ok ? 'ok' : 'ko'}>{r.dit}</p>)}
+          <button type="button" className="bo__lien" onClick={() => setResultats(null)}>Fermer</button>
+        </div>
+      )}
+
+      {siens.length === 0
+        ? <p className="bo__rien">{BOITES.find((b) => b.k === boite)?.dit} : rien dans cette boîte.</p>
+        : (
+          <ul className="bo__liste">
+            {montres.map((d) => (
+              <li key={d.reference} className="bo__carte" data-bo-dossier={d.reference} data-bo-boite-du={d.boite}>
+                <span className="bo__jour">{jourCourt(d.jour)}{d.heure ? <small>{d.heure}</small> : null}</span>
+                <div className="bo__corps">
+                  <p className="bo__qui">
+                    {d.clientId && peut('/customers')
+                      ? <button type="button" className="bo__nom" onClick={() => navigate(VERS.fiche(d.clientId!))}>{nomDe.get(d.clientId) ?? 'Cliente'}</button>
+                      : <span className="bo__nom">{d.clientId ? nomDe.get(d.clientId) ?? 'Cliente' : d.genre === 'collecte' ? 'Payeuse à identifier' : 'Sans fiche'}</span>}
+                    <small>{[d.numero, d.libelle].filter(Boolean).join(' · ')}</small>
+                  </p>
+                  <p className="bo__probleme">{d.probleme}{d.argentXof > 0 ? <span className="bo__argent"> · {francs(d.argentXof)}</span> : null}</p>
+                  {!compact && d.trouve.length > 0 && <ul className="bo__trouve">{d.trouve.map((t, i) => <li key={i}>{t}</li>)}</ul>}
+                  {!compact && d.fait.length > 0 && <p className="bo__fait">Fait : {d.fait[d.fait.length - 1]}</p>}
+                  <p className="bo__proposition">{d.proposition}</p>
+                </div>
+                <span className={`bo__badge est-${BADGE[d.boite]}`}>{BOITES.find((b) => b.k === d.boite)?.nom}</span>
+                <span className="bo__gestes">{gestes(d)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      {!compact && siens.length > CARTES_VISIBLES && (
+        <button type="button" className="bo__lien" aria-expanded={toutVoir} onClick={() => setToutVoir((v) => !v)}>{toutVoir ? 'Replier' : `Voir les ${siens.length - CARTES_VISIBLES} autres`}</button>
+      )}
+      {compact && siens.length > 4 && <button type="button" className="bo__lien" onClick={() => navigate(`/la-journee?bureau=${boite}`)}>Voir les {siens.length - 4} autres à La journée</button>}
+    </section>
+  );
+}

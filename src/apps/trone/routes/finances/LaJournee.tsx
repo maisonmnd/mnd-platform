@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from '../../../../ds/components';
 import { demandeUnTexte } from '../../../../ds/demande';
 import { useBranch } from '../../../../shared/branches';
@@ -13,20 +13,21 @@ import { francsDits, idDuPapier, TYPE_DU_PAPIER, type ConstatDeDepense, type Ges
 import { decideLaDepense, momentDit, tranche } from '../../../../shared/cloture-du-jour';
 import { lignesDuCaissier, reglagesDuCaissier, type RdvDuCaissier } from '../../../../shared/le-caissier-pur';
 import { useSettings } from '../../../../shared/settings';
-import { invoiceTotal, invoicesStore, peutValider, useExpenses, useInvoices } from '../../../../shared/finance';
-import { versementsDejaRecus } from '../../../../shared/terminer-et-regler-pur';
-import { lArgentDejaRecu } from '../vente/encaissement-pur';
+import { invoicesStore, peutValider, useExpenses, useInvoices } from '../../../../shared/finance';
 import { useStore } from '../../../../shared/store';
 import { sameName } from '../../../../shared/text';
 import { envoisStore, staffAccessStore } from '../equipe/data';
-import { prixAFiger, tarifsDuRituel, useBranchAppointments, useServicesById } from '../clients/_shared';
+import { tarifsDuRituel, useBranchAppointments, useServicesById } from '../clients/_shared';
 import { useClotureDuJour } from './useClotureDuJour';
-import { factureAEnvoyer, honoreSansEncaisser } from '../clients/actions';
+import { honoreSansEncaisser } from '../clients/actions';
+import { ecrisLaFactureDuRendezVous } from './emettre-la-facture';
 import { adresseDeLaVente } from '../vente/caisse/adresse-de-la-caisse-pur';
 import { usePeutEncaisser } from '../vente/caisse/usePeutEncaisser';
 import { useEnvoiDeLaPiece } from '../vente/envoi-de-la-piece';
 import { JournalDeCaisse } from './JournalDeCaisse';
 import { ARangerCeSoir } from './ARangerCeSoir';
+import { BureauDOpale } from './BureauDOpale';
+import type { Boite } from '../../../../shared/bureau-d-opale-pur';
 import { todayISO } from './_shared';
 import { demandeLeMotif, ecrisLeMotif, motifsAuComptoir } from '../clients/pourquoi-annuler';
 import { metsAReprogrammer } from '../clients/a-reprogrammer';
@@ -86,6 +87,9 @@ export default function LaJournee() {
   const moi = me?.name?.trim() || 'La direction';
   const aujourdhui = todayISO();
   const [jour, setJour] = useState(() => jourPropose(new Date()));
+  const [adresse] = useSearchParams();
+  const BOITES_CONNUES: readonly string[] = ['pret', 'arbitrage', 'attend', 'a-verifier', 'a-transmettre', 'a-recouvrer'];
+  const boiteDemandee = (BOITES_CONNUES.includes(adresse.get('bureau') ?? '') ? adresse.get('bureau') : undefined) as Boite | undefined;
 
   /** Le papier de cette pièce ne part pas : sa ligne de salle, écartée par une main. */
   const nePasEnvoyer = (g: Extract<GesteSur, { genre: 'envoyer-le-papier' }>) => {
@@ -263,27 +267,16 @@ export default function LaJournee() {
     if (!souverain) { toast('La direction seule autorise l’envoi d’une facture.'); return; }
     void envoiDeLaPiece.aRegler(pieceId, jourDuRituel, { memePasse: true });
   };
+  /* L'écriture vit dans `emettre-la-facture.ts` (25 décembre 2026) : la même que le bureau d'Opale. */
   const envoieSaFacture = (rdvId: string) => {
     if (!souverain) { toast('La direction seule autorise l’envoi d’une facture.'); return; }
     const a = rdvDe(rdvId);
     if (!a) return;
     const deja = invoicesStore.get().find((p) => p.apptId === a.id && p.kind === 'facture' && p.status !== 'payée');
     if (deja) { envoieLaPiece(deja.id, a.date); return; }
-    appointmentsStore.set((prev) => prev.map((x) => (x.id === a.id ? { ...x, ...prixAFiger(x, byId) } : x)));
-    const frais = appointmentsStore.get().find((x) => x.id === a.id) ?? a;
-    const tarifs = tarifsDuRituel(frais, {
-      client: clients.find((c) => c.id === frais.clientId), bands, sets, cats: categories, byId, tousServices: services, produits,
-    });
-    const r = factureAEnvoyer(frais, byId, frais.branchId, tarifs.prixPlein, tarifs.gesteDe);
+    const r = ecrisLaFactureDuRendezVous(a, { byId, clients, bands, sets, categories, services, produits });
     if (!r.ok) { toast(`Sa facture n’a pas pu s’écrire (${r.erreur}) : encaissez-la au comptoir.`); return; }
-    if (!r.deja) {
-      const dejaRecu = versementsDejaRecus({ rdvId: frais.id, totalXof: invoiceTotal(r.inv), dejaRecu: lArgentDejaRecu(frais, frais.date) });
-      if (dejaRecu.length > 0) {
-        const dejaXof = dejaRecu.reduce((t, v) => t + v.amountXof, 0);
-        invoicesStore.set((prev) => prev.map((i) => (i.id === r.inv.id ? { ...i, payments: [...(i.payments ?? []), ...dejaRecu], depositCreditXof: (i.depositCreditXof ?? 0) + dejaXof } : i)));
-      }
-    }
-    envoieLaPiece(r.inv.id, frais.date);
+    envoieLaPiece(r.inv.id, a.date);
   };
   /* Les factures que Grenat montre « à autoriser » (règle 4), hors celles des rituels que le caissier suit déjà. */
   const suivisParLeCaissier = new Set(lignesCaissier.map((l) => l.rdvId));
@@ -306,6 +299,13 @@ export default function LaJournee() {
         <div className="trv-sec-label trv-sec-label--copper">Finances · La journée · {jourDit}</div>
         <h2 className="lj-titre">La journée.</h2>
         <p className="lj-sous">La clôture de Grenat en haut, la caisse du jour en bas. Grenat relit chaque rendez-vous et chaque facture aux heures réglées, et les dépenses du jour à la dernière ; ce qui est sûr, il le termine ; le reste attend votre geste.</p>
+      </div>
+
+      {/* LE BUREAU D'OPALE (25 décembre 2026) : tous les dossiers d'encaissement
+          ouverts, sur l'horizon, quel que soit le jour affiché en dessous ;
+          `?bureau=<boîte>` l'ouvre sur cette boîte (depuis Aujourd'hui). */}
+      <div className="lj-bureau" data-lj="bureau">
+        <BureauDOpale boiteOuverte={boiteDemandee} />
       </div>
 
       <section className="lj-carte" aria-label="La clôture de Grenat" data-lj="cloture">

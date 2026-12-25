@@ -1,0 +1,126 @@
+import { useBranch } from '../../../../shared/branches';
+import { useStaff as useMaTete } from '../../../../shared/auth';
+import { appointmentsStore } from '../../../../shared/agenda';
+import { useCategories, useProducts, useServices } from '../../../../shared/catalog';
+import { useClients } from '../../../../shared/clients';
+import { useBandSets, useModelBands } from '../../../../shared/pricing';
+import { invoicesStore, invoiceTotal } from '../../../../shared/finance';
+import { francsDits, totalDeLaPiece, versementsDeLaPiece } from '../../../../shared/cloture-du-jour-pur';
+import { tranche } from '../../../../shared/cloture-du-jour';
+import { dossiersAValiderEnGroupe, gesteDuBureauToujoursValable, type DossierDEncaissement, type FaitsDuBureau, type GesteDuBureau } from '../../../../shared/bureau-d-opale-pur';
+import { demandeALEquipe, noteLeFaitDuBureau } from '../../../../shared/bureau-d-opale';
+import { useServicesById } from '../clients/_shared';
+import { useEnvoiDeLaPiece } from '../vente/envoi-de-la-piece';
+import { ecrisLaFactureDuRendezVous, termineLeBrouillon } from './emettre-la-facture';
+
+/* ══ LES GESTES DU BUREAU D'OPALE, AU TRÔNE — 25 décembre 2026 ════════════
+   Un dossier « prêt » porte un geste sûr ; la direction (ou qui ouvre la
+   Caisse) le valide d'un toucher, un à un ou en lot. CHAQUE GESTE :
+   · se relit juste avant d'écrire, sur les faits frais (`gesteDuBureauToujoursValable`) ;
+   · passe par L'ÉCRITURE DE TOUJOURS, idempotente (la facture de « Terminer
+     la séance », le reçu et la facture par la salle d'attente avec leur clé
+     d'unicité, l'honneur posé comme Grenat le pose) ;
+   · se note au journal du bureau, par référence, sans nom de cliente.
+   Un résultat par dossier, jamais « tout est fait » : ce qui a échoué dit pourquoi.
+   LA RÈGLE DU 14 NOVEMBRE tient ici aussi : une facture non réglée ne part
+   que par la main de la direction (`souverain`). */
+
+export type ResultatDuGeste = { reference: string; ok: boolean; dit: string };
+
+export function useGestesDuBureau() {
+  const { branch } = useBranch();
+  const me = useMaTete();
+  const souverain = me?.role === 'souverain';
+  const moi = me?.name?.trim() || 'La direction';
+  const byId = useServicesById();
+  const [clients] = useClients();
+  const [categories] = useCategories();
+  const [bands] = useModelBands();
+  const [sets] = useBandSets();
+  const [services] = useServices();
+  const [produits] = useProducts();
+  const envoiDeLaPiece = useEnvoiDeLaPiece();
+
+  const jourDuDernierVersement = (pieceId: string): string | undefined => {
+    const p = invoicesStore.get().find((i) => i.id === pieceId);
+    if (!p) return undefined;
+    const dates = versementsDeLaPiece(p as never).map((v) => (v.date ?? '').slice(0, 10)).filter(Boolean).sort();
+    return dates[dates.length - 1] ?? p.date;
+  };
+
+  /** Un geste, relu puis écrit. */
+  const applique = async (d: DossierDEncaissement, faitsFrais: FaitsDuBureau): Promise<ResultatDuGeste> => {
+    const g: GesteDuBureau | undefined = d.gesteSur;
+    if (!g) return { reference: d.reference, ok: false, dit: 'Rien à faire seul sur ce dossier.' };
+    if (!gesteDuBureauToujoursValable(g, faitsFrais)) return { reference: d.reference, ok: false, dit: 'Relu à l’instant : les faits ont changé, le geste ne vaut plus.' };
+    const le = new Date().toISOString();
+    switch (g.genre) {
+      case 'passer-honore': {
+        const a = appointmentsStore.get().find((x) => x.id === g.rdvId);
+        if (!a) return { reference: d.reference, ok: false, dit: 'Le rendez-vous n’est plus au Carnet.' };
+        if (a.status !== 'honoré') appointmentsStore.set((prev) => prev.map((x) => (x.id === g.rdvId && x.status !== 'honoré' ? { ...x, status: 'honoré', honoreParGrenat: { le, moment: 'bureau' } } : x)));
+        noteLeFaitDuBureau(d.reference, 'Passé honoré (réglé en entier).', moi);
+        return { reference: d.reference, ok: true, dit: 'Passé honoré.' };
+      }
+      case 'relier-la-piece': {
+        appointmentsStore.set((prev) => prev.map((x) => (x.id === g.rdvId && x.invoiceId !== g.pieceId ? { ...x, invoiceId: g.pieceId } : x)));
+        invoicesStore.set((prev) => prev.map((i) => (i.id === g.pieceId && i.apptId !== g.rdvId ? { ...i, apptId: g.rdvId } : i)));
+        noteLeFaitDuBureau(d.reference, `Facture ${d.numero ?? g.pieceId} reliée au rendez-vous.`, moi);
+        return { reference: d.reference, ok: true, dit: `${d.numero ?? 'La facture'} reliée au rendez-vous.` };
+      }
+      case 'emettre-la-facture': {
+        /* Un brouillon au prix sûr se termine ; sans pièce, la facture de « Terminer la séance » s'écrit. */
+        if (d.pieceId && termineLeBrouillon(d.pieceId)) {
+          noteLeFaitDuBureau(d.reference, `Brouillon ${d.numero ?? d.pieceId} terminé : facture émise à ${francsDits(g.montantXof)}.`, moi);
+          return { reference: d.reference, ok: true, dit: `${d.numero ?? 'Le brouillon'} est une facture émise.` };
+        }
+        const a = appointmentsStore.get().find((x) => x.id === g.rdvId);
+        if (!a) return { reference: d.reference, ok: false, dit: 'Le rendez-vous n’est plus au Carnet.' };
+        const r = ecrisLaFactureDuRendezVous(a, { byId, clients, bands, sets, categories, services, produits });
+        if (!r.ok) return { reference: d.reference, ok: false, dit: `Sa facture n’a pas pu s’écrire (${r.erreur}).` };
+        const total = invoiceTotal(r.inv);
+        if (total !== g.montantXof) {
+          /* Le prix écrit n'est pas celui relu : la pièce existe, la direction le saura. */
+          noteLeFaitDuBureau(d.reference, `Facture ${r.inv.number} ${r.deja ? 'déjà écrite' : 'émise'} à ${francsDits(total)} (le bureau lisait ${francsDits(g.montantXof)}).`, moi);
+          return { reference: d.reference, ok: true, dit: `Facture ${r.inv.number} à ${francsDits(total)}, et non ${francsDits(g.montantXof)} : à relire.` };
+        }
+        noteLeFaitDuBureau(d.reference, `Facture ${r.inv.number} ${r.deja ? 'déjà écrite' : 'émise'} à ${francsDits(total)}.`, moi);
+        return { reference: d.reference, ok: true, dit: r.deja ? `Facture ${r.inv.number} existait déjà.` : `Facture ${r.inv.number} émise à ${francsDits(total)}.` };
+      }
+      case 'envoyer-le-papier': {
+        const p = invoicesStore.get().find((i) => i.id === g.pieceId);
+        if (!p) return { reference: d.reference, ok: false, dit: 'La pièce n’existe plus.' };
+        if (g.papier === 'facture') {
+          if (!souverain) return { reference: d.reference, ok: false, dit: 'Une facture non réglée ne part que par la direction (règle du 14 novembre).' };
+          await envoiDeLaPiece.aRegler(g.pieceId, p.date, { memePasse: true });
+          noteLeFaitDuBureau(d.reference, `Facture ${p.number} envoyée sur le oui de la direction.`, moi);
+          return { reference: d.reference, ok: true, dit: `Facture ${p.number} : envoi demandé.` };
+        }
+        const jourDuPaiement = jourDuDernierVersement(g.pieceId) ?? p.date;
+        await envoiDeLaPiece.apresReglement(g.pieceId, totalDeLaPiece(p as never), jourDuPaiement, p.date, { memePasse: true });
+        noteLeFaitDuBureau(d.reference, `Reçu ${p.number} envoyé.`, moi);
+        return { reference: d.reference, ok: true, dit: `Reçu ${p.number} : envoi demandé.` };
+      }
+      case 'demander-a-l-equipe': {
+        const neuve = demandeALEquipe(g.rdvId);
+        if (neuve) noteLeFaitDuBureau(d.reference, 'Question posée à l’équipe : ce rendez-vous a-t-il eu lieu ?', moi);
+        return { reference: d.reference, ok: true, dit: neuve ? 'Question notée : elle part à l’équipe par WhatsApp au prochain passage d’Opale.' : 'La question était déjà posée.' };
+      }
+    }
+  };
+
+  /** « Valider les N prêts » : chaque dossier, un à un, un résultat chacun. */
+  const valideEnGroupe = async (dossiers: readonly DossierDEncaissement[], faitsFrais: FaitsDuBureau): Promise<ResultatDuGeste[]> => {
+    const out: ResultatDuGeste[] = [];
+    for (const d of dossiersAValiderEnGroupe(dossiers)) out.push(await applique(d, faitsFrais));
+    return out;
+  };
+
+  /** Trancher un arbitrage : la clé du dossier, le mot de la direction. */
+  const trancheLeDossier = (cle: string, mot: string, reference: string) => {
+    tranche({ branchId: branch.id, cle, par: moi, mot });
+    noteLeFaitDuBureau(reference, `Tranché par la direction : « ${mot} ».`, moi);
+  };
+
+  return { applique, valideEnGroupe, trancheLeDossier, souverain };
+}

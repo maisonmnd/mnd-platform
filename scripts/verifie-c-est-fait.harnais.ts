@@ -106,7 +106,8 @@ dit('B9 la même ligne sans la marque fait son dossier (la marque, et elle seule
 
 const useActions = lis('src/apps/trone/prochaine-action/useActions.ts');
 vrai('C1 la liste commune (Aujourd’hui, Ce qui l’attend, la fiche, la pastille) retire les faites',
-  useActions.includes('sansLesFaites(appliqueLesPrises([...duJour, ...actionsDesDossiers(dossiers, maintenant)], prises, prisesDesBoites), faites, maintenant)')
+  /* ...duBureau : la boîte du bureau d'Opale (25 décembre 2026) entre par la même liste. */
+  useActions.includes('sansLesFaites(appliqueLesPrises([...duJour, ...actionsDesDossiers(dossiers, maintenant), ...duBureau], prises, prisesDesBoites), faites, maintenant)')
   && /prisesDesBoites, prises, faites, byId/.test(useActions));
 const doc = lis('src/shared/actions-faites.ts');
 vrai('C2 le document partagé mnd_actions_faites, et le ménage au passage',

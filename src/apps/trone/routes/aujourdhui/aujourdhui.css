@@ -15,9 +15,9 @@
 /* LES DEUX COLONNES : à gauche ce qu'il y a à traiter, à droite la journée puis la Maison. */
 .tra-auj__deux {
   display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 12px 20px; align-items: start; min-width: 0;
-  grid-template-areas: "tg tj" "prio journee" "chips journee" "liste journee" "ancien tm" ". maison";
+  grid-template-areas: "tg tj" "prio journee" "chips journee" "liste journee" "liste bureau" "ancien tm" ". maison";
 }
-.tra-auj__deux.sans-maison { grid-template-areas: "tg tj" "prio journee" "chips journee" "liste journee" "ancien journee"; }
+.tra-auj__deux.sans-maison { grid-template-areas: "tg tj" "prio journee" "chips journee" "liste journee" "liste bureau" "ancien bureau"; }
 .tra-auj__col-t { display: flex; align-items: baseline; gap: 10px; min-width: 0; min-height: 32px; }
 .tra-auj__col-t.est-gauche { grid-area: tg; }
 .tra-auj__col-t.est-droite { grid-area: tj; }
@@ -33,6 +33,7 @@
 .tra-auj__zone[data-auj="a-traiter"] { grid-area: liste; }
 .tra-auj__anciennes-zone { grid-area: ancien; }
 .tra-auj__journee { grid-area: journee; }
+.tra-auj__bureau-zone { grid-area: bureau; }
 .tra-auj__maison-zone { grid-area: maison; }
 .tra-auj__rien { margin: 0; font-size: 13.5px; color: var(--ink-soft); }
 
@@ -167,7 +168,7 @@ button.tra-auj__nom:hover { text-decoration: underline; text-decoration-color: v
   .tra-auj__titre { font-size: 34px; }
   .tra-auj__deux, .tra-auj__deux.sans-maison {
     grid-template-columns: minmax(0, 1fr); gap: 10px;
-    grid-template-areas: "tg" "prio" "tj" "journee" "chips" "liste" "ancien" "tm" "maison";
+    grid-template-areas: "tg" "prio" "tj" "journee" "bureau" "chips" "liste" "ancien" "tm" "maison";
   }
   .tra-auj__col-t.est-droite { margin-top: 4px; }
   .tra-auj__prio { grid-template-columns: minmax(0, 1fr); }
