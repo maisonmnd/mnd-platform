@@ -351,6 +351,28 @@ dit('au telephone, les blocs s empilent, la barre du pouce garde le bouton', (aw
   && (await evalue(`(() => { const t = document.querySelector('.trv-totalbar'); return !!t && getComputedStyle(t).position === 'fixed'; })()`)), String(await deborde()));
 await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
 await photo('caisse-telephone', 390, 844, true);
+
+/* ── 8. AU BUREAU, SANS DÉFILEMENT GLOBAL (25 décembre 2026, la caisse compacte) ──
+   À 1366 × 768 et à 1920 × 1080, la vente ouverte tient dans l'écran : le
+   lecteur de la page n'a rien à faire défiler, le ticket défile dans son
+   bloc, la barre du règlement colle au bas, aucun « Suivant », et les
+   pourcentages de remise de ligne ne sont pas affichés en permanence. */
+const defilementGlobal = () => evalue(`(() => { const c = document.querySelector('.tr-content'); return c ? c.scrollHeight - c.clientHeight : -1; })()`);
+/* Ce qui prend la hauteur, pour lire un échec : chaque enfant du lecteur, chaque bloc. */
+const mesures = () => evalue(`(() => { const h = (e) => Math.round(e.getBoundingClientRect().height); const inner = document.querySelector('.tr-content__inner'); const cs = inner ? getComputedStyle(inner) : null; return JSON.stringify({ lecteur: document.querySelector('.tr-content')?.clientHeight, inner: inner ? h(inner) : null, marges: cs ? [cs.paddingTop, cs.paddingBottom] : null, enfants: inner ? [...inner.children].map((e) => (e.className || e.tagName).toString().slice(0, 24) + ':' + h(e)) : [], vente: [...(document.querySelector('.trv-vente')?.children ?? [])].map((e) => (e.className || e.tagName).toString().slice(0, 24) + ':' + h(e)), blocs: [...document.querySelectorAll('.trv-vente__bloc')].map((e) => (e.id || e.querySelector('.trv-stk-bloc__t')?.textContent || '?') + ':' + h(e)) }); })()`);
+for (const [l, h] of [[1366, 768], [1920, 1080]]) {
+  await cdp('Emulation.setDeviceMetricsOverride', { width: l, height: h, deviceScaleFactor: 1, mobile: false });
+  await attend(700);
+  const trop = await defilementGlobal();
+  dit(`a ${l} x ${h}, la vente tient sans defilement global`, trop <= 0 && (await deborde()) === 0, `${trop} px de trop · ${await mesures()}`);
+  dit(`a ${l} x ${h}, le reglement colle au bas et un seul Net a payer se lit hors de la barre`,
+    (await evalue(`(() => { const p = document.querySelector('.trv-ticket__pied'); if (!p) return false; const r = p.getBoundingClientRect(); return getComputedStyle(p).position === 'sticky' && r.bottom <= window.innerHeight + 1 && r.bottom > window.innerHeight - 120; })()`))
+    && (await evalue(`document.querySelectorAll('.trv-net').length`)) === 0 && !(await evalue(`!!document.querySelector('[data-caisse^="vers-le-"]')`)));
+  dit(`a ${l} x ${h}, les taux de remise de ligne ne sont pas affiches en permanence`,
+    await evalue(`[...document.querySelectorAll('.trv-line__disc')].every((d) => getComputedStyle(d).display === 'none')`));
+  await photo(`caisse-bureau-${l}x${h}`, l, h, false);
+}
+await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
 console.log(ko === 0 ? '\nLa Caisse simplifiee tient : la journee, une vente en quatre blocs, le retour, les restes dus, Plus.' : `\n${ko} controle(s) en echec.`);
 

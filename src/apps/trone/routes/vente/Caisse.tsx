@@ -203,9 +203,10 @@ const todayIso = () => {
     trois temps repliés, un seul ouvert. Les quatre blocs d'une vente sont
     désormais visibles ENSEMBLE : presque un ticket sur deux porte une remise,
     elle se voit sans rien déplier. Le bloc garde son titre et son état ; son
-    résumé et sa bascule ne servent plus (les appelants les passent encore). */
+    résumé et sa bascule sont retirés (25 décembre 2026, la caisse compacte :
+    plus aucun « temps », plus aucun « Suivant », rien ne se replie). */
 function TempsDeLaCaisse({ titre, etat, fait, ancre, verrou, verrouDit, children }: {
-  titre: string; resume: string; etat: string; fait: boolean; ouvert: boolean; onBascule: () => void;
+  titre: string; etat: string; fait: boolean;
   /** Le bloc où « Suivant » mène (3 décembre 2026). */
   ancre?: string;
   /** LE TICKET VERROUILLÉ (V2) : sa pièce est émise pour le serveur, le bloc ne se touche plus. */
@@ -666,9 +667,9 @@ export default function Caisse() {
   /* ══ LA CAISSE FLUIDE — 24 octobre 2026 (maquette EUoSyHQd…) ══════════
      Trois temps (le ticket, les remises, comment elle paie), une seule
      case de recherche, ce qui est à encaisser maintenant en tête, la monnaie
-     rendue, et un écran qui dit que c'est encaissé. */
-  const [tempsOuvert, setTempsOuvert] = useState<'ticket' | 'remises' | 'paie' | ''>('ticket');
-  const bascule = (t: 'ticket' | 'remises' | 'paie') => setTempsOuvert((cur) => (cur === t ? '' : t));
+     rendue, et un écran qui dit que c'est encaissé.
+     Depuis le 25 décembre 2026 (la caisse compacte), plus aucun temps ne se
+     replie ni ne bascule : les blocs se voient ensemble, le règlement colle. */
   /* ══ LA CAISSE SIMPLIFIÉE — 1er décembre 2026 (maquette USxu8Cio…) ═══════
      La Caisse ouvre sur la journée ; une vente, les restes dus et « Plus »
      sont ses autres vues. Le catalogue complet ne s'ouvre qu'à la demande. */
@@ -1570,7 +1571,6 @@ export default function Caisse() {
     changeDeCliente(cliente);
     setChangeCliente(false);
     setRituelAPrendre(id);
-    setTempsOuvert('ticket');
   };
   useEffect(() => {
     if (!rituelAPrendre) return;
@@ -1606,7 +1606,6 @@ export default function Caisse() {
     setDonneStr('');
     setRecuHint(null);
     setWaHint(null);
-    setTempsOuvert('ticket');
     /* Après « Encaissé », on revient à la journée : la ligne passe à
        « Réglé », les trois chiffres bougent (1er décembre 2026). */
     setVue('jour');
@@ -4253,8 +4252,8 @@ export default function Caisse() {
               )}
               </fieldset>
             </section>
-            <TempsDeLaCaisse titre="Ce qu’elle prend" verrou={verrou || !!resteDePiece} verrouDit={resteDePiece ? 'la facture' : undefined} resume={lines.length ? `${posClient?.name ?? 'Sans fiche'} · ${lines.reduce((n, l) => n + l.qty, 0)} ligne${lines.reduce((n, l) => n + l.qty, 0) > 1 ? 's' : ''} · net ${fmtMoney(netXof, currency)}` : 'Une cliente, puis ce qu’elle règle'}
-              etat={genreV5 ? (verrouDitDuGenre(genre) ?? 'prêt') : !ticketVide ? 'prêt' : 'vide'} fait={!ticketVide} ouvert={tempsOuvert === 'ticket'} onBascule={() => bascule('ticket')}>
+            <TempsDeLaCaisse titre="Ce qu’elle prend" ancre="caisse-le-ticket" verrou={verrou || !!resteDePiece} verrouDit={resteDePiece ? 'la facture' : undefined}
+              etat={genreV5 ? (verrouDitDuGenre(genre) ?? 'prêt') : !ticketVide ? 'prêt' : 'vide'} fait={!ticketVide}>
               {/* La cliente et la longueur vivent désormais EN TÊTE d'écran
                   (trv-poshead) — le ticket commence au rituel du jour. */}
 
@@ -4520,8 +4519,11 @@ export default function Caisse() {
                       ) : (
                         <div style={{ fontFamily: 'var(--font-sans)', fontSize: 11.5, color: 'var(--ink-soft)', marginTop: 2 }}>
                           {fmtMoney(l.unit, currency)} · {l.kind === 'product' ? 'produit' : l.kind === 'formation' ? 'formation' : 'service'}
-                          {l.disc > 0 && <span style={{ color: 'var(--copper-700)' }}> · remise −{l.disc} %</span>}
-                          {l.discEff > l.disc && <span style={{ color: 'var(--copper-700)' }}> · remise gamme −{l.discEff} %</span>}
+                          {/* CE QUI BAISSE LE PRIX, EN FRANCS (25 décembre 2026, la caisse
+                              compacte) : la légende dit ce que la ligne rend, pas un
+                              pourcentage permanent ; les taux vivent dans le volet
+                              « Remise ligne », ouvert d'un toucher. */}
+                          {l.discEff > 0 && <span style={{ color: 'var(--copper-700)' }} data-caisse="remise-de-la-ligne"> · remise −{fmtMoney(Math.max(0, Math.round(l.unit * l.qty - l.netXof)), currency)}{l.discEff > l.disc ? ' (gamme)' : ''}</span>}
                         </div>
                       )}
                     </div>
@@ -4571,13 +4573,13 @@ export default function Caisse() {
               {(trouves.clientes.length > 0 || trouves.articles.length > 0) && (
                 <div className="trv-choix-liste">
                   {trouves.clientes.map((c) => (
-                    <button key={`c-${c.id}`} type="button" className="trv-choix" onClick={() => { changeDeCliente(c.id); setChangeCliente(false); setRecherche(''); setTempsOuvert('ticket'); }}>
+                    <button key={`c-${c.id}`} type="button" className="trv-choix" onClick={() => { changeDeCliente(c.id); setChangeCliente(false); setRecherche(''); }}>
                       <span><span className="trv-choix__genre">Cliente</span>{c.name}</span>
                     </button>
                   ))}
                   {trouves.articles.map(([cle, it]) => (
                     <button key={`a-${cle}`} type="button" className="trv-choix" disabled={!!rituelFige && it.kind !== 'product'} title={rituelFige && it.kind !== 'product' ? RAISON_DE_LA_GAMME_SEULE : undefined}
-                      onClick={() => { add(cle); setRecherche(''); setTempsOuvert('ticket'); }}>
+                      onClick={() => { add(cle); setRecherche(''); }}>
                       <span><span className="trv-choix__genre">{it.kind === 'product' ? 'Produit' : it.kind === 'formation' ? 'Formation' : 'Prestation'}</span>{nomEtEnClair(it.n, clairDe(cle))}</span>
                       <span className="trv-choix__montant">{it.mode === 'devis' ? 'sur devis' : it.mode === 'variable' ? `dès ${fmtMoney(it.priceXof, currency)}` : fmtMoney(it.priceXof, currency)}</span>
                     </button>
@@ -4686,15 +4688,14 @@ export default function Caisse() {
                   <span>Acompte de {fmtMoney(Math.round(rituelChoisi.depositXof ?? 0), currency)} reçu et vérifié, déduit du reste</span>
                 </label>
               )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '14px 0 4px' }}>
-                <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11, letterSpacing: '.18em', textTransform: 'uppercase', color: 'var(--color-indigo)' }}>Net à payer</span>
-                <span className="trv-net">{fmtMoney(aPayerXof, currency)}</span>
-              </div>
+              {/* LE NET N'EST PLUS REDIT ICI (25 décembre 2026, la caisse compacte) :
+                  il vit en tête de la vente et dans la barre collante du règlement,
+                  une seule source (`aPayerXof`), deux lectures, jamais trois. */}
             </TempsDeLaCaisse>
             {/* LE RESTE D'UNE FACTURE (V4), UNE ÉCHÉANCE, UNE CARTE, UN AVOIR (V5) : ni remise, ni Gamme. Les deux blocs n'ont pas d'objet. */}
             {!ticketVerrouille && (<>
-            <TempsDeLaCaisse titre="Les remises" verrou={verrou} resume={[promoXof > 0 ? `${codePromo?.code ?? offreCodee?.code ?? ''} −${fmtMoney(promoXof, currency)}` : '', ticket.remisePct > 0 ? `−${ticket.remisePct} %` : '', ticket.remiseXof > 0 ? `−${fmtMoney(ticket.remiseXof, currency)}` : '', remiseGamme > 0 ? `gamme −${remiseGamme} %` : '', soinPose ? 'récompense posée' : ''].filter(Boolean).join(' · ') || (offreProposee ? `Aucune · l’offre ${offreProposee.offre.title} peut s’appliquer` : 'Aucune')}
-              etat="facultatif" fait={promoXof > 0 || ticket.remisePct > 0 || ticket.remiseXof > 0 || remiseGamme > 0 || !!soinPose} ouvert={tempsOuvert === 'remises'} onBascule={() => bascule('remises')}>
+            <TempsDeLaCaisse titre="Les remises" verrou={verrou}
+              etat="facultatif" fait={promoXof > 0 || ticket.remisePct > 0 || ticket.remiseXof > 0 || remiseGamme > 0 || !!soinPose}>
               {/* LE RITUEL FIGÉ SUR SA PIÈCE (V3) : ses remises y sont déjà ; un
                   Moment n'en prend aucune. Ici, seule la Gamme de ce passage. */}
               {rituelFige && (
@@ -4902,8 +4903,8 @@ export default function Caisse() {
                 remises, avant le pourboire et le paiement. Un toucher met un
                 produit au ticket, « − » l'en retire ; le ticket, le net et la
                 barre suivent. */}
-            <TempsDeLaCaisse titre="La Gamme" ancre="caisse-la-gamme" verrou={verrou} resume={nbGamme ? `${nbGamme} produit${nbGamme > 1 ? 's' : ''} · ${fmtMoney(totalGammeXof, currency)}` : 'Rien à emporter'}
-              etat={nbGamme ? `${nbGamme} produit${nbGamme > 1 ? 's' : ''} · ${fmtMoney(totalGammeXof, currency)}` : 'facultatif'} fait={nbGamme > 0} ouvert onBascule={() => undefined}>
+            <TempsDeLaCaisse titre="La Gamme" ancre="caisse-la-gamme" verrou={verrou}
+              etat={nbGamme ? `${nbGamme} produit${nbGamme > 1 ? 's' : ''} · ${fmtMoney(totalGammeXof, currency)}` : 'facultatif'} fait={nbGamme > 0}>
               <AuBonMoment propositions={auBonMoment} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />
               <AvantDePartir branchId={branch.id} produits={products} panier={panierGamme} auPanier={auPanierGamme} currency={currency} />
               {/* « LA GAMME RÉGLÉE PAR » UN AUTRE MOYEN, avec sa caisse (V7 : la
@@ -4958,7 +4959,6 @@ export default function Caisse() {
                   )}
                 </div>
               )}
-              <button type="button" className="trv-suivant" data-caisse="vers-le-pourboire" onClick={() => vaAuBloc('caisse-le-pourboire')}>Suivant : le pourboire</button>
             </TempsDeLaCaisse>
             </>)}
             {/* ══ LE POURBOIRE, EN MONTANT LIBRE (MND PAY, sa décision) — son
@@ -4967,8 +4967,8 @@ export default function Caisse() {
                 l'équipe, comme à l'encaissement d'un rituel. */}
             {/* Une échéance, une carte, un avoir (V5) : aucun pourboire, il se partage sur un rituel ou une pièce. */}
             {pourboireOffert(genre) && (
-            <TempsDeLaCaisse titre="Le pourboire" ancre="caisse-le-pourboire" verrou={verrou} resume={pourboire > 0 ? fmtMoney(pourboire, currency) : 'Aucun'}
-              etat={pourboire > 0 ? fmtMoney(pourboire, currency) : 'facultatif'} fait={pourboire > 0} ouvert onBascule={() => undefined}>
+            <TempsDeLaCaisse titre="Le pourboire" ancre="caisse-le-pourboire" verrou={verrou}
+              etat={pourboire > 0 ? fmtMoney(pourboire, currency) : 'facultatif'} fait={pourboire > 0}>
               {pourboireDeja ? (
                 <span className="trv-stk-sous" data-caisse="pourboire-deja">
                   Pourboire déjà reçu sur {resteDePiece ? 'cette facture' : 'ce rituel'} : {fmtMoney(pourboireDeja.montantXof, currency)}{pourboireDeja.date ? `, le ${frShortAn(pourboireDeja.date)}` : ''}. {resteDePiece ? 'Une facture' : 'Un rituel'} ne reçoit qu’un pourboire.
@@ -5009,11 +5009,10 @@ export default function Caisse() {
               ) : (
                 <span className="trv-stk-sous">Le ticket d’abord : ce qu’elle prend, puis son pourboire.</span>
               )}
-              <button type="button" className="trv-suivant" data-caisse="vers-le-paiement" onClick={() => vaAuBloc('caisse-le-paiement')}>Suivant : le paiement</button>
             </TempsDeLaCaisse>
             )}
-            <TempsDeLaCaisse titre="Le paiement" ancre="caisse-le-paiement" resume={pay ? `${pay}${pay !== MND && activeCashbox ? ` · caisse ${activeCashbox}` : ''}${posAvoir > 0 ? ` + avoir ${fmtMoney(posAvoir, currency)}` : ''}${partsXof > 0 ? ` · ${parts.length} part${parts.length > 1 ? 's' : ''} déjà posée${parts.length > 1 ? 's' : ''}` : ''}${pourboire > 0 ? ` · pourboire ${fmtMoney(pourboire, currency)}` : ''}` : (!ticketVide && resteApresParts === 0 ? 'Rien à encaisser en plus' : 'Le moyen, la caisse, le pourboire')}
-              etat={!ticketVide && (pay || resteApresParts === 0) ? 'fait' : 'à remplir'} fait={!ticketVide && (!!pay || resteApresParts === 0)} ouvert={tempsOuvert === 'paie'} onBascule={() => bascule('paie')}>
+            <TempsDeLaCaisse titre="Le paiement" ancre="caisse-le-paiement"
+              etat={!ticketVide && (pay || resteApresParts === 0) ? 'fait' : 'à remplir'} fait={!ticketVide && (!!pay || resteApresParts === 0)}>
               {/* « QUI ENCAISSE ? » (Portes du paiement, P2) : seulement quand
                   le poste ne sait pas qui est là ; un toucher, avant d'écrire.
                   Le nom va sur la pièce et sur chaque versement. */}

@@ -187,7 +187,8 @@ await capture('caisse-la-gamme-bureau');
 const ajoute = await evalue(`(() => { const r = [...document.querySelectorAll('#caisse-la-gamme .trv-gamme__produit')].find((x) => x.querySelector('.trv-gamme__nom')?.textContent === 'Brume du banc'); const b = r && [...r.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Ajouter'); if (b) b.click(); return !!b; })()`);
 await attend(600);
 dit('« Ajouter » met la brume au ticket, et la Gamme le dit', ajoute && (await evalue(`[...document.querySelectorAll('.trv-line')].some((l) => l.textContent.includes('Brume du banc'))`)) && /1 produit · 6 000 F/i.test(await texte('#caisse-la-gamme')), (await texte('#caisse-la-gamme')).slice(0, 80));
-dit('« Suivant : le pourboire » mene au pourboire', await clique('#caisse-la-gamme button', 'Suivant : le pourboire') && (await attend(900), await enVue('caisse-le-pourboire')));
+/* Plus de « Suivant » depuis le 25 décembre 2026 (la caisse compacte) : le pourboire se voit en même temps que la Gamme. */
+dit('plus de « Suivant » : le pourboire est a l ecran avec la Gamme', !(await evalue(`!!document.querySelector('[data-caisse="vers-le-pourboire"]')`)) && (await enVue('caisse-le-pourboire')));
 dit('le pourboire de la Caisse, d un toucher : 1 000 F', await clique('#caisse-le-pourboire button', '1 000 F') && (await attend(400), /Encaisser 36 000 F \+ pourboire 1 000 F/i.test(await texte('.trv-ticket__pied'))), await texte('.trv-ticket__pied'));
 dit('« Le paiement » ne porte plus le pourboire', !(await evalue(`!!document.querySelector('#caisse-le-paiement #caisse-pourboire')`)) && (await evalue(`!!document.querySelector('#caisse-le-pourboire #caisse-pourboire')`)));
 await capture('caisse-le-pourboire-bureau');
