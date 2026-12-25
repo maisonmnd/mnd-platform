@@ -454,9 +454,55 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     dit('J7 la page porte le bouton sous la date, et le Trône ouvre sa fenêtre (rendez-vous posé, séance, Retouche, semaine N)', [true, true, true, true, true], [
       /onClick=\{su\.jour\}/.test(lisJ('src/apps/trone/routes/clients/rubis/VueDeRubis.tsx')),
       /setRdvOuvert\(venue\.rdvId\)/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
-      /if \(venue\.semaine <= 0\) \{ proposeLaSeance\(d\.id\); return; \}/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
+      /if \(venue\.semaine <= 0\) \{ proposeLaSeance\(d\.id, place\); return; \}/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
       /serviceIds: \[RETOUCHE_ADULTE\]/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
       /venueDuDevisAPoser\(d, venue\.semaine,/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
+    ]);
+
+    /* ══ LE CALENDRIER DANS LA LIGNE (25 décembre 2026) ═══════════════════
+       « Pourquoi pas le calendrier directement dans la ligne ? » Quand le Trône
+       sait les places (joursLibresDeLaVenue, poseLeJour), le toucher ouvre un
+       calendrier dans la ligne : les jours où il reste une place pour elle, puis
+       les heures libres du jour choisi ; l'heure touchée pose et referme. La
+       fenêtre reste à portée (« Ouvrir le rendez-vous »). Sans ces places, le
+       toucher ouvre la fenêtre, comme avant (J3 à J6). */
+    type Cal = Pas & { aCal: boolean; calJours: { t: string; on: () => void }[]; calHeures: { t: string; on: () => void }[]; calDit: string; calVide: string; calOuvreLabel: string; calOuvre: () => void; calFerme: () => void };
+    const poses: unknown[] = []; const appelsC: unknown[] = []; const posesJour: unknown[] = [];
+    const JOURS = [{ iso: '2026-12-26', heures: ['10:00', '14:30'] }, { iso: '2026-12-29', heures: ['09:00'] }];
+    const ctxCal = (o: Partial<ContexteRubis> = {}) => contexte({
+      venuesPosees: posees, ouvreLaVenue: (v) => appelsC.push(v), joursLibresDeLaVenue: () => JOURS,
+      poseLeJour: (v, iso, h) => posesJour.push([v.semaine, iso, h]), pose: (m) => poses.push(m), ...o,
+    });
+    const ferme = rend(S4, donnees(), ctxCal()).suiviPas as Cal[];
+    const sF = ferme.find((p) => p.date === '26 déc.');
+    dit('J8 avec les places du Trône, le toucher ouvre le calendrier dans la ligne, pas la fenêtre', [false, 'Changer le jour'], [!!sF?.aCal, sF?.jourLabel]);
+    sF?.jour();
+    dit('… en posant la ligne ouverte', [{ cal: { cle: 'seance' } }, 0], [poses[0], appelsC.length]);
+    const ouvert = rend({ ...S4, cal: { cle: 'seance' } }, donnees(), ctxCal()).suiviPas as Cal[];
+    const sO = ouvert.find((p) => p.date === '26 déc.');
+    dit('J9 la ligne ouverte montre les jours où il reste une place, et attend le jour', [true, ['sam. 26 déc.', 'mar. 29 déc.'], 0, 'Choisissez le jour, puis l’heure.', 'Ouvrir le rendez-vous'],
+      [sO?.aCal, sO?.calJours.map((j) => j.t), sO?.calHeures.length, sO?.calDit, sO?.calOuvreLabel]);
+    dit('… une seule ligne ouverte à la fois', 1, ouvert.filter((p) => p.aCal).length);
+    sO?.jour();
+    dit('… le même toucher la referme', { cal: null }, poses[1]);
+    sO?.calJours[1].on();
+    dit('… le jour touché se pose', { cal: { cle: 'seance', jour: '2026-12-29' } }, poses[2]);
+    const auJour = rend({ ...S4, cal: { cle: 'seance', jour: '2026-12-26' } }, donnees(), ctxCal()).suiviPas as Cal[];
+    const sJ = auJour.find((p) => p.date === '26 déc.');
+    dit('J10 le jour choisi dit ses heures libres', [['10 h', '14 h 30'], 'Les heures libres du samedi 26 déc.'], [sJ?.calHeures.map((h) => h.t), sJ?.calDit]);
+    sJ?.calHeures[1].on();
+    dit('… l heure touchée pose la venue au Trône et referme le calendrier', [[0, '2026-12-26', '14:30'], { cal: null }], [posesJour[0], poses[3]]);
+    sJ?.calOuvre();
+    dit('… « Ouvrir le rendez-vous » reste là, pour le maître, les soins, la note', { semaine: 0, rdvId: 'r0', iso: '2026-12-26' }, appelsC[0]);
+    const vide = (rend({ ...S4, cal: { cle: 'seance' } }, donnees(), ctxCal({ joursLibresDeLaVenue: () => [] })).suiviPas as Cal[]).find((p) => p.date === '26 déc.');
+    dit('J11 sans aucune place autour, le calendrier le dit et renvoie à la fenêtre', [true, 0, true, ''], [vide?.aCal, vide?.calJours.length, /Aucune place/.test(vide?.calVide ?? ''), vide?.calDit]);
+    dit('J12 la page dessine le calendrier (les jours, les heures, Fermer, la fenêtre), et le Trône juge par sa règle de pose puis relit la base avant de déplacer', [true, true, true, true, true, true], [
+      /\{su\.aCal \? \(/.test(lisJ('src/apps/trone/routes/clients/rubis/VueDeRubis.tsx')) && /onClick=\{cj\.on\}/.test(lisJ('src/apps/trone/routes/clients/rubis/VueDeRubis.tsx')) && /onClick=\{ch\.on\}/.test(lisJ('src/apps/trone/routes/clients/rubis/VueDeRubis.tsx')),
+      /onClick=\{su\.calFerme\}/.test(lisJ('src/apps/trone/routes/clients/rubis/VueDeRubis.tsx')) && /onClick=\{su\.calOuvre\}/.test(lisJ('src/apps/trone/routes/clients/rubis/VueDeRubis.tsx')),
+      /const p = placesDuJour\(\{\n\s*iso, aujourdhui, maintenantMin: minutes, ouverture: openingForIso\(iso\), durationMin: j\.durationMin,/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
+      /const verdict = jugeLaPlace\(\{/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')) && /const lu = await litLesPlacesALaBase\(branch\.id, iso\);/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
+      /deplaceAvecLeFoyer\(rdv, \{ date: iso, time: heure \}, \{ lePrix: \(r\) => apptTotalXof\(r, byId\) \}\)/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
+      /ouvreLaVenueA\(venue, \{ date: iso, time: heure \}\)/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
     ]);
   }
   /* ══ L'ACOMPTE ATTEND SON OUI (24 décembre 2026) ═════════════════════

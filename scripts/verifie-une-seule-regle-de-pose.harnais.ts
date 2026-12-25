@@ -370,6 +370,24 @@ dit(2, 'la fenetre : Team recoit deja deux clientes de 10:00 a 12:30 : ni propos
     /const lu = await litLesPlacesALaBase\(branch\.id, date\);/.test(foyer) && /laBaseVoitLesPoses\(\{/.test(foyer),
     /<PlacePriseALaBase/.test(foyer),
   ]);
+  /* LA QUATRIEME PORTE — 25 decembre 2026 : le calendrier dans la ligne du
+     bilan (Rubis). Les jours et les heures qu'il montre sortent de
+     placesDuJour, maitre et tete lourde compris ; le deplacement d'un
+     rendez-vous pose se juge ici, se relit a la base, s'ecrit par
+     deplaceAvecLeFoyer (une modification) ; l'honore reste ; une venue pas
+     posee ne se cree que par la fenetre, preremplie. */
+  const bilan = source('src/apps/trone/routes/clients/rubis/LaConsultation.tsx');
+  dit(8, 'le bilan : ses jours et ses heures par placesDuJour (maitre, tete lourde), les occupants sans elle, aux vraies durees', [true, true], [
+    /const p = placesDuJour\(\{\n\s*iso, aujourdhui, maintenantMin: minutes, ouverture: openingForIso\(iso\), durationMin: j\.durationMin,\n\s*occupes: occupesDuJour\(iso, j\.sauf\), bloques: plagesBloquees\(blocages, branch\.id, iso, j\.maitre \?\? ''\),\n\s*sieges, maitre: j\.maitre, lourde: j\.lourde,/.test(bilan),
+    /occupantsDuJour\(rdvs\.filter\(\(a\) => a\.branchId === branch\.id\), iso, \{ sauf, dureeDe: \(a\) => apptDurationMin\(a, byId\), locksDe:/.test(bilan),
+  ]);
+  dit(8, 'le bilan : le deplacement juge par la regle (grace comprise), la base relue sans sa place d avant, ecrit par modification, l honore reste, rien de cree hors la fenetre', [true, true, true, true, true], [
+    /const verdict = jugeLaPlace\(\{\n\s*heure, durationMin: j\.durationMin, ouverture: openingForIso\(iso\), occupes: occupesDuJour\(iso, \[rdv\.id\]\),/.test(bilan) && /depassementMin: depassementDeLaFermeture\(iso, aujourdhui\),/.test(bilan),
+    /const lu = await litLesPlacesALaBase\(branch\.id, iso\);/.test(bilan) && /laPlaceALaBase\(\{ creneaux: lu\.creneaux, iso, heure, durationMin: j\.durationMin, sieges, maitre: j\.maitre, lourde: j\.lourde, retirer: \[\{ jour: rdv\.date, maitre: rdv\.master \?\? '', debut: rdv\.time \}\] \}\)/.test(bilan),
+    /deplaceAvecLeFoyer\(rdv, \{ date: iso, time: heure \}, \{ lePrix: \(r\) => apptTotalXof\(r, byId\) \}\)/.test(bilan) && !/appointmentsStore\.set\(\(prev\) => prev\.filter/.test(bilan),
+    /if \(!peutGlisser\(rdv\)\) \{ setAvis\(RAISON_DU_RITUEL_HONORE\); return; \}/.test(bilan),
+    /if \(j\.rdv\) \{ void deplaceDepuisLeBilan\(j\.rdv, iso, heure, j\); return; \}\n\s*ouvreLaVenueA\(venue, \{ date: iso, time: heure \}\);/.test(bilan),
+  ]);
   dit(8, 'maitresLibres : la duree que l ecran lui donne, une heure seulement a defaut', true,
     /const duree = o\.dureeDe \?\? \(\(a: Appointment\) => a\.dureeMin \|\| 60\);/.test(agenda) && /chevauche\(o\.heure, o\.dureeMin, a\.time, duree\(a\)\)/.test(agenda));
 }

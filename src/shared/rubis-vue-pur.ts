@@ -107,6 +107,16 @@ export type ContexteRubis = {
   ouiAuDevis?: boolean;
   /** LES PROPOSITIONS EN PDF (24 décembre 2026) : le Trône ouvre la proposition `rang` au papier de la Maison */
   pdfDeLaProposition?: (rang: number) => void;
+  /** LE CALENDRIER DANS LA LIGNE (Yéman, 25 décembre 2026 : « Pourquoi pas le calendrier directement dans la
+      ligne ? ») : les jours, autour de celui de la venue, où il reste une place pour elle, et les heures libres
+      de chacun — ceux que le Trône juge par sa règle de pose (placesDuJour : l'ouverture, les murs, les
+      fauteuils, le maître, la tête lourde), jamais un calendrier nu. Donné avec `poseLeJour`, le toucher sur le
+      jour ouvre ce calendrier dans la ligne (`S.cal`), au lieu de la fenêtre ; absent, la fenêtre s'ouvre. */
+  joursLibresDeLaVenue?: (venue: { semaine: number; retouche?: boolean; rdvId?: string; iso?: string }) => { iso: string; heures: string[] }[];
+  /** Le jour et l'heure touchés dans la ligne : le rendez-vous posé se déplace (la même règle, la base relue,
+      écrit par modification) ; une venue pas encore posée ouvre la fenêtre du rendez-vous, préremplie du jour
+      et de l'heure — la seule porte de pose. */
+  poseLeJour?: (venue: { semaine: number; retouche?: boolean; rdvId?: string; iso?: string }, iso: string, heure: string) => void;
 };
 
 /** LES NOMBRES DE LA RÈGLE, nommés (lot 4c, 18 décembre 2026) : le moteur et
@@ -1297,16 +1307,49 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const sansRef = vers.filter((y: any) => MOY[y.m].ref && !y.ref);
     const moyDit = (y: any) => (y.dit ? y.dit : y.via ? y.via + ', en ligne' : MOY[y.m].dit);
     const bRecu = 'font:inherit;font-size:15px;font-weight:500;min-height:48px;padding:8px 18px;border-radius:3px;border:1px solid #B97A4A;background:#B97A4A;color:#131532';
+    /* LE CALENDRIER DANS LA LIGNE (Yéman, 25 décembre 2026) : une seule ligne ouverte à la fois (S.cal.cle), ses jours
+       où il reste une place pour elle, puis les heures libres du jour choisi (S.cal.jour). L'heure touchée pose au
+       Trône et referme ; « Ouvrir le rendez-vous » reste là pour le maître, les soins et la note. */
+    const jourCourt = (d: any) => d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+    const heureCourte = (h: string) => { const p = String(h).split(':'); return Number(p[0]) + ' h' + (p[1] && p[1] !== '00' ? ' ' + p[1] : ''); };
+    const sCalLien = 'font:inherit;font-size:13px;font-weight:500;line-height:1.3;min-height:44px;padding:4px;border:0;background:transparent;color:#7C4C2C;text-decoration:underline;text-underline-offset:3px;text-align:left;cursor:pointer';
+    const calendrierDeLaLigne = (x: any, cal: any) => {
+      if (!cal || !ctx.joursLibresDeLaVenue || !ctx.poseLeJour) return { aCal: false };
+      const poseLeJour = ctx.poseLeJour;
+      const jours = ctx.joursLibresDeLaVenue(x.venue);
+      const choisi = cal.jour ? jours.find((j) => j.iso === cal.jour) : undefined;
+      const dJ = choisi ? dateIso(choisi.iso) : null;
+      return {
+        aCal: true,
+        calTitre: x.venue.rdvId ? 'Changer le jour' : 'Poser au Carnet',
+        calVide: jours.length ? '' : 'Aucune place pour elle dans les quatre semaines autour de ce jour. La fenêtre du rendez-vous cherche plus loin.',
+        calJours: jours.map((j) => ({ t: jourCourt(dateIso(j.iso)), on: () => ctx.pose({ cal: { cle: x.cle, jour: j.iso } }),
+          style: pile(j.iso === cal.jour, ';flex:0 0 auto;min-height:44px;padding:6px 12px;font-size:14px;white-space:nowrap' + (j.iso === x.venue.iso && j.iso !== cal.jour ? ';border-color:#B97A4A' : '')) })),
+        sCalJours: jours.length ? 'display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px' : 'display:none',
+        calDit: choisi && dJ ? 'Les heures libres du ' + jourNom(dJ).toLowerCase() + ' ' + jourMois(dJ) : jours.length ? 'Choisissez le jour, puis l’heure.' : '',
+        sCalDit: 'font-size:14px;line-height:1.4;color:#4A4D6B',
+        calHeures: choisi ? choisi.heures.map((h) => ({ t: heureCourte(h), on: () => { poseLeJour(x.venue, choisi.iso, h); ctx.pose({ cal: null }); }, style: pile(false, ';min-height:44px;padding:6px 12px;font-size:14px') })) : [],
+        sCalHeures: choisi ? 'display:flex;flex-wrap:wrap;gap:8px' : 'display:none',
+        calOuvre: () => { if (ctx.ouvreLaVenue) ctx.ouvreLaVenue(x.venue); },
+        calOuvreLabel: x.venue.rdvId ? 'Ouvrir le rendez-vous' : 'Ouvrir la fenêtre du rendez-vous',
+        calFerme: () => ctx.pose({ cal: null }),
+        sCalLien,
+      };
+    };
     const suiviPas = pasS.map((x: any, i) => { const k = payes.indexOf(x); const fait = k >= 0 && x.eu >= x.du; const tour = k >= 0 && x === prochain;
+      const calIci = S.cal && S.cal.cle === x.cle && x.venue && ctx.joursLibresDeLaVenue && ctx.poseLeJour ? S.cal : null;
       const par = k >= 0 ? x.par.map(moyDit).filter((t: any, j: any, a: any) => a.indexOf(t) === j).join(' + ') : '';
       const etat = fait ? 'Réglé' : tour ? (x.eu ? 'Reçu ' + fmt(x.eu) : '') : k >= 0 ? 'À venir' : x.dit || '';
       return { date: x.date, sous: x.sous, titre: x.titre, plus: x.plus, sPlus: x.plus.length ? 'display:flex;flex-wrap:wrap;gap:6px' : 'display:none', note: x.note, sNote: x.note ? 'font-size:14px;line-height:1.4;color:#4A4D6B' : 'display:none',
         prix: x.du ? fmt(x.du) : '', sPrix: x.du ? 'font-family:' + SERIF + ';font-size:26px;line-height:1.2;font-variant-numeric:lining-nums tabular-nums;white-space:nowrap' : 'display:none',
         etat, sEtat: etat ? 'font-size:14px;line-height:1.35;white-space:nowrap;' + (fait ? 'font-weight:500;color:#131532' : 'color:#4A4D6B') : 'display:none',
         par, sPar: par ? 'font-size:13px;line-height:1.35;color:#4A4D6B' : 'display:none', aBouton: tour && !pan, bouton: x.eu ? 'Encaisser le reste' : 'Encaisser', sBouton: bRecu, on: () => posePan({}), aPanneau: tour && !!pan,
-        /* Le jour se change ici : le Trône ouvre sa fenêtre du rendez-vous sur cette venue. */
-        aJour: !!(ctx.ouvreLaVenue && x.venue), jourLabel: x.venue && x.venue.rdvId ? 'Changer le jour' : 'Poser au Carnet', jour: () => { if (ctx.ouvreLaVenue && x.venue) ctx.ouvreLaVenue(x.venue); },
+        /* Le jour se change ici : le calendrier s'ouvre dans la ligne quand le Trône sait les places (25 décembre 2026) ;
+           sinon le Trône ouvre sa fenêtre du rendez-vous sur cette venue. */
+        aJour: !!(ctx.ouvreLaVenue && x.venue), jourLabel: x.venue && x.venue.rdvId ? 'Changer le jour' : 'Poser au Carnet',
+        jour: () => { if (!x.venue) return; if (ctx.joursLibresDeLaVenue && ctx.poseLeJour) ctx.pose({ cal: calIci ? null : { cle: x.cle } }); else if (ctx.ouvreLaVenue) ctx.ouvreLaVenue(x.venue); },
         sJour: 'font:inherit;font-size:13px;font-weight:500;line-height:1.3;min-height:44px;margin:2px 0 0 -4px;padding:4px;border:0;background:transparent;color:#7C4C2C;text-decoration:underline;text-underline-offset:3px;text-align:left;cursor:pointer',
+        ...calendrierDeLaLigne(x, calIci),
         style: 'display:flex;gap:16px;align-items:stretch;padding:0 14px', sBloc: 'border-radius:3px;background:' + (tour ? '#FAF6EE' : 'transparent') + ';box-shadow:inset 3px 0 0 ' + (tour ? '#B97A4A' : 'transparent'),
         sPoint: 'flex:0 0 auto;width:11px;height:11px;box-sizing:border-box;margin-top:27px;border-radius:2px;border:1px solid ' + (tour ? '#B97A4A' : '#1E2150') + ';background:' + (fait ? '#1E2150' : tour ? '#B97A4A' : '#FFFFFF'),
         sFil: 'flex:1 1 auto;width:1px;background:' + (i === pasS.length - 1 ? 'transparent' : '#D3D5E5') }; });
@@ -1370,7 +1413,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       else if (temps === 1) ctx.pose(dernierBloc ? { temps: 2 } : { bloc: bi + 1 });
       else if (temps === 2) ctx.pose({ temps: 3 });
       else if (temps === 3 && suivable) ctx.pose({ temps: 4 });
-      else ctx.pose(Object.assign({}, RAZ, { temps: 0, client: null, bilan: null, locks: null, longueur: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: null, recherche: '', exp: null, loin: 0, rem: '', prixO: {}, remises: {}, remLigne: null, prevoirRetires: [], nomN: '', telN: '', homN: false, vers: null, pan: null }));
+      else ctx.pose(Object.assign({}, RAZ, { temps: 0, client: null, bilan: null, locks: null, longueur: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: null, recherche: '', exp: null, loin: 0, rem: '', prixO: {}, remises: {}, remLigne: null, prevoirRetires: [], nomN: '', telN: '', homN: false, vers: null, pan: null, cal: null }));
     };
     const retour = () => { if (temps === 1 && bi > 0) ctx.pose({ bloc: bi - 1 }); else if (temps > 0) ctx.pose({ temps: temps - 1 }); };
     const suiteLabel = temps === 0 ? (Object.keys(rep).length ? 'Reprendre' : 'Commencer') : temps === 1 ? (dernierBloc ? (fid === 'f3' ? 'Voir le verdict' : 'Voir ses propositions') : 'Suivant') : temps === 2 ? 'Remettre le bilan' : temps === 3 && suivable ? 'Voir son suivi' : 'Nouvelle consultation';

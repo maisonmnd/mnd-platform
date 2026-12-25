@@ -46,8 +46,12 @@ import {
   REGARD_DU_BILAN, type FaitsDeRubis, type SeancePosee, type TeteDuTrone, venuesPoseesDuDevis,
   papierDeLaProposition, pieceDeLaProposition, propositionsAArchiver, type PropositionsArchivees,
 } from '../../../../../shared/rubis-effets-pur';
-import { RdvModal, addDaysISO, apptDurationMin, apptNetXof, timeToMin, useServicesById, type RdvInitial } from '../_shared';
+import { RdvModal, addDaysISO, apptDurationMin, apptNetXof, apptTotalXof, timeToMin, useServicesById, type RdvInitial } from '../_shared';
 import { placesDuJour, type Occupant } from '../rdv-fluide-pur';
+import { deplaceAvecLeFoyer } from '../foyer-gestes';
+import { ditLaBase, ditLaPlace, jugeLaPlace, laPlaceALaBase, occupantsDuJour, peutGlisser, RAISON_DU_RITUEL_HONORE } from '../../../../../shared/la-regle-de-pose-pur';
+import { JUGE_SUR_CE_POSTE, litLesPlacesALaBase } from '../../../../../shared/la-place-a-la-base';
+import { depassementDeLaFermeture, dureeDuRendezVous, teteLourde } from '../../../../../shared/agenda-pur';
 import { useEstDirection } from '../../_vie';
 import { adresseDuDevis } from '../DevisEnDirect';
 import { VueDeRubis } from './VueDeRubis';
@@ -143,6 +147,10 @@ const isoDe = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSta
 const joursEntre = (a: string, b: string) => Math.round((dateDe(b).getTime() - dateDe(a).getTime()) / 86_400_000);
 const jourEcrit = (iso: string) => dateDe(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 const jourLong = (iso: string) => dateDe(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+/** « mercredi 28 octobre 2026 » : la date que la raison d'une place refusée dit, avec son année. */
+const jourDitDuBilan = (iso: string) => dateDe(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+/** Le calendrier dans la ligne du bilan regarde quatre semaines. */
+const JOURS_DU_CALENDRIER = 28;
 
 /** Le code de la Maison, tel que le moteur le lit. */
 const promoDe = (c: CodePromo, maintenant: number) => {
@@ -515,6 +523,108 @@ export default function LaConsultation() {
     const sv = rdvs.find((a) => a.id === id)?.serviceIds.map((s) => byId.get(s)).find((x) => !!x && REGARDS.includes(x.id));
     return sv?.priceXof ?? 0;
   })();
+  /* ── LE JOUR SE CHANGE DEPUIS LE BILAN (24 décembre 2026) : la fenêtre du rendez-vous, la seule porte de pose,
+     sur le rendez-vous posé tel quel ; sinon la séance par « Planifier la séance », la Retouche comprise ou la
+     semaine N préremplies au jour compté — et, depuis le calendrier de la ligne, à l'heure choisie (`place`). ── */
+  type VenueDuSuivi = { semaine: number; retouche?: boolean; rdvId?: string; iso?: string };
+  const ouvreLaVenueA = (venue: VenueDuSuivi, place?: { date: string; time: string }) => {
+    if (!devisEcrit) return;
+    const d = invoicesStore.get().find((i) => i.id === devisEcrit.id);
+    if (!d) return;
+    const tous = appointmentsStore.get();
+    if (venue.rdvId && tous.some((a) => a.id === venue.rdvId && a.status !== 'annulé')) { setRdvOuvert(venue.rdvId); return; }
+    const seance = seanceDuDevis(d, tous);
+    const auJour = place ?? (venue.iso ? { date: venue.iso } : {});
+    if (venue.retouche) {
+      setVenueAPoser({ devisId: d.id, semaine: 0, titre: 'Poser la Retouche comprise', initial: {
+        clientId: d.forClientId ?? d.clientId, serviceIds: [RETOUCHE_ADULTE], note: `Retouche comprise · devis ${d.number}.`,
+        ...auJour, ...(seance?.master ? { master: seance.master } : d.master ? { master: d.master } : {}),
+      } });
+      return;
+    }
+    if (venue.semaine <= 0) { proposeLaSeance(d.id, place); return; }
+    if (!seance) { setAvis('Posez d’abord la séance : les venues d’après se comptent depuis elle.'); return; }
+    const deja = venueDuDevis(d, tous, venue.semaine);
+    if (deja) { setRdvOuvert(deja.id); return; }
+    setVenueAPoser({ devisId: d.id, semaine: venue.semaine, titre: `Poser la venue · semaine ${venue.semaine}`, initial: {
+      ...venueDuDevisAPoser(d, venue.semaine, (nom) => services.find((s) => s.name === nom)?.id, { seance, aujourdhui }),
+      ...auJour,
+    } });
+  };
+
+  /* ── LE CALENDRIER DANS LA LIGNE (Yéman, 25 décembre 2026 : « Pourquoi pas le calendrier directement dans la
+     ligne ? ») : les jours autour de la venue où il reste une place pour elle, puis les heures libres du jour,
+     par la règle de pose du comptoir (placesDuJour : l'ouverture, les murs, les fauteuils, le maître, la tête
+     lourde, la grâce de la fermeture). Le rendez-vous posé se déplace comme au Calendrier : jugé ici, relu à la
+     base, écrit par modification (deplaceAvecLeFoyer). Une venue pas encore posée ouvre la fenêtre du
+     rendez-vous, la seule porte de pose, préremplie du jour et de l'heure : il ne reste qu'à poser. ── */
+  const lourdeDuRdv = (a: Appointment) => teteLourde((a as { locksAnnonces?: unknown }).locksAnnonces) || teteLourde(clients.find((c) => c.id === a.clientId)?.lockCount);
+  const ceQuOnJuge = (venue: VenueDuSuivi): { rdv?: Appointment; durationMin: number; maitre?: string; lourde: boolean; sauf: string[] } | null => {
+    if (!devisEcrit) return null;
+    const d = invoicesStore.get().find((i) => i.id === devisEcrit.id);
+    if (!d) return null;
+    const tous = appointmentsStore.get();
+    const rdv = venue.rdvId ? tous.find((a) => a.id === venue.rdvId && a.status !== 'annulé') : undefined;
+    if (rdv) return { rdv, durationMin: apptDurationMin(rdv, byId), maitre: rdv.master || undefined, lourde: lourdeDuRdv(rdv), sauf: [rdv.id] };
+    const seance = seanceDuDevis(d, tous);
+    const maitre = seance?.master || d.master || undefined;
+    const lourde = teteLourde(clients.find((c) => c.id === (d.forClientId ?? d.clientId))?.lockCount);
+    if (venue.retouche) return { durationMin: dureeDuRendezVous({ serviceIds: [RETOUCHE_ADULTE] }, byId), maitre, lourde, sauf: [] };
+    if (venue.semaine <= 0 || !seance) return { durationMin: dureesDesSeances[0] ?? 120, maitre, lourde, sauf: [] };
+    const aPoser = venueDuDevisAPoser(d, venue.semaine, (nom) => services.find((s) => s.name === nom)?.id, { seance, aujourdhui });
+    return { durationMin: dureeDuRendezVous({ serviceIds: aPoser.serviceIds ?? [] }, byId), maitre, lourde, sauf: [] };
+  };
+  const occupesDuJour = (iso: string, sauf: readonly string[]) => occupantsDuJour(rdvs.filter((a) => a.branchId === branch.id), iso, { sauf, dureeDe: (a) => apptDurationMin(a, byId), locksDe: (id) => clients.find((c) => c.id === id)?.lockCount });
+  const joursLibresDeLaVenue = (venue: VenueDuSuivi): { iso: string; heures: string[] }[] => {
+    const j = ceQuOnJuge(venue);
+    if (!j) return [];
+    const minutes = momentDuSalon(maintenant).minutes;
+    /* Une semaine avant le jour de la venue (jamais avant aujourd'hui), quatre semaines en tout. */
+    const depuis = venue.iso && venue.iso > aujourdhui ? addDaysISO(venue.iso, -7) : aujourdhui;
+    let iso = depuis > aujourdhui ? depuis : aujourdhui;
+    const out: { iso: string; heures: string[] }[] = [];
+    for (let i = 0; i < JOURS_DU_CALENDRIER; i++, iso = addDaysISO(iso, 1)) {
+      const p = placesDuJour({
+        iso, aujourdhui, maintenantMin: minutes, ouverture: openingForIso(iso), durationMin: j.durationMin,
+        occupes: occupesDuJour(iso, j.sauf), bloques: plagesBloquees(blocages, branch.id, iso, j.maitre ?? ''),
+        sieges, maitre: j.maitre, lourde: j.lourde,
+      });
+      if (!p.ferme && !p.passe && p.heures.length) out.push({ iso, heures: p.heures });
+    }
+    return out;
+  };
+  const deplaceDepuisLeBilan = async (rdv: Appointment, iso: string, heure: string, j: { durationMin: number; maitre?: string; lourde: boolean }) => {
+    if (rdv.date === iso && rdv.time === heure) return;
+    if (!peutGlisser(rdv)) { setAvis(RAISON_DU_RITUEL_HONORE); return; }
+    /* Un foyer se déplace tête par tête, chacune à son fauteuil : dans sa fenêtre. */
+    if (rdv.foyerId) { setAvis('Ce rendez-vous est dans un foyer : son jour se change dans sa fenêtre.'); setRdvOuvert(rdv.id); return; }
+    const verdict = jugeLaPlace({
+      heure, durationMin: j.durationMin, ouverture: openingForIso(iso), occupes: occupesDuJour(iso, [rdv.id]),
+      bloques: plagesBloquees(blocages, branch.id, iso, j.maitre ?? ''), sieges, maitre: j.maitre, lourde: j.lourde,
+      depassementMin: depassementDeLaFermeture(iso, aujourdhui),
+    });
+    if (!verdict.libre) {
+      const r = ditLaPlace(verdict, { heure, maitre: j.maitre, jourDit: jourDitDuBilan(iso), sansIssue: true });
+      setAvis(`${r?.texte ?? 'Cette place ne tient pas.'} Le rendez-vous reste à sa place.`);
+      return;
+    }
+    setAvis('La place se vérifie à la base…');
+    const lu = await litLesPlacesALaBase(branch.id, iso);
+    let note = '';
+    if (lu.lu) {
+      const vb = laPlaceALaBase({ creneaux: lu.creneaux, iso, heure, durationMin: j.durationMin, sieges, maitre: j.maitre, lourde: j.lourde, retirer: [{ jour: rdv.date, maitre: rdv.master ?? '', debut: rdv.time }] });
+      if (!vb.libre) { setAvis(`${ditLaBase(vb, { heure, maitre: j.maitre, jourDit: jourDitDuBilan(iso) }) ?? 'La base voit cette place prise.'} Le rendez-vous reste à sa place.`); return; }
+    } else if (lu.pourquoi === 'hors-ligne') note = ` ${JUGE_SUR_CE_POSTE}`;
+    const n = deplaceAvecLeFoyer(rdv, { date: iso, time: heure }, { lePrix: (r) => apptTotalXof(r, byId) });
+    setAvis(n ? `Rendez-vous déplacé au ${jourEcrit(iso)} à ${heureDite(heure)}.${note}` : 'Il vient d’être repris ailleurs : rouvrez-le pour voir sa place.');
+  };
+  const poseLeJour = (venue: VenueDuSuivi, iso: string, heure: string) => {
+    const j = ceQuOnJuge(venue);
+    if (!j) return;
+    if (j.rdv) { void deplaceDepuisLeBilan(j.rdv, iso, heure, j); return; }
+    ouvreLaVenueA(venue, { date: iso, time: heure });
+  };
+
   const ctxDeBase: Omit<ContexteRubis, 'places'> = {
     maintenant, pose, clientes: clientes as unknown as ContexteRubis['clientes'], cleNouvelle: CLE_NOUVELLE,
     numero: ecrit?.bilanNumero ?? '', devise: DEVISE_COMPLETE,
@@ -542,28 +652,10 @@ export default function LaConsultation() {
        rendez-vous — le rendez-vous posé tel quel ; sinon la séance par « Planifier la séance », la Retouche
        comprise ou la semaine N préremplies au jour compté, la Maison choisit l'heure et la place. */
     ...(devisEcrit ? {
-      ouvreLaVenue: (venue: { semaine: number; retouche?: boolean; rdvId?: string; iso?: string }) => {
-        const d = invoicesStore.get().find((i) => i.id === devisEcrit.id);
-        if (!d) return;
-        const tous = appointmentsStore.get();
-        if (venue.rdvId && tous.some((a) => a.id === venue.rdvId && a.status !== 'annulé')) { setRdvOuvert(venue.rdvId); return; }
-        const seance = seanceDuDevis(d, tous);
-        if (venue.retouche) {
-          setVenueAPoser({ devisId: d.id, semaine: 0, titre: 'Poser la Retouche comprise', initial: {
-            clientId: d.forClientId ?? d.clientId, serviceIds: [RETOUCHE_ADULTE], note: `Retouche comprise · devis ${d.number}.`,
-            ...(venue.iso ? { date: venue.iso } : {}), ...(seance?.master ? { master: seance.master } : d.master ? { master: d.master } : {}),
-          } });
-          return;
-        }
-        if (venue.semaine <= 0) { proposeLaSeance(d.id); return; }
-        if (!seance) { setAvis('Posez d’abord la séance : les venues d’après se comptent depuis elle.'); return; }
-        const deja = venueDuDevis(d, tous, venue.semaine);
-        if (deja) { setRdvOuvert(deja.id); return; }
-        setVenueAPoser({ devisId: d.id, semaine: venue.semaine, titre: `Poser la venue · semaine ${venue.semaine}`, initial: {
-          ...venueDuDevisAPoser(d, venue.semaine, (nom) => services.find((s) => s.name === nom)?.id, { seance, aujourdhui }),
-          ...(venue.iso ? { date: venue.iso } : {}),
-        } });
-      },
+      ouvreLaVenue: (venue: VenueDuSuivi) => ouvreLaVenueA(venue),
+      /* LE CALENDRIER DANS LA LIGNE (25 décembre 2026) : les jours et les heures de la règle de pose, le geste. */
+      joursLibresDeLaVenue,
+      poseLeJour,
     } : {}),
     /* LES TIGES AU CATALOGUE (24 décembre 2026) : la direction ouvre la fiche de la taille, ou la crée quand elle
        manque ; le brouillon reste, l'enregistrement la ramène ici avec le prix de la fiche. */
@@ -1003,7 +1095,7 @@ export default function LaConsultation() {
     });
   };
 
-  const proposeLaSeance = (devisId: string) => {
+  const proposeLaSeance = (devisId: string, place?: { date: string; time: string }) => {
     const d = invoicesStore.get().find((i) => i.id === devisId);
     if (!d) return;
     tiensLeRegard(d);
@@ -1012,9 +1104,10 @@ export default function LaConsultation() {
       initial: {
         clientId: d.clientId,
         serviceIds: seanceDesLignes(d.lines),
-        /* La place prise sur son téléphone d'abord ; sinon celle choisie à l'écran. */
-        ...(d.lienDuDevis?.place?.jour ? { date: d.lienDuDevis.place.jour } : faits.place?.iso ? { date: faits.place.iso } : {}),
-        ...(d.lienDuDevis?.place?.heure ? { time: d.lienDuDevis.place.heure } : faits.place?.heure ? { time: faits.place.heure } : {}),
+        /* La place choisie dans le calendrier de la ligne d'abord (25 décembre 2026) ; sinon celle prise
+           sur son téléphone ; sinon celle choisie à l'écran. */
+        ...(place ? place : d.lienDuDevis?.place?.jour ? { date: d.lienDuDevis.place.jour } : faits.place?.iso ? { date: faits.place.iso } : {}),
+        ...(place ? {} : d.lienDuDevis?.place?.heure ? { time: d.lienDuDevis.place.heure } : faits.place?.heure ? { time: faits.place.heure } : {}),
         note: `Devis ${d.number} accepté : la séance.`,
         devisId,
         ...(d.globalDiscountXof ? { discountXof: d.globalDiscountXof } : {}),

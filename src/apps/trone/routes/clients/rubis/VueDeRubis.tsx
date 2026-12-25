@@ -928,6 +928,27 @@ function SonSuivi({ v }: Zone) {
                   </div>
                 </div>
               </div>
+              {su.aCal ? (
+                <div className="entre" style={st('margin:0 14px;border-top:1px solid #E3DACB;padding:14px 0 16px;display:flex;flex-direction:column;gap:10px')}>
+                  <div style={st('display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline')}>
+                    <span style={st('font-size:17px;font-weight:500')}>{su.calTitre}</span>
+                    <button type="button" onClick={su.calFerme} style={st(su.sCalLien)}>Fermer</button>
+                  </div>
+                  {su.calVide ? <div style={st('font-size:14px;line-height:1.4;color:#4A4D6B')}>{su.calVide}</div> : null}
+                  <div style={st(su.sCalJours)}>
+                    {(su.calJours || []).map((cj: any, j: number) => (
+                      <button key={j} type="button" onClick={cj.on} style={st(cj.style)}>{cj.t}</button>
+                    ))}
+                  </div>
+                  {su.calDit ? <div style={st(su.sCalDit)}>{su.calDit}</div> : null}
+                  <div style={st(su.sCalHeures)}>
+                    {(su.calHeures || []).map((ch: any, j: number) => (
+                      <button key={j} type="button" onClick={ch.on} style={st(ch.style)}>{ch.t}</button>
+                    ))}
+                  </div>
+                  <button type="button" onClick={su.calOuvre} style={st(su.sCalLien)}>{su.calOuvreLabel}</button>
+                </div>
+              ) : null}
               {su.aPanneau ? (
                 <div className="entre" style={st('margin:0 14px;border-top:1px solid #E3DACB;padding:16px 0 18px;display:flex;flex-direction:column;gap:14px')}>
                   <div style={st('display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline')}>
