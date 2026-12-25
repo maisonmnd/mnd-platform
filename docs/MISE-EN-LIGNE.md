@@ -34,6 +34,7 @@ est lue dans `~/.supabase/access-token`, posée une fois par Yéman avec
 | `sql <fichier> --commit <sha>` | Passe le fichier. `--destructif` s'emploie seulement après une table `repli_` de ce qui va partir, avec la RLS activée aussitôt. |
 | `requete "<select …>"` | Lecture seule, pour vérifier avant et après. |
 | `secret <NOM>` | Pose un secret. La valeur arrive par l'entrée standard : `printf '%s' "$valeur" \| node scripts/mise-en-ligne.mjs secret NOM`. Jamais en argument, jamais à l'écran. |
+| `secret <NOM> --retire` | Retire un secret (retour arrière : la fonction le voit absent dès son prochain appel). |
 | `secrets` | Les noms des secrets posés. |
 
 Chaque geste s'inscrit dans `~/.supabase/journal-mise-en-ligne.txt`.

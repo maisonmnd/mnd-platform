@@ -38,6 +38,7 @@ import path from 'node:path';
      node scripts/mise-en-ligne.mjs sql <fichier.sql> [--commit <sha>] [--destructif] [--montre]
      node scripts/mise-en-ligne.mjs requete "<select …>" [--montre]   lecture seule
      node scripts/mise-en-ligne.mjs secret <NOM>          la valeur par l'entrée standard
+     node scripts/mise-en-ligne.mjs secret <NOM> --retire  retire le secret (retour arrière)
      node scripts/mise-en-ligne.mjs secrets               les noms des secrets posés */
 
 const racine = path.resolve(import.meta.dirname, '..');
@@ -140,6 +141,7 @@ const options = (args) => {
     else if (a === '--jwt') o.jwt = args[++i];
     else if (a === '--destructif') o.destructif = true;
     else if (a === '--montre') o.montre = true;
+    else if (a === '--retire') o.retire = true;
     else o.libres.push(a);
   }
   return o;
@@ -225,10 +227,21 @@ async function requete(texte, o) {
   if (o.montre) console.log(JSON.stringify(lignes, null, 2));
 }
 
-async function secret(nom) {
+async function secret(nom, o = {}) {
   const { ref } = leProjet();
   if (!/^[A-Z][A-Z0-9_]*$/.test(nom ?? '')) arrete('le nom d\'un secret s\'écrit en MAJUSCULES_ET_SOULIGNÉS.');
   if (nom.startsWith('SUPABASE_')) arrete('les secrets SUPABASE_* sont posés par la plateforme.');
+  /* `--retire` (25 décembre 2026) : le secret est retiré, la fonction qui le
+     lit le voit absent dès son prochain appel. C'est le retour arrière écrit
+     dans les documents de mise en service (« retirer le secret »). */
+  if (o.retire) {
+    const r = await api('DELETE', `/projects/${ref}/secrets`, JSON.stringify([nom]), { 'content-type': 'application/json' });
+    if (!r.ok) arrete(`${nom} : retrait refusé (${r.statut}).`);
+    const ligne = `secret ${nom} : retiré`;
+    console.log(`EN LIGNE  ${ligne}`);
+    note(ligne);
+    return;
+  }
   const valeur = readFileSync(0, 'utf8').replace(/\r?\n$/, '');
   if (!valeur) arrete('valeur vide : elle arrive par l\'entrée standard.');
   const r = await api('POST', `/projects/${ref}/secrets`, JSON.stringify([{ name: nom, value: valeur }]), { 'content-type': 'application/json' });
@@ -277,6 +290,6 @@ else if (action === 'fonction') {
   if (!o.libres.length) arrete('quel fichier SQL ?');
   for (const f of o.libres) await sql(f, o);
 } else if (action === 'requete') await requete(o.libres.join(' '), o);
-else if (action === 'secret') await secret(o.libres[0]);
+else if (action === 'secret') await secret(o.libres[0], o);
 else if (action === 'secrets') await secrets();
 else arrete('action inconnue : etat, fonction, sql, requete, secret, secrets.');
