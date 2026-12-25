@@ -39,7 +39,7 @@ Retour arrière : « Essai » ou « Éteinte » dans le panneau. Les gestes déj
 
 ## 5. La question à l'équipe (modèle Meta)
 
-Pas : déposer le modèle `rdv_a_eu_lieu` chez Meta (texte et boutons dans `configuration-et-routines.md`, §5) ; une fois approuvé, `printf '%s' "rdv_a_eu_lieu" | node scripts/mise-en-ligne.mjs secret WA_TEMPLATE_RDV_A_EU_LIEU` ; cocher le modèle au Trône. Essai réel : un rendez-vous d'essai passé sans état, le maître reçoit la question sur son WhatsApp, touche « Venue », le Carnet dit « honoré » et le fil dit « c'est noté ».
+FAIT le 25 décembre 2026 : modèle déposé et approuvé chez Meta (ID 1164695959636944), secret posé, coché au Trône (`supabase/reglage_rdv_a_eu_lieu_approuve_20261225.sql`). Le pas était : déposer le modèle `rdv_a_eu_lieu` chez Meta (texte et boutons dans `configuration-et-routines.md`, §5) ; une fois approuvé, `printf '%s' "rdv_a_eu_lieu" | node scripts/mise-en-ligne.mjs secret WA_TEMPLATE_RDV_A_EU_LIEU` ; cocher le modèle au Trône. Essai réel : un rendez-vous d'essai passé sans état, le maître reçoit la question sur son WhatsApp, touche « Venue », le Carnet dit « honoré » et le fil dit « c'est noté ».
 
 Effet : en mode actif, chaque rendez-vous passé sans état reçoit une question, une fois ; la réponse écrit l'état.
 

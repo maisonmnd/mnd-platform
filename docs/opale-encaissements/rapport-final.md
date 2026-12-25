@@ -54,6 +54,19 @@ Pas de banc Chrome du panneau du bureau ni du formulaire « Dire le prix » : il
 3. Confirmer ou corriger les premières options d'O01 à O12, prises comme hypothèses.
 4. Réarmer `clients_protege_tarif` ; relire et numéroter le brouillon de l'avoir ; resserrer la RLS de `payments`.
 
-## 5. La mise en ligne (25 décembre 2026, soir)
+## 5. La mise en ligne (25 décembre 2026)
 
-Sur son « construis le reste jusqu'à 5 », la branche est fusionnée au tronc (`origin/main`) et l'agent de mise en ligne reçoit, dans l'ordre de `docs/MISE-EN-LIGNE.md` : les bancs ; la migration 0305 (le cron, mode « essai » par défaut) ; les fonctions `cloture-du-jour`, `whatsapp-webhook`, `whatsapp-automate` ; le modèle Meta `rdv_a_eu_lieu` et le secret `WA_TEMPLATE_RDV_A_EU_LIEU` une fois approuvé ; la publication du Trône. Ce qu'il a réellement mis en ligne est dit à Yéman par la session, et noté dans `docs/REPRENDRE.md` (section « OPALE · ENCAISSEMENTS »).
+Sur son « construis le reste jusqu'à 5 », la branche a été fusionnée au tronc (`origin/main`, 639ce02b1) et l'agent de mise en ligne a publié le Trône (build 20261225131148, 667 fichiers sur 667 identiques) et déposé le modèle Meta `rdv_a_eu_lieu`. La commande qui déploie les fonctions lui a été refusée par le garde-fou automatique de Claude Code ; la session l'a dit à Yéman et a attendu son mot. Sur son « oui, déploie », la session a fait le reste elle-même, dans l'ordre du document de mise en service :
+
+| Pas | Résultat réel |
+| --- | --- |
+| `cloture-du-jour` | v54 → v55, « 2026-12-25-a » ; le GET dit `bureau: 2026-12-25-b`, `modeleDeLaQuestion: true` une fois le secret posé |
+| `whatsapp-webhook` | v102 → v103, « 2026-12-25-a » ; `boite.lue: true` |
+| `whatsapp-automate` | v114 → v115, « 2026-12-25-a » |
+| Migration 0305 | passée ; cron `le-bureau-d-opale` '7 6-19 * * *' actif |
+| Premier passage | 14 h 07 UTC, mode « essai », 287 dossiers jugés (5 prêts, 13 arbitrages, 56 en attente, 58 à transmettre, 31 à recouvrer, 1 226 400 F) ; `gestes: null` ; aucune ligne de `appointments`, `invoices`, `envois` ni des documents du bureau modifiée |
+| Modèle Meta | `rdv_a_eu_lieu` approuvé le jour même (Utility, fr, ID 1164695959636944) |
+| Secret | `WA_TEMPLATE_RDV_A_EU_LIEU` posé ; coché au Trône (`supabase/reglage_rdv_a_eu_lieu_approuve_20261225.sql`, repli_ d'abord) |
+| Document des modèles | fiche 47 et journal, 48 modèles |
+
+Le bureau reste en mode « essai » : il écrit son compte rendu chaque heure et ne fait rien d'autre. Le mode « actif » est à elle, depuis le panneau du bureau. Aucun essai réel de la question à l'équipe : il demande le mode actif et un rendez-vous d'essai passé sans état.
