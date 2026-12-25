@@ -307,6 +307,13 @@ export const sousLeFiltre = (l: LigneDuFil, f: FiltreDuFil): boolean => {
   return l.genre === 'paie';
 };
 
+/** LES LIGNES QUE LE CODE DES PRÊTS COUVRE (25 décembre 2026, revue) : le
+    prêt accordé et ses remboursements viennent du registre des prêts, qui
+    vit derrière CLE_PRETS. La retenue du bulletin, elle, appartient à la
+    paie : l'écran Paie la montre sans code, le fil aussi. */
+export const vientDuRegistreDesPrets = (l: LigneDuFil): boolean =>
+  l.genre === 'pret' || l.genre === 'remboursement';
+
 /** Le fil groupé par mois, dans l'ordre du fil. */
 export function parMois(lignes: readonly LigneDuFil[]): { mois: string; lignes: LigneDuFil[] }[] {
   const out: { mois: string; lignes: LigneDuFil[] }[] = [];
@@ -331,11 +338,13 @@ export function resumeDeLaPersonne(o: {
   manquants: number;
   /** Comment une somme se dit (voir `SourcesDuFil.somme`). */
   somme?: (xof: number) => string;
+  /** Le code des Prêts est posé et fermé : le prêt se dit sans son reste. */
+  pretSousCode?: boolean;
 }): Puce[] {
   const out: Puce[] = [];
   const dit = o.somme ?? F;
   if (o.aSigner > 0) out.push({ ton: 'alerte', texte: `${o.aSigner} à signer` });
-  if (o.restePretXof > 0) out.push({ ton: 'cuivre', texte: `Prêt · reste ${dit(o.restePretXof)}` });
+  if (o.restePretXof > 0) out.push({ ton: 'cuivre', texte: o.pretSousCode ? 'Prêt en cours' : `Prêt · reste ${dit(o.restePretXof)}` });
   if (o.avanceDuMoisXof > 0) out.push({ ton: 'cuivre', texte: `Avance ${dit(o.avanceDuMoisXof)}` });
   if (o.primeDuMoisXof > 0) out.push({ ton: 'doux', texte: `Prime ${dit(o.primeDuMoisXof)}` });
   if (o.manquants > 0) out.push({ ton: 'alerte', texte: `${o.manquants} pièce${o.manquants > 1 ? 's' : ''} manquante${o.manquants > 1 ? 's' : ''}` });

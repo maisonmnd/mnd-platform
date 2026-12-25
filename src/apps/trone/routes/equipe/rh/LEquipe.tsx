@@ -20,7 +20,7 @@ import { identiteDuPersonnel, imageDuCoffre } from '../../../../../shared/engage
 import {
   FILTRES_DU_FIL, MOT_DE_L_ETAT, augmentationQuiGene, bulletinQuiVient, compteDesPapiers, etatDesLettresDuPret, filDeLaPaie, jourCourt,
   jourDePaieDuBulletin, moisDeLaBaseDuPret, moisEnClair, duMoisEnClair, papiersDe, parMois, pretCourantDe, resumeDeLaPersonne,
-  sousLeFiltre, moisSuivant, moisPrecedent, enIso,
+  sousLeFiltre, vientDuRegistreDesPrets, moisSuivant, moisPrecedent, enIso,
   type Augmentation, type FiltreDuFil, type LigneDuFil, type Papier,
 } from '../../../../../shared/personnel-pur';
 import { staffStore, type StaffMember } from '../data';
@@ -246,13 +246,19 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
     return out;
   }, [team, advances, primes, retenues, prets, runs, params, augmentations, confirms, registre, versionDuReglement, identites, lettres, jour, branch.id, currency]);
 
+  /* LE CODE DES PRÊTS VAUT POUR TOUT L'ÉCRAN (25 décembre 2026, revue) : il
+     ne fermait que le volet « Son prêt ». Le reste se lisait encore dans la
+     puce de la liste, dans l'onglet et dans le fil (« Prêt de … »,
+     remboursements). Fermé, le prêt se dit sans montant. */
+  const pretsVerrouilles = !!reglages.codePretsHash && !ouvertes.has(CLE_PRETS);
+
   const resumeDe = (m: StaffMember) => {
     const d = parPersonne.get(m.id);
     if (!d) return [];
     const c = compteDesPapiers(d.papiers);
     return resumeDeLaPersonne({
       restePretXof: d.restePret, avanceDuMoisXof: d.net.avance, primeDuMoisXof: d.net.fige ? 0 : d.net.prime - (m.primeXof ?? 0), aSigner: c.aSigner, manquants: c.manquants,
-      somme: (n) => fmtMoney(n, currency),
+      somme: (n) => fmtMoney(n, currency), pretSousCode: pretsVerrouilles,
     });
   };
 
@@ -306,7 +312,7 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
     if (url) window.open(url, '_blank', 'noopener'); else toast('Cette pièce ne s’ouvre qu’en ligne.');
   };
 
-  const pretsVerrouilles = !!reglages.codePretsHash && !ouvertes.has(CLE_PRETS);
+  const filVisible = !d ? [] : pretsVerrouilles ? d.fil.filter((l) => !vientDuRegistreDesPrets(l)) : d.fil;
 
   return (
     <div className={`rh-deux ${ouvertSurMobile ? 'is-ouvert' : ''}`}>
@@ -384,7 +390,7 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
               <button type="button" className={volet === 'paie' ? 'is-on' : ''} onClick={() => setVolet('paie')}>Sa paie</button>
               {d.pretsDe.some((p) => p.type === 'pret') && (
                 <button type="button" className={volet === 'pret' ? 'is-on' : ''} onClick={() => setVolet('pret')}>
-                  Son prêt{d.restePret > 0 ? <small>· reste {fmtMoney(d.restePret, currency)}</small> : <small>· soldé</small>}
+                  Son prêt{pretsVerrouilles ? null : d.restePret > 0 ? <small>· reste {fmtMoney(d.restePret, currency)}</small> : <small>· soldé</small>}
                 </button>
               )}
               <button type="button" className={volet === 'papiers' ? 'is-on' : ''} onClick={() => setVolet('papiers')}>
@@ -413,7 +419,7 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
                       {FILTRES_DU_FIL.map(([k, l]) => <button key={k} type="button" className={filtreFil === k ? 'is-on' : ''} onClick={() => setFiltreFil(k)}>{l}</button>)}
                     </div>
                   </div>
-                  {parMois(d.fil.filter((l) => sousLeFiltre(l, filtreFil))).map((g) => (
+                  {parMois(filVisible.filter((l) => sousLeFiltre(l, filtreFil))).map((g) => (
                     <div key={g.mois}>
                       <div className="rh-fil__mois">{moisEnClair(g.mois)}</div>
                       {g.lignes.map((l) => (
@@ -428,7 +434,7 @@ export default function LEquipe({ team, aDesAnciennes, voirAnciennes, setVoirAnc
                       ))}
                     </div>
                   ))}
-                  {d.fil.filter((l) => sousLeFiltre(l, filtreFil)).length === 0 && (
+                  {filVisible.filter((l) => sousLeFiltre(l, filtreFil)).length === 0 && (
                     <div className="rh-ligne"><span /><span className="mnd-muted">Rien sous ce filtre.</span></div>
                   )}
                 </div>

@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs';
 import {
   COLONNES_DE_PAPIERS, augmentationQuiGene, bulletinQuiVient, compteDesPapiers, compteParOnglet, departAvantLaFin, echeancierDuPret, etatDesLettresDuPret,
   filDeLaPaie, jourDePaieDuBulletin, moisDeLaBaseDuPret, moisPrecedent, moisSuivant,
-  papiersDe, parMois, pretCourantDe, resumeDeLaPersonne, salaireDeBaseDuMois, sousLeFiltre, type Augmentation,
+  papiersDe, parMois, pretCourantDe, resumeDeLaPersonne, salaireDeBaseDuMois, sousLeFiltre, vientDuRegistreDesPrets, type Augmentation,
 } from '../src/shared/personnel-pur';
 import { texteDeLAvenant, texteDeLaCreance, VERSION_AVENANT, VERSION_CREANCE } from '../src/shared/papiers-a-signer';
 import { echeancierDesRetenues, reporteLeBulletin, retenuePrevueDuMois, type Pret } from '../src/shared/foyer';
@@ -102,6 +102,27 @@ dit('un net négatif se dit négatif dans le fil, jamais comme une somme à touc
 dit('rien en attente', [{ ton: 'doux', texte: 'Rien en attente' }], resumeDeLaPersonne({ restePretXof: 0, avanceDuMoisXof: 0, primeDuMoisXof: 0, aSigner: 0, manquants: 0 }));
 dit('à signer passe devant, puis le prêt, puis l’avance ; jamais plus de trois', ['1 à signer', 'Prêt · reste 70 000 F', 'Avance 20 000 F'],
   resumeDeLaPersonne({ restePretXof: 70000, avanceDuMoisXof: 20000, primeDuMoisXof: 10000, aSigner: 1, manquants: 2 }).map((p) => p.texte));
+
+/* ── 4 bis. LE CODE DES PRÊTS FERMÉ (25 décembre 2026, revue) ── */
+const sousCode = resumeDeLaPersonne({ restePretXof: 70000, avanceDuMoisXof: 20000, primeDuMoisXof: 0, aSigner: 0, manquants: 0, pretSousCode: true });
+dit('code fermé : le prêt se dit sans son reste, l’avance garde sa somme', ['Prêt en cours', 'Avance 20 000 F'], sousCode.map((p) => p.texte));
+dit('code fermé : aucune puce ne porte le reste du prêt', false, sousCode.some((p) => p.texte.includes('70 000')));
+dit('code fermé : un prêt soldé ne fait pas de puce', ['Rien en attente'],
+  resumeDeLaPersonne({ restePretXof: 0, avanceDuMoisXof: 0, primeDuMoisXof: 0, aSigner: 0, manquants: 0, pretSousCode: true }).map((p) => p.texte));
+const filAvecRetenue = filDeLaPaie({
+  staffId: 's1', avances: [], primes: [], retenues: [], augmentations: [],
+  prets: [
+    { id: 'p1', type: 'pret', date: '2026-10-02', amountXof: 300000, personneId: 's1' },
+    { id: 'rb1', type: 'remboursement', date: '2026-10-20', amountXof: 50000, personneId: 's1', motif: 'Remboursement en espèces' },
+  ],
+  runs: [{ id: 'r11', period: '2026-11', status: 'paye', paidAt: '2026-12-05', lines: [{ employeeId: 's1', result: { net: 120000 }, deductions: { avance: 0, retenuePret: 30000 } }] }],
+});
+dit('le fil complet porte le prêt, son remboursement et la retenue du bulletin', true,
+  ['pret', 'remboursement', 'retenue-pret'].every((g) => filAvecRetenue.some((l) => l.genre === g)));
+const filSousCode = filAvecRetenue.filter((l) => !vientDuRegistreDesPrets(l));
+dit('code fermé : le fil tait le prêt accordé et ses remboursements', [], filSousCode.filter((l) => l.genre === 'pret' || l.genre === 'remboursement').map((l) => l.id));
+dit('code fermé : la retenue du bulletin reste (elle appartient à la paie)', true, filSousCode.some((l) => l.genre === 'retenue-pret'));
+dit('code fermé : aucune ligne ne dit 300 000', false, filSousCode.some((l) => `${l.titre} ${l.sous ?? ''}`.includes('300 000')));
 
 /* ── 5. SES PAPIERS ── */
 const jour = '2026-12-09';
