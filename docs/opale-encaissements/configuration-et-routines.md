@@ -49,6 +49,7 @@ Le facteur `envois-partent` porte la question comme les autres envois ; la fonct
 9. **Aucun nom de cliente** dans le journal du bureau, le rapport du soir, la fonction, la migration ni les bancs.
 10. **La remise de l'équipe s'arrête à 49 %** ; au-delà, la direction (règle du 10 octobre 2026, `PLAFOND_DE_REMISE_PCT`).
 11. **Une décision de prix se garde avec sa portée, qui, quand et pourquoi** (O06, `mnd_memoire_des_prix`) : cette venue par défaut (le Carnet reçoit le prix figé), cette cliente (le prix convenu s'écrit aussi sur sa fiche), le catalogue (une prestation à prix fixe seulement ; un comptage se corrige au Catalogue). Sans raison, rien ne se garde. La mémoire ne calcule aucun prix : `personalPriceXof` reste seul ; elle se redit sur la carte avant l'arbitrage suivant et sur la fiche sous le prix ferme. La direction seule écrit ; le serveur ne la lit jamais.
+12. **Une formule ne se propose que depuis l'historique, existante, et sur le oui de la direction** (O08, `abonnement-propose-pur`) : trois venues au moins en 92 jours, sans formule qui court, une économie réelle ; le brouillon part par la salle d'attente au nom de Perle, jamais seul, jamais deux fois en 90 jours ; « pas pour elle » le tait 180 jours. Aucune formule n'est taillée ni signée là.
 
 ## 5. Le modèle WhatsApp à déposer chez Meta
 

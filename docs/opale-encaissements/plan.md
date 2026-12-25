@@ -48,8 +48,15 @@ L'ordre est celui que la mission recommandait : garde-fous, puis détection et p
 - `Customers.tsx` : sous un prix ferme, la raison, la date et la main quand il a été tranché au bureau.
 - Banc : `verifie-la-memoire-des-prix` (55 épreuves, 12 fautes criées).
 
-## Ce qui reste hors de ces six lots
+## Lot 7 · l'abonnement proposé (O08, première option ; sur son « construis le reste jusqu'à 5 »)
 
-- Les abonnements (O08) : le brouillon validé par la direction, jamais émis seul ; attend sa réponse.
+- `src/shared/abonnement-propose-pur.ts` : depuis son historique seulement. Une cliente venue au moins trois fois en 92 jours (honorées, avec prestation), sans formule qui court, dont les venues tiennent dans une formule EXISTANTE et ouverte du catalogue (jamais un pack) qui lui aurait coûté moins (`formuleLaPlusUtile`, la même règle que Ma Couronne) : un brouillon, la plus grande économie d'abord. Une proposition partie se tait 90 jours (`abonnement-propose:<cliente>:<formule>`), un « pas pour elle » 180 jours (`abonnement-ecarte:<cliente>`), par les décisions tranchées.
+- `useLeBureauDOpale` : un dossier « prêt » de genre `abonnement`, SANS geste sûr (ni la routine ni « Valider les N prêts » ne le touchent), visible de la direction seule ; la carte dit les faits et le message tel qu'il partira.
+- `useGestesDuBureau` : « Proposer la formule » dépose une ligne « programme » de la salle d'attente, au nom de Perle (le modèle d'ouverture si sa fenêtre est fermée), signée de la devise, et tranche la clé ; « Pas pour elle » tranche l'écart. Rien n'est signé : la formule se prend au comptoir ou dans Ma Couronne.
+- Le serveur ne lit ni les formules ni les brouillons.
+- Banc : `verifie-l-abonnement-propose` (49 épreuves, 12 fautes criées).
+
+## Ce qui reste hors de ces sept lots
+
 - Le serveur : `FOR UPDATE` dans `avoir_solde_suffisant` (brouillon `brouillon-avoir-for-update.sql`, non joué) ; réarmer `clients_protege_tarif`.
 - `InvoiceLine.prixConvenu` alimenté par la mémoire, et la carte `argent` d'`assistants_decisions` munie de faits (audit 04, recommandation 4) : non faits.

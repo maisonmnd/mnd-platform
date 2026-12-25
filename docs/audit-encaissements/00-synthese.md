@@ -41,6 +41,7 @@ Légende commune : F fonctionnelle · P partielle · I interface seule · R redo
 | D · moteur tarifaire explicable | 4 | fait : `src/shared/prix-explique-pur.ts` (origine, règle, validité, étapes, conflits, une recommandation au plus, `sur`), zéro écart avec `personalPriceXof` ; l'automate WhatsApp lit `prixTenus` |
 | B · caisse compacte | 5 | fait : plus de temps repliés ni de « Suivant », un seul net hors de la barre, remises par ligne en francs dans la légende et taux dans un volet, trois colonnes au bureau, le ticket défile dans son bloc, le règlement colle |
 | G · mémoire institutionnelle | 6 | fait, sous la première option d'O06 : « Dire le prix » au bureau, trois portées (cette venue par défaut, cette cliente, le catalogue), qui / quand / pourquoi gardés dans `mnd_memoire_des_prix`, redits sur la carte avant l'arbitrage suivant et sur la fiche sous le prix ferme ; aucun second tarif (`src/shared/memoire-des-prix-pur.ts`) |
+| G · l'abonnement proposé (O08) | 7 | fait, sous la première option : un brouillon depuis l'historique (formule existante, économie réelle), « Proposer la formule » ou « Pas pour elle » par la direction seule, départ par la salle d'attente au nom de Perle (`src/shared/abonnement-propose-pur.ts`) |
 | H · tests | tous | bancs statiques et éprouvés par fautes (`--prouve`), banc Chrome de la Caisse avec captures ; détail dans le rapport final |
 
 ## 4. Arbitrages qui restent à la direction
@@ -50,4 +51,4 @@ Légende commune : F fonctionnelle · P partielle · I interface seule · R redo
 3. **`clients_protege_tarif` absent de la base** : réarmer et étendre (rapport 04, §6) : la garde du tarif est tenue à l'écran seulement.
 4. **La RLS `staff_all` sur `payments`** : restreindre au serveur et à la direction.
 5. **`FOR UPDATE` dans `avoir_solde_suffisant`** : brouillon dans `docs/opale-encaissements/`, non joué.
-6. **O06** est construit sous sa première option (trois portées) sur son « construis » du 25 décembre : si elle préfère « toujours gardée pour la cliente » ou « jamais gardée », c'est un réglage du formulaire, pas une refonte. **O08, l'abonnement en brouillon validé** : non construit, attend sa réponse.
+6. **O06** et **O08** sont construits sous leur première option sur ses « construis » du 25 décembre (trois portées ; le brouillon d'abonnement validé par la direction). Si elle préfère une autre option de la maquette, c'est un réglage, pas une refonte.
