@@ -91,4 +91,4 @@ Sur son « construis le garde-fou de la question » : commit 57efb7325, `cloture
 
 **Premier passage avec le garde-fou, 26 déc. 08:07 UTC (`bureau-09`, 2026-12-26-a, actif)** : la boîte « attend » passe de 55 à 18 dossiers, l'arbitrage de 13 à 50 (les 37 rendez-vous de plus de sept jours attendent la direction) ; 19 passes : 8 questions retenues faute de modèle (celles qui partiraient si le secret était remis), 8 écartées « 5 questions déjà à cette personne », 3 autres ; aucun geste ce passage-là.
 
-Le secret `WA_TEMPLATE_RDV_A_EU_LIEU` n'est pas remis : c'est sa décision. Avec le garde-fou, le remettre ferait partir au premier passage huit questions (cinq au plus par membre de l'équipe, pour les rendez-vous des sept derniers jours), puis les écartées à l'heure suivante ; les plus anciens restent dans ses arbitrages.
+Le secret `WA_TEMPLATE_RDV_A_EU_LIEU` a été REMIS le 26 décembre 2026 à 08:29Z, sur son « oui, remets le secret » : la question à l'équipe est ouverte, huit questions au premier passage (cinq au plus par membre, les sept derniers jours), les écartées à l'heure suivante, les plus anciens dans ses arbitrages.
