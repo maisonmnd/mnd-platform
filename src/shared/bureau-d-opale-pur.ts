@@ -49,7 +49,7 @@ import {
 import { finDeJournee, type Action } from './prochaine-action-pur';
 
 /* ⟨bureau-d-opale⟩ */
-export const VERSION_DU_BUREAU = '2026-12-25-b';
+export const VERSION_DU_BUREAU = '2026-12-26-a';
 
 const JOUR_MS = 86_400_000;
 
@@ -107,7 +107,7 @@ export type GesteDuBureau =
   | { genre: 'envoyer-le-papier'; cle: string; pieceId: string; rdvId?: string; papier: 'recu' | 'facture'; montantXof: number; dit: string }
   | { genre: 'demander-a-l-equipe'; cle: string; rdvId: string; dit: string }
   /** L'équipe a répondu (par WhatsApp ou au Trône) : l'état qu'elle dit s'écrit sur le rendez-vous. Ce n'est pas Opale qui dit venue ou absente : c'est la main qui l'a vue. */
-  | { genre: 'noter-l-etat'; cle: string; rdvId: string; etat: 'honoré' | 'absente' | 'annulé'; dit: string };
+  | { genre: 'noter-l-etat'; cle: string; rdvId: string; etat: 'honoré' | 'absente' | 'annulé'; dit: string; parLaDirection?: boolean };
 
 /* ── LE BOUTON DE L'ÉQUIPE, « Venue », « Absente », « Annulé » ──────────── */
 /** La réponse rapide du modèle WhatsApp de la question (`WA_TEMPLATE_RDV_A_EU_LIEU`)
@@ -197,7 +197,7 @@ export type FaitDOpaleLu = { reference: string; le: string; dit: string };
 /** Une pièce telle que le bureau la lit : celle de Grenat, et les signalés. */
 export type PieceDuBureau = PieceLue & { signales?: SignaleLu[]; echeance?: string; devisId?: string; prixSur?: boolean };
 /** Un rendez-vous tel que le bureau le lit : celui de Grenat, et si son prix est FIGÉ (posé à la main ou à l'encaissement) plutôt que relu du tarif. */
-export type RdvDuBureau = RdvLu & { prixFige?: boolean; serviceIds?: readonly string[] };
+export type RdvDuBureau = RdvLu & { prixFige?: boolean; serviceIds?: readonly string[]; /** Le maître du rendez-vous (`master`) : la question lui est posée, et comptée. */ maitre?: string };
 
 export type FaitsDuBureau = {
   aujourdhui: string;
@@ -216,10 +216,23 @@ export type FaitsDuBureau = {
   horizonJours?: number;
   /** Un reçu part encore seul tant de jours après le règlement ; au-delà il attend son oui. Sept sans réglage. */
   rattrapageDuRecuJours?: number;
+  /** La question à l'équipe ne se pose que pour un rendez-vous passé depuis tant de jours au plus. Sept sans réglage. */
+  fenetreDeLaQuestionJours?: number;
 };
 
 export const HORIZON_PAR_DEFAUT_JOURS = 120;
 export const RATTRAPAGE_DU_RECU_PAR_DEFAUT_JOURS = 7;
+/** LE GARDE-FOU DE LA QUESTION (26 décembre 2026). Le premier passage actif
+    aurait posé 56 questions « ce rendez-vous a-t-il eu lieu ? » à quatre
+    membres de l'équipe, pour des rendez-vous remontant au 27 août : personne
+    ne s'en souvient, et une rafale pareille fait ignorer les suivantes. La
+    question ne se pose que pour un rendez-vous passé depuis tant de jours au
+    plus ; au-delà, le dossier va aux arbitrages, et la direction dit l'état
+    (Venue, Absente, Annulé) depuis le panneau. */
+export const FENETRE_DE_LA_QUESTION_JOURS = 7;
+/** Et jamais plus de tant de questions par personne et par passage ; les
+    autres attendent l'heure suivante, les plus récentes d'abord. */
+export const QUESTIONS_PAR_PERSONNE_ET_PASSAGE = 5;
 /** Au-delà de ce pourcentage, une remise appartient à la direction (la règle des plafonds de `pricing.ts`). */
 export const PLAFOND_DE_REMISE_PCT = 49;
 
@@ -336,6 +349,7 @@ const heureDite = (a: RdvLu): string | undefined => {
 export function dossiersDuBureau(f: FaitsDuBureau): DossierDEncaissement[] {
   const horizon = f.horizonJours ?? HORIZON_PAR_DEFAUT_JOURS;
   const rattrapage = f.rattrapageDuRecuJours ?? RATTRAPAGE_DU_RECU_PAR_DEFAUT_JOURS;
+  const fenetreQuestion = f.fenetreDeLaQuestionJours ?? FENETRE_DE_LA_QUESTION_JOURS;
   const tranchees = new Set((f.decisions ?? []).map((d) => d.cle));
   const demandeDe = new Map((f.demandes ?? []).map((d) => [d.rdvId, d] as const));
   const faitsDe = (reference: string): string[] => (f.faits ?? []).filter((x) => x.reference === reference).sort((a, b) => a.le.localeCompare(b.le)).map((x) => x.dit);
@@ -417,6 +431,20 @@ export function dossiersDuBureau(f: FaitsDuBureau): DossierDEncaissement[] {
           proposition: etat === 'honoré' ? 'Passer honoré, puis préparer la facture.' : etat === 'absente' ? 'Noter absente.' : 'Noter annulé.',
           gesteSur: { genre: 'noter-l-etat', cle: `etat:${a.id}`, rdvId: a.id, etat, dit: `${a.date} ${base.heure ?? ''} : l’équipe dit ${demande.reponse} ; noter ${etat}.` },
           manque: [],
+        });
+        continue;
+      }
+      /* TROP VIEUX POUR L'ÉQUIPE (le garde-fou du 26 décembre 2026) : au-delà
+         de la fenêtre, et tant qu'aucune question n'a été posée, Opale ne
+         demande plus ; la direction dit l'état, ou tranche. */
+      if (!demande && age > fenetreQuestion) {
+        if (tranchees.has(`venue:${a.id}`)) continue;
+        out.push({
+          ...base, etats, boite: 'arbitrage', priorite: priorite(age, argent), argentXof: argent,
+          probleme: `Passé depuis ${age} jours sans état`,
+          trouve: [recu > 0 ? `${francsDits(recu)} reçus` : 'rien reçu', `Plus de ${fenetreQuestion} jours : Opale ne demande plus à l’équipe, qui ne s’en souviendrait pas`],
+          proposition: 'La direction dit : venue, absente ou annulée.',
+          decision: { genre: 'venue', dit: 'Venue, absente ou annulée ?' }, cleDeDecision: `venue:${a.id}`, manque: [],
         });
         continue;
       }
@@ -725,8 +753,34 @@ export function rapportDuSoir(dossiers: readonly DossierDEncaissement[], faitsDu
 /** UN GESTE SÛR VAUT-IL ENCORE ? Relu sur les faits frais, juste avant
     d'écrire : la même règle que Grenat (`gesteToujoursValable`). */
 export function gesteDuBureauToujoursValable(g: GesteDuBureau, f: FaitsDuBureau): boolean {
-  return dossiersDuBureau(f).some((d) => d.gesteSur?.cle === g.cle && d.gesteSur.genre === g.genre
+  const dossiers = dossiersDuBureau(f);
+  /* L'état dit par la direction (le garde-fou) vaut tant que le dossier est à l'arbitrage « venue » : le rendez-vous est encore sans état. */
+  if (g.genre === 'noter-l-etat' && g.parLaDirection) return dossiers.some((d) => d.rdvId === g.rdvId && d.boite === 'arbitrage' && d.decision?.genre === 'venue');
+  return dossiers.some((d) => d.gesteSur?.cle === g.cle && d.gesteSur.genre === g.genre
     && (g.genre !== 'relier-la-piece' || (d.gesteSur.genre === 'relier-la-piece' && d.gesteSur.pieceId === g.pieceId)));
+}
+
+/** LES QUESTIONS D'UN PASSAGE, LIMITÉES : au plus `max` par personne (le maître
+    du rendez-vous), les plus récentes d'abord ; les autres attendent l'heure
+    suivante et disent pourquoi. Les gestes qui ne sont pas des questions
+    passent tels quels, dans l'ordre. */
+export function questionsAPoser<G extends { genre: string; cle: string; rdvId?: string }>(
+  gestes: readonly G[], o: { maitreDe: (rdvId: string) => string | undefined; jourDe?: (rdvId: string) => string | undefined; max?: number },
+): { gardes: G[]; ecartes: { geste: G; pourquoi: string }[] } {
+  const max = o.max ?? QUESTIONS_PAR_PERSONNE_ET_PASSAGE;
+  const questions = gestes.filter((g) => g.genre === 'demander-a-l-equipe' && !!g.rdvId);
+  const ordre = [...questions].sort((x, y) => (o.jourDe?.(y.rdvId!) ?? '').localeCompare(o.jourDe?.(x.rdvId!) ?? ''));
+  const parPersonne = new Map<string, number>();
+  const gardees = new Set<G>();
+  const ecartes: { geste: G; pourquoi: string }[] = [];
+  for (const g of ordre) {
+    const qui = o.maitreDe(g.rdvId!) ?? '';
+    const n = parPersonne.get(qui) ?? 0;
+    if (n >= max) { ecartes.push({ geste: g, pourquoi: `${max} questions déjà à cette personne ce passage ; la sienne attend l’heure suivante` }); continue; }
+    parPersonne.set(qui, n + 1);
+    gardees.add(g);
+  }
+  return { gardes: gestes.filter((g) => g.genre !== 'demander-a-l-equipe' || gardees.has(g)), ecartes };
 }
 /* ⟨/bureau-d-opale⟩ */
 

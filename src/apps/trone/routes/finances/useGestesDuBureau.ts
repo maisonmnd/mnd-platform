@@ -128,11 +128,11 @@ export function useGestesDuBureau() {
         const jour = le.slice(0, 10);
         appointmentsStore.set((prev) => prev.map((x) => {
           if (x.id !== g.rdvId || x.status === 'honoré' || x.status === 'annulé') return x;
-          if (g.etat === 'honoré') return { ...x, status: 'honoré', honoreParGrenat: { le, moment: 'equipe' } };
-          if (g.etat === 'absente') return { ...x, status: 'annulé', annuleeLe: le, absente: { le: jour, par: 'l’équipe' } };
+          if (g.etat === 'honoré') return { ...x, status: 'honoré', honoreParGrenat: { le, moment: g.parLaDirection ? 'direction' : 'equipe' } };
+          if (g.etat === 'absente') return { ...x, status: 'annulé', annuleeLe: le, absente: { le: jour, par: g.parLaDirection ? 'la direction' : 'l’équipe' } };
           return { ...x, status: 'annulé', annuleeLe: le, annuleePar: 'cliente' };
         }));
-        noteLeFaitDuBureau(d.reference, `${g.etat === 'honoré' ? 'Passé honoré' : g.etat === 'absente' ? 'Notée absente' : 'Noté annulé'}, sur la réponse de l’équipe.`, moi);
+        noteLeFaitDuBureau(d.reference, `${g.etat === 'honoré' ? 'Passé honoré' : g.etat === 'absente' ? 'Notée absente' : 'Noté annulé'}, ${g.parLaDirection ? 'sur le mot de la direction' : 'sur la réponse de l’équipe'}.`, moi);
         return { reference: d.reference, ok: true, dit: g.etat === 'honoré' ? 'Passé honoré : sa facture suit.' : g.etat === 'absente' ? 'Notée absente.' : 'Noté annulé.' };
       }
     }

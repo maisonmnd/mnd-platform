@@ -3,6 +3,7 @@
    les sept boîtes, les gestes sûrs, ce qui attend la direction, le rapport du
    soir, la relecture avant d'écrire. Aucun nom de cliente : des identifiants. */
 import {
+  questionsAPoser, FENETRE_DE_LA_QUESTION_JOURS, QUESTIONS_PAR_PERSONNE_ET_PASSAGE,
   BOITES, HORIZON_PAR_DEFAUT_JOURS, RATTRAPAGE_DU_RECU_PAR_DEFAUT_JOURS, PLAFOND_DE_REMISE_PCT,
   comptesDesBoites, dossiersAValiderEnGroupe, dossiersDuBureau, etatDeLaTransmission, etatDuRendezVous, gesteDuBureauToujoursValable,
   gestesSeule, prixEstSur, rapportDuSoir, remiseMaxPct, resteDeLaPiece, estElectronique, actionsDuBureau, faitsAGarderDuBureau, BOITES_A_TRAITER,
@@ -87,6 +88,33 @@ const etats = (d?: DossierDEncaissement) => d && Object.values(d.etats);
   dit('réglé en entier, encore confirmé : prêt, Grenat le passe honoré seul', ['pret', 'passer-honore', 'honore:r2', 'complet'], [regle?.boite, regle?.gesteSur?.genre, regle?.gesteSur?.cle, regle?.etats.paiement]);
   const partiel = un({ rdvs: [rdv({ id: 'r3', status: 'confirmé', date: '2026-12-22', time: '10:00', payments: [{ id: 'p', amountXof: 20_000, method: 'Espèces', date: '2026-12-22' }] })] });
   dit('réglé en partie, sans état : attend quand même l équipe ; l argent en jeu est le reste', ['attend', 25_000, 'partiel'], [partiel?.boite, partiel?.argentXof, partiel?.etats.paiement]);
+
+  /* LE GARDE-FOU DE LA QUESTION (26 décembre 2026). */
+  dit('la fenêtre : sept jours ; cinq questions par personne et par passage', [7, 5], [FENETRE_DE_LA_QUESTION_JOURS, QUESTIONS_PAR_PERSONNE_ET_PASSAGE]);
+  const vieux = un({ rdvs: [rdv({ id: 'r9', status: 'confirmé', date: '2026-12-10', time: '10:00' })] });
+  dit('passé depuis quinze jours sans état : plus de question, l arbitrage « venue » de la direction, aucun geste', ['arbitrage', 'venue', 'venue:r9', undefined, 'Passé depuis 15 jours sans état'], [vieux?.boite, vieux?.decision?.genre, vieux?.cleDeDecision, vieux?.gesteSur, vieux?.probleme]);
+  vrai('... et il dit pourquoi l équipe n est plus demandée', (vieux?.trouve ?? []).some((t) => t.includes('Plus de 7 jours')));
+  const limite = un({ rdvs: [rdv({ id: 'r9', status: 'confirmé', date: '2026-12-18', time: '10:00' })] });
+  dit('sept jours tout juste : la question part encore', ['attend', 'demander-a-l-equipe'], [limite?.boite, limite?.gesteSur?.genre]);
+  dit('la fenêtre se règle (trente jours) : le même vieux rendez-vous attend l équipe', 'attend', un({ rdvs: [rdv({ id: 'r9', status: 'confirmé', date: '2026-12-10', time: '10:00' })], fenetreDeLaQuestionJours: 30 })?.boite);
+  dit('une question déjà posée reste posée, même vieille', 'attend', un({ rdvs: [rdv({ id: 'r9', status: 'confirmé', date: '2026-12-10', time: '10:00' })], demandes: [{ rdvId: 'r9', le: '2026-12-10T18:00:00Z' }] })?.boite);
+  dit('tranché par la direction : le dossier sort', 0, dossiersDuBureau(faits({ rdvs: [rdv({ id: 'r9', status: 'confirmé', date: '2026-12-10', time: '10:00' })], decisions: [{ cle: 'venue:r9' }] })).length);
+  const ditParLaDirection = { genre: 'noter-l-etat' as const, cle: 'etat:r9', rdvId: 'r9', etat: 'honoré' as const, dit: 'x', parLaDirection: true };
+  dit('l état dit par la direction vaut tant que le rendez-vous est sans état, plus après', [true, false], [
+    gesteDuBureauToujoursValable(ditParLaDirection, faits({ rdvs: [rdv({ id: 'r9', status: 'confirmé', date: '2026-12-10', time: '10:00' })] })),
+    gesteDuBureauToujoursValable(ditParLaDirection, faits({ rdvs: [rdv({ id: 'r9', status: 'honoré', date: '2026-12-10', time: '10:00' })] })),
+  ]);
+  vrai('sans « parLaDirection », le même geste ne vaut pas (il n y a pas de réponse de l équipe)', !gesteDuBureauToujoursValable({ ...ditParLaDirection, parLaDirection: false }, faits({ rdvs: [rdv({ id: 'r9', status: 'confirmé', date: '2026-12-10', time: '10:00' })] })));
+  const q = (id: string, jour: string, maitre: string) => ({ genre: 'demander-a-l-equipe' as const, cle: `venue:${id}`, rdvId: id, dit: 'q', jour, maitre });
+  const lot = [q('a1', '2026-12-19', 'A'), q('a2', '2026-12-20', 'A'), q('a3', '2026-12-21', 'A'), q('a4', '2026-12-22', 'A'), q('a5', '2026-12-23', 'A'), q('a6', '2026-12-24', 'A'), q('a7', '2026-12-25', 'A'), q('b1', '2026-12-20', 'B'), q('b2', '2026-12-24', 'B'), { genre: 'envoyer-le-papier' as const, cle: 'recu:p1', dit: 'r', jour: '', maitre: '' }];
+  const tri = questionsAPoser(lot, { maitreDe: (id) => lot.find((g) => g.rdvId === id)?.maitre, jourDe: (id) => lot.find((g) => g.rdvId === id)?.jour });
+  dit('sept questions à A, deux à B, un reçu : huit gestes gardés, les deux plus vieilles de A écartées, le reçu passe', [8, ['a1', 'a2'], true, false], [
+    tri.gardes.length, tri.ecartes.map((e) => e.geste.rdvId).sort(), tri.gardes.some((g) => g.cle === 'recu:p1'), tri.gardes.some((g) => g.rdvId === 'a1'),
+  ]);
+  vrai('... et l écart dit pourquoi', tri.ecartes.every((e) => e.pourquoi.includes('5 questions déjà à cette personne')));
+  vrai('... dans l ordre d origine', tri.gardes.map((g) => g.cle).join() === lot.filter((g) => !['a1', 'a2'].includes(g.rdvId ?? '')).map((g) => g.cle).join());
+  dit('sans maître connu, la limite tient quand même (une seule personne inconnue)', 5, questionsAPoser(lot.slice(0, 7), { maitreDe: () => undefined }).gardes.length);
+  dit('la limite se règle', 2, questionsAPoser(lot.slice(0, 7), { maitreDe: () => 'A', max: 2 }).gardes.length);
 }
 
 /* ── ③ HONORÉ SANS FACTURE : émettre au prix sûr, ou trancher ──────────── */
@@ -291,8 +319,10 @@ const etats = (d?: DossierDEncaissement) => d && Object.values(d.etats);
     && panneau.includes("d.gesteSur && souverain && <button type=\"button\" className=\"bo__btn bo__btn--plein\""));
   vrai('le rapport du soir se lit en tête du panneau', panneau.includes('data-bo="rapport">{rapport}'));
   vrai('aucun émoji dans le panneau', !/[\u{1F300}-\u{1FAFF}]/u.test(panneau));
-  vrai('le Trône écrit l état que l équipe a dit (noter-l-etat) : honoré avec la marque « equipe », absente datée, annulé', gestes.includes("case 'noter-l-etat':")
-    && gestes.includes("honoreParGrenat: { le, moment: 'equipe' }") && gestes.includes("absente: { le: jour, par: 'l’équipe' }"));
+  vrai('le Trône écrit l état que l équipe a dit (noter-l-etat) : honoré avec la marque « equipe » (« direction » quand elle le dit elle-même), absente datée, annulé', gestes.includes("case 'noter-l-etat':")
+    && gestes.includes("honoreParGrenat: { le, moment: g.parLaDirection ? 'direction' : 'equipe' }") && gestes.includes("absente: { le: jour, par: g.parLaDirection ? 'la direction' : 'l’équipe' }"));
+  vrai('le garde-fou au panneau : trois boutons de la direction (Venue, Absente, Annulé) sur l arbitrage « venue », le geste marqué parLaDirection', ['data-bo="dire-venue"', 'data-bo="dire-absente"', 'data-bo="dire-annule"'].every((t) => panneau.includes(t))
+    && panneau.includes("if (!direction) { toast('La direction seule dit l’état d’un rendez-vous passé.'); return; }") && panneau.includes("parLaDirection: true"));
   vrai('la direction règle la routine (mode) et l émission seule (O03) depuis le panneau, et elle seule', panneau.includes('data-bo="mode"') && panneau.includes('data-bo="emission-seule"') && panneau.includes('if (!souverain) return;'));
   const reglages = readFileSync('src/shared/settings.ts', 'utf8');
   vrai('le réglage vit dans mnd_settings.bureau : mode essai | actif | eteint, emissionSeule', reglages.includes("bureau?: { mode?: 'essai' | 'actif' | 'eteint'; emissionSeule?: boolean };"));
@@ -337,6 +367,8 @@ const etats = (d?: DossierDEncaissement) => d && Object.values(d.etats);
   vrai('chaque geste se relit sur la ligne fraîche (gesteDuBureauToujoursValable) et s écrit sous condition updated_at', routine.includes('gesteDuBureauToujoursValable(g, { ...faitsDe(), rdvs: rdvsFrais, pieces: piecesFraiches })')
     && routine.includes("honoreParGrenat: { le, moment: 'bureau' } };\n        const { data: ecrit } = await sb.from('appointments').update({ data }).eq('id', frais.id).eq('updated_at', frais.updated_at).select('id');")
     && routine.includes("const data = rdvAvecLEtatDit(frais.data ?? {}, g.etat, le, jour, 'equipe');\n        const { data: ecrit } = await sb.from('appointments').update({ data }).eq('id', frais.id).eq('updated_at', frais.updated_at).select('id');"));
+  vrai('la routine limite les questions par personne et par passage (questionsAPoser), et dit les écartées dans les passes', routine.includes("const { gardes: gestesDuPassage, ecartes } = questionsAPoser([...gestes, ...gestesDesQuestions], { maitreDe: (id) => rdvs.find((r) => r.id === id)?.maitre, jourDe: (id) => rdvs.find((r) => r.id === id)?.date });")
+    && routine.includes("for (const e of ecartes) passes.push({ cle: e.geste.cle, pourquoi: e.pourquoi });\n    for (const g of gestesDuPassage) {") && routine.includes("...(maitre ? { maitre } : {}) };"));
   vrai('la routine n émet jamais une facture : elle passe la main au Trône', routine.includes("if (g.genre === 'emettre-la-facture') { passes.push({ cle: g.cle, pourquoi: 'l’émission d’une facture se fait au Trône (« Valider »)' }); continue; }"));
   vrai('la règle du 14 novembre tient au serveur : seul le reçu part seul', routine.includes("if (g.genre === 'envoyer-le-papier' && g.papier !== 'recu') { passes.push({ cle: g.cle, pourquoi: 'une facture non réglée ne part que par la direction (14 novembre 2026)' }); continue; }"));
   vrai('la question part au maître du rendez-vous, par le modèle WA_TEMPLATE_RDV_A_EU_LIEU, une ligne de salle par rendez-vous', routine.includes("Deno.env.get('WA_TEMPLATE_RDV_A_EU_LIEU')") && routine.includes("const idDeLaQuestion = (rdvId: string): string => `bureau-venue-${rdvId}`") && routine.includes("if (deja && String(deja.data?.statut ?? '') !== 'échec') return { ok: true, appel, deja: true };"));

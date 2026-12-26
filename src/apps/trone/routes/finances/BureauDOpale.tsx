@@ -116,6 +116,18 @@ export function BureauDOpale({ compact = false, boiteOuverte }: { compact?: bool
     setEnCours(true);
     try { setResultats([await applique(d, faits)]); } finally { setEnCours(false); }
   };
+  /* L'ÉTAT DIT PAR LA DIRECTION (le garde-fou du 26 décembre 2026) : un
+     rendez-vous passé depuis plus de sept jours sans état n'est plus demandé à
+     l'équipe ; la direction dit Venue, Absente ou Annulé, et le Carnet l'écrit
+     comme la main l'écrirait. */
+  const ditLEtat = async (d: DossierDEncaissement, etat: 'honoré' | 'absente' | 'annulé') => {
+    if (!direction) { toast('La direction seule dit l’état d’un rendez-vous passé.'); return; }
+    if (!d.rdvId) return;
+    setEnCours(true);
+    try {
+      setResultats([await applique({ ...d, gesteSur: { genre: 'noter-l-etat', cle: `etat:${d.rdvId}`, rdvId: d.rdvId, etat, parLaDirection: true, dit: `${d.jour} ${d.heure ?? ''} : la direction dit ${etat}.` } }, faits)]);
+    } finally { setEnCours(false); }
+  };
   const valideTout = async () => {
     if (!peutValider || !prets.length) return;
     setEnCours(true);
@@ -172,7 +184,14 @@ export function BureauDOpale({ compact = false, boiteOuverte }: { compact?: bool
             </button>
           )}
           {d.decision?.genre === 'prix' && voirLeRdv && <span className="bo__ou">{voirLeRdv}</span>}
-          {d.decision?.genre !== 'prix' && direction && d.cleDeDecision && <button type="button" className="bo__btn" data-bo="trancher" onClick={() => void tranche(d)}>Trancher</button>}
+          {d.decision?.genre === 'venue' && direction && d.rdvId && (
+            <>
+              <button type="button" className="bo__btn bo__btn--plein" disabled={enCours} data-bo="dire-venue" onClick={() => void ditLEtat(d, 'honoré')}>Venue</button>
+              <button type="button" className="bo__btn" disabled={enCours} data-bo="dire-absente" onClick={() => void ditLEtat(d, 'absente')}>Absente</button>
+              <button type="button" className="bo__btn" disabled={enCours} data-bo="dire-annule" onClick={() => void ditLEtat(d, 'annulé')}>Annulé</button>
+            </>
+          )}
+          {d.decision?.genre !== 'prix' && d.decision?.genre !== 'venue' && direction && d.cleDeDecision && <button type="button" className="bo__btn" data-bo="trancher" onClick={() => void tranche(d)}>Trancher</button>}
           {d.decision?.genre !== 'prix' && (voirLaPiece ?? voirLeRdv)}
         </>);
       case 'attend':

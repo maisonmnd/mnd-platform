@@ -36,7 +36,12 @@ const SQL = 'supabase/migrations/0305_le_bureau_d_opale.sql';
 const PANNES = [
   /* Lot 3 : la réponse de l'équipe, la routine serveur, le webhook, le cron. */
   ['la reponse de l equipe ne fait plus de geste sur', PUR, "gesteSur: { genre: 'noter-l-etat', cle: `etat:${a.id}`", "gesteSurX: { genre: 'noter-l-etat', cle: `etat:${a.id}`"],
-  ['un caractere change dans la copie de la fonction', FN, "export const VERSION_DU_BUREAU = '2026-12-25-b';", "export const VERSION_DU_BUREAU = '2026-12-25-c';"],
+  ['un caractere change dans la copie de la fonction', FN, "export const VERSION_DU_BUREAU = '2026-12-26-a';", "export const VERSION_DU_BUREAU = '2026-12-26-b';"],
+  /* Le garde-fou de la question (26 décembre 2026). */
+  ['un vieux rendez-vous interroge encore l equipe', PUR, "if (!demande && age > fenetreQuestion) {", "if (false) {"],
+  ['six questions a la meme personne', PUR, "if (n >= max) { ecartes.push(", "if (false) { ecartes.push("],
+  ['la routine oublie la limite des questions', FN, "for (const g of gestesDuPassage) {", "for (const g of [...gestes, ...gestesDesQuestions]) {"],
+  ['l etat dit par la direction vaut sur un rendez-vous deja honore', PUR, "if (g.genre === 'noter-l-etat' && g.parLaDirection) return dossiers.some((d) => d.rdvId === g.rdvId && d.boite === 'arbitrage' && d.decision?.genre === 'venue');", "if (g.genre === 'noter-l-etat' && g.parLaDirection) return true;"],
   ['la routine ecrit a l essai', FN, "if (o.essai) { faits.push({ genre: g.genre, cle: g.cle, dit: `(essai, rien écrit) ${g.dit}` }); continue; }", "if (false) { faits.push({ genre: g.genre, cle: g.cle, dit: `(essai, rien écrit) ${g.dit}` }); continue; }"],
   ['la routine emet une facture', FN, "if (g.genre === 'emettre-la-facture') { passes.push({ cle: g.cle, pourquoi: 'l’émission d’une facture se fait au Trône (« Valider »)' }); continue; }\n", ''],
   ['la routine envoie une facture non reglee (14 novembre)', FN, "if (g.genre === 'envoyer-le-papier' && g.papier !== 'recu') { passes.push({ cle: g.cle, pourquoi: 'une facture non réglée ne part que par la direction (14 novembre 2026)' }); continue; }\n", ''],
@@ -70,7 +75,7 @@ const PANNES = [
   ['la ligne de la boite se range a la main', 'src/shared/actions-faites-pur.ts', "a.sorte !== 'rendez-vous' && a.sorte !== 'demande' && a.sorte !== 'encaissement'", "a.sorte !== 'rendez-vous' && a.sorte !== 'demande'"],
   ['la boite n est plus de l argent', 'src/shared/aujourdhui-pur.ts', "a.sorte === 'point' || a.sorte === 'encaissement'", "a.sorte === 'point'"],
   ['le trop percu tranche revient', PUR, "    if (paiement.etat === 'trop-percu' && !tranchees.has(`trop-percu:${a.id}`)) {", "    if (paiement.etat === 'trop-percu') {"],
-  ['un geste relu vaut toujours', PUR, "  return dossiersDuBureau(f).some((d) => d.gesteSur?.cle === g.cle && d.gesteSur.genre === g.genre", '  return true || dossiersDuBureau(f).some((d) => d.gesteSur?.cle === g.cle && d.gesteSur.genre === g.genre'],
+  ['un geste relu vaut toujours', PUR, "  return dossiers.some((d) => d.gesteSur?.cle === g.cle && d.gesteSur.genre === g.genre", '  return true || dossiers.some((d) => d.gesteSur?.cle === g.cle && d.gesteSur.genre === g.genre'],
 ];
 
 const md5 = (f) => createHash('md5').update(readFileSync(path.join(racine, f))).digest('hex');
