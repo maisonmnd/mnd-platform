@@ -137,7 +137,11 @@ const LUNDI = T('2026-11-16T07:00:00.000Z'); // lundi 16 novembre, 08:00 a Coton
 dit('④ le premier rendez-vous est a 08:30, jamais 08:00', [{ ok: true, maitres: ['Team', 'Expert'] }, { ok: false, erreur: 'creneau_pris' }], [
   laPriveeTient(AGENDA, { jour: '2026-11-17', heure: '08:30' }, 60, LUNDI), laPriveeTient(AGENDA, { jour: '2026-11-17', heure: '08:00' }, 60, LUNDI),
 ]);
-dit('④ une place en ligne a la fois : libre avant le rituel, prise s il le chevauche', [true, false, false], [
+/* LA PRIVÉE PARTAGE L'HEURE DE TEAM (26 décembre 2026, sur son « oui c'est
+   possible de partager la même heure avec Team ») : une heure ou moins, c'est
+   un petit service, qui partage la place d'un voisin (règle du 20 novembre).
+   Plus d'une heure, elle reste prise si elle chevauche le rituel. */
+dit('④ une place en ligne a la fois : libre avant le rituel ; deux heures, prise s il le chevauche ; une heure, elle partage l heure de Team', [true, false, true], [
   laPriveeTient(AGENDA, { jour: '2026-11-18', heure: '09:00' }, 60, LUNDI).ok,
   laPriveeTient(AGENDA, { jour: '2026-11-18', heure: '09:00' }, 120, LUNDI).ok,
   laPriveeTient(AGENDA, { jour: '2026-11-18', heure: '10:00' }, 60, LUNDI).ok,
@@ -509,7 +513,7 @@ dit('⑥ rejouee : le meme rendez-vous, aucune seconde pose', ['deja', 1, 1], [P
 const P5 = await appelle({ geste: 'reserver-privee', consultationId: 'cg-q' });
 dit('⑥ sans moment dans l appel : celui garde au depot', [true, { jour: '2026-11-19', heure: '09:00' }], [P5.ok, P5.moment]);
 const MP = await appelle({ geste: 'moments-privee' });
-dit('⑥ les moments proposes : rien aujourd hui, rien avant 08:30, pas la place deja prise', [false, false, false, true],
+dit('⑥ les moments proposes : rien aujourd hui, rien avant 08:30 ; la privee d une heure posee a 08:30 partage encore son heure (petit service)', [false, false, true, true],
   [(MP.moments as Row[]).some((m) => m.jour === '2026-11-16'), (MP.moments as Row[]).some((m) => m.heure < '08:30'), (MP.moments as Row[]).some((m) => m.jour === '2026-11-17' && m.heure === '08:30'), (MP.moments as Row[]).length > 5]);
 
 /* m · les visios au Carnet, quand la Maison le choisit */
