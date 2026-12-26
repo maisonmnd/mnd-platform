@@ -636,6 +636,17 @@ const partage = lis('src/shared/cloture-du-jour.ts');
 vrai('decideLaDepense : la validation de toujours (peutValider), le motif exige au refus',
   partage.includes('if (!peutValider(o.role, o.nom, e)) {') && partage.includes("if (!o.oui && !motif) return 'Un refus se donne avec son motif.';"));
 vrai('la veille a valider dit les depenses relues par Grenat', lis('src/apps/trone/routes/finances/LaVeilleAValider.tsx').includes('const depensesDites = grenat?.cloture.depenses?.aDire ?? [];'));
+/* 26 decembre 2026 : le bureau d'Opale ecrit toutes les heures dans la meme
+   table (moment 'bureau', 'bureau-rapport') des comptes rendus SANS cloture ;
+   pris pour le dernier passage de Grenat, l'un d'eux a fait tomber
+   « Aujourd'hui » et La journee sur le Trone servi (reading 'verdict'). */
+vrai('dernierPassage ne garde que les passages qui jugent le jour (le bureau d Opale ecrit sans cloture dans la meme table)',
+  partage.includes("return crs.filter((c) => c.branchId === branchId && c.jour === jour && !!c.cloture?.verdict)"));
+vrai('dernierPassage trie sans supposer ecritLe (le rapport du soir du bureau n en a pas)',
+  partage.includes(".sort((a, b) => String(b.ecritLe ?? '').localeCompare(String(a.ecritLe ?? '')))[0];"));
+vrai('les trois lecteurs de dernierPassage passent par lui (aucun ne trie la table lui-meme)',
+  [prise, lis('src/apps/trone/routes/finances/LaVeilleAValider.tsx'), lis('src/apps/trone/routes/pilotage/tableau-de-bord-donnees.ts')]
+    .every((src) => src.includes('dernierPassage(crs, branch.id,') && !src.includes('crs.filter(')));
 const depensesTsx = lis('src/apps/trone/routes/finances/Depenses.tsx');
 vrai('Depenses : « C etait une depense » ecrit le lien de l ecart, « La Maison elle-meme » s ecrit',
   depensesTsx.includes('...(form.ecartDe ? { ecartDe: form.ecartDe } : {}),')

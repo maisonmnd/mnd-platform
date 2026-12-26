@@ -51,9 +51,16 @@ export const momentDit = (m: string): string => (m === 'matin' ? 'le mot du mati
 
 /** Le DERNIER passage de Grenat pour une maison et un jour : le plus
     récemment écrit. */
+/** Le dernier passage de GRENAT sur un jour : celui qui porte une clôture.
+    Depuis le 25 décembre 2026, le bureau d'Opale écrit toutes les heures dans
+    la même table (`moment: 'bureau'`, `'bureau-rapport'`) des comptes rendus
+    sans clôture ; pris pour le dernier passage, l'un d'eux a fait tomber
+    « Aujourd'hui » et La journée sur le Trône servi (26 décembre 2026,
+    « reading 'verdict' »). On ne garde donc que les passages qui jugent le
+    jour, et l'on trie sans supposer `ecritLe`. */
 export function dernierPassage(crs: readonly CompteRenduDeGrenat[], branchId: string, jour: string): CompteRenduDeGrenat | undefined {
-  return crs.filter((c) => c.branchId === branchId && c.jour === jour)
-    .sort((a, b) => b.ecritLe.localeCompare(a.ecritLe))[0];
+  return crs.filter((c) => c.branchId === branchId && c.jour === jour && !!c.cloture?.verdict)
+    .sort((a, b) => String(b.ecritLe ?? '').localeCompare(String(a.ecritLe ?? '')))[0];
 }
 
 /** TRANCHER : la direction ferme un constat ou une alarme, avec son mot. */

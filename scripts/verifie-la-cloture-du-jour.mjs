@@ -95,7 +95,7 @@ const PANNES = [
   { nom: 'le caissier lit aussi les pourboires poses', fichier: FN, avant: "    if (!caisse) {\n      for (const l of await parPages((de, a) => sb.from('invoices')", apres: "    {\n      for (const l of await parPages((de, a) => sb.from('invoices')", disque: true },
   { nom: 'une piece lue pour son pourboire fait vivre sa maison (le jour ferme se rouvre)', fichier: FN, avant: "...lesPieces.filter((p) => !luesPourLeurPourboire.has(p.id)).map((p) => p.branchId ?? ''),", apres: "...lesPieces.map((p) => p.branchId ?? ''),", disque: true },
   { nom: 'toute piece lue compte comme lue pour son pourboire', fichier: FN, avant: '        if (!pieces.has(l.id)) luesPourLeurPourboire.add(l.id);', apres: '        luesPourLeurPourboire.add(l.id);', disque: true },
-  { nom: 'la version de la fonction reste celle d avant la regle', fichier: FN, avant: "const VERSION = '2026-12-16-a';", apres: "const VERSION = '2026-12-15-d';", disque: true },
+  { nom: 'la version de la fonction reste celle d avant la regle', fichier: FN, avant: "const VERSION = '2026-12-25-a';", apres: "const VERSION = '2026-12-15-d';", disque: true }, /* recalee le 26 decembre : la fonction est en 2026-12-25-a depuis le bureau d Opale */
   { nom: 'le tiroir du versement est oublie', fichier: P, avant: "export const tiroirDuVersement = (p: PieceLue, v: VersementLu): string => v.cashbox ?? p.cashbox ?? 'Caisse principale';", apres: "export const tiroirDuVersement = (p: PieceLue, v: VersementLu): string => p.cashbox ?? 'Caisse principale';" },
   /* Le verdict et la notification. */
   { nom: 'la journee se dit close avec des rendez-vous ouverts', fichier: P, avant: 'const close = reste.length === 0;', apres: 'const close = alarmesOuvertes === 0;' },
@@ -146,6 +146,8 @@ const PANNES = [
   { nom: 'decideLaDepense sans la validation de toujours', fichier: PARTAGE, avant: 'if (!peutValider(o.role, o.nom, e)) {', apres: 'if (false) {', disque: true },
   { nom: 'un refus sans motif passe', fichier: PARTAGE, avant: "if (!o.oui && !motif) return 'Un refus se donne avec son motif.';", apres: '', disque: true },
   { nom: 'la veille a valider tait les depenses', fichier: VEILLE, avant: 'const depensesDites = grenat?.cloture.depenses?.aDire ?? [];', apres: 'const depensesDites: string[] = [];', disque: true },
+  /* 26 decembre 2026 : un compte rendu du bureau d'Opale (sans cloture) pris pour le dernier passage de Grenat. */
+  { nom: 'un passage du bureau d Opale passe pour le dernier passage de Grenat', fichier: PARTAGE, avant: " && c.jour === jour && !!c.cloture?.verdict)", apres: ' && c.jour === jour)', disque: true },
   { nom: 'Depenses n ecrit plus le lien de l ecart', fichier: DEP, avant: '...(form.ecartDe ? { ecartDe: form.ecartDe } : {}),', apres: '', disque: true },
   { nom: 'Depenses n ecrit plus « La Maison elle-meme »', fichier: DEP, avant: 'const laMaisonAPaye = voitToutesLesDepenses && form.porteurChoisi && !form.porteur.trim();', apres: 'const laMaisonAPaye = false;', disque: true },
   /* Les pannes du jour (12 novembre 2026, le choix du moyen, lot D). */
