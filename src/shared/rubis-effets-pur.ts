@@ -56,7 +56,8 @@ export type FaitsDeRubis = {
   reponses: { id: string; q: string; v: unknown }[];
   aDevis: boolean; conseillee: number; propositions: PropositionEcrite[];
   remise: { nom: string; code: string; pct: number; xof: number } | null;
-  faite: boolean; issue: 'choisit' | 'reflechit' | 'plus_tard' | 'verdict' | null; choix: number | null; motif: string;
+  /** `refuse` (26 décembre 2026) : la décision finale, elle a dit non. Le devis se ferme, refusé, sans relance ; le motif est facultatif. */
+  faite: boolean; issue: 'choisit' | 'reflechit' | 'plus_tard' | 'refuse' | 'verdict' | null; choix: number | null; motif: string;
   place: { d: Date; h: string; iso?: string; heure?: string } | null;
   consultationDeduite: number; acompte: number; reste: number; aPayer: number;
   /** la consultation cochée « réglée », avant tout choix (son téléphone, lot 2) */
@@ -77,17 +78,19 @@ const LONGUEURS_DITES = ['courtes', 'mi-longues', 'longues'];
 export function rangDuDevis(f: FaitsDeRubis): number | null {
   if (!f.faite || !f.aDevis || !f.propositions.length) return null;
   if (f.issue === 'choisit') return f.choix != null && f.propositions[f.choix] ? f.choix : null;
-  if (f.issue === 'plus_tard' && f.motif === 'Le prix') return 0;
-  if (f.issue === 'reflechit' || f.issue === 'plus_tard') return f.conseillee >= 0 && f.propositions[f.conseillee] ? f.conseillee : 0;
+  if ((f.issue === 'plus_tard' || f.issue === 'refuse') && f.motif === 'Le prix') return 0;
+  if (f.issue === 'reflechit' || f.issue === 'plus_tard' || f.issue === 'refuse') return f.conseillee >= 0 && f.propositions[f.conseillee] ? f.conseillee : 0;
   return null;
 }
 
 /** L'état du devis écrit : elle a dit oui (acceptée), elle réfléchit ou on la
     relance (envoyée), elle a fermé la porte sans relance (refusée, avec son
-    motif : la pièce reste, personne ne la relance). */
+    motif : la pièce reste, personne ne la relance). « Elle refuse » est la
+    décision finale : refusée, quoi que dise le reste. */
 export function etatDuDevis(f: FaitsDeRubis): 'acceptée' | 'envoyée' | 'refusée' | null {
   if (rangDuDevis(f) == null) return null;
   if (f.issue === 'choisit') return 'acceptée';
+  if (f.issue === 'refuse') return 'refusée';
   if (f.issue === 'reflechit') return 'envoyée';
   return f.relance ? 'envoyée' : 'refusée';
 }
@@ -502,6 +505,7 @@ export function noteDeRubis(f: FaitsDeRubis, jourDit: string, argent: (n: number
     ? `Elle choisit ${f.propositions[f.choix].nom}${f.place ? ` · séance ${f.place.iso ?? ''} ${f.place.heure ?? f.place.h}`.trimEnd() : ''}${f.acompte > 0 ? ` · acompte ${argent(f.acompte)}` : ' · acompte après son oui'}`
     : f.issue === 'reflechit' ? 'Elle réfléchit'
     : f.issue === 'plus_tard' ? `Pas pour l’instant${f.motif ? ` : ${f.motif}` : ''}`
+    : f.issue === 'refuse' ? `Elle refuse le devis${f.motif ? ` : ${f.motif}` : ''}`
     : '';
   if (suite) qa.push(['Suite', suite]);
   return [`── Consultation · ${f.court || 'Consultation'} · ${jourDit} ──`, ...qa.map(([q, a], i) => `${i + 1}. ${q}\n   → ${a}`)].join('\n');

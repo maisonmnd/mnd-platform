@@ -716,7 +716,8 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const posee0 = poseeDe(0); const d0 = posee0 ? dateIso(posee0.iso) : null;
     const placeAuCarnet = d0 || place; const heureSe = d0 ? posee0.heure : HEURES[dateI];
     const relanceJour = jourDit(dans(3)) + ', 10 h';
-    const issue = S.issue === 'choisit' || S.issue === 'reflechit' || S.issue === 'plus_tard' ? S.issue : null;
+    /* « refuse » (26 décembre 2026) : la décision finale. Elle a dit non : le devis se ferme, refusé, et personne ne la relance. */
+    const issue = S.issue === 'choisit' || S.issue === 'reflechit' || S.issue === 'plus_tard' || S.issue === 'refuse' ? S.issue : null;
 
     /* ── Dire une ligne ── */
     const semainesDe = (inc: any) => inc.map((x: any) => x[1]).filter((w: any, i: any, a: any) => a.indexOf(w) === i).length;
@@ -1043,7 +1044,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const parMois = entretien ? Math.round((entretien * 52) / ry / 12 / 500) * 500 : 0;
     const plafond = ({ 'Moins de 25 000': 25000, '25 000 à 30 000': 30000, '30 000 à 35 000': 35000, '35 000 à 45 000': 45000 } as any)[R.f1_budget] || 0;
     const budgetDit = entretien ? 'Entretien ensuite : ' + fmt(entretien) + ' la venue, toutes les ' + ry + ' semaines · ' + fmt(parMois) + ' par mois' + (plafond && parMois > plafond ? ' · au-dessus de son budget' : '') : '';
-    const issues = [['choisit', 'Elle choisit'], ['reflechit', 'Elle réfléchit'], ['plus_tard', 'Pas pour l’instant']].map((x) => ({ t: gn(x[1]), style: pile(issue === x[0], ';min-width:150px;justify-content:center'), on: () => ctx.pose({ issue: x[0], choix: x[0] === 'choisit' ? (choix != null ? choix : cons >= 0 ? cons : null) : null, date: null, motif: null }) }));
+    const issues = [['choisit', 'Elle choisit'], ['reflechit', 'Elle réfléchit'], ['plus_tard', 'Pas pour l’instant'], ['refuse', 'Elle refuse']].map((x) => ({ t: gn(x[1]), style: pile(issue === x[0], ';min-width:150px;justify-content:center'), on: () => ctx.pose({ issue: x[0], choix: x[0] === 'choisit' ? (choix != null ? choix : cons >= 0 ? cons : null) : null, date: null, motif: null }) }));
     /* La séance déjà posée au Carnet (une consultation rouverte un autre jour) vaut sa place : elle se montre seule, épinglée. */
     const dates = posee0 && d0 ? [{ t: jourDit(d0) + ' · ' + heureSe + ' · au Carnet', style: pile(true, ';min-width:150px'), on: () => {} }] : PLACES.map((d, i) => ({ t: jourDit(d) + ' · ' + HEURES[i], style: pile(dateI === i, ';min-width:150px'), on: () => ctx.pose({ date: i }) })).concat([{ t: loin < 3 ? 'Autre jour' : 'Revenir', style: pile(false, ';min-width:150px;border-style:dashed'), on: () => ctx.pose({ loin: loin < 3 ? loin + 1 : 0, date: null }) }]);
     const totalChoisi = choix != null ? E[choix].t : 0;
@@ -1060,9 +1061,12 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const comptes = choix == null ? [] : [{ k: E[choix].nom, v: fmt(totalChoisi) }].concat(rem ? [{ k: rem.nom, v: '− ' + fmt(E[choix].rem) }, { k: 'À payer', v: fmt(netChoisi) }] : []).concat(deduit ? [{ k: 'Consultation déduite', v: '− ' + fmt(deduit) }] : []).concat([{ k: 'Acompte · 30 %', v: ouiAuDevis ? fmt(acompte) : fmt(acompteDit) + ' · après son oui' }, { k: auFil ? 'Reste, au fil des venues' : 'Reste à la séance', v: fmt(reste) }]);
     const MOTIFS = [['Le prix', 'Relance sur l’Essentiel.'], ['La date', 'D’autres places à proposer.'], ['En parler', 'Le devis part sur WhatsApp, à montrer.'], ['Plus tard', 'Rappel à dater dans Aujourd’hui.'], ['Un doute', 'Le maître rappelle.' + (fid === 'f1' && LG['SUP·30'] ? ' L’Essai proposé : ' + fmt(prix('SUP·30')).replace(/\u00A0/g, ' ') + '.' : '')], ['Ailleurs', 'Fiche fermée. Aucune relance.']];
     const motifI = Number.isInteger(S.motif) && MOTIFS[S.motif] ? S.motif : null;
-    const motifs = MOTIFS.map((m, i) => ({ t: m[0], style: pile(motifI === i), on: () => ctx.pose({ motif: i }) }));
+    /* Elle refuse : quatre motifs seulement (« En parler » et « Plus tard » ne sont pas un non), et le motif reste facultatif : un toucher ferme. */
+    const MOTIFS_DU_REFUS = [0, 1, 4, 5];
+    const motifs = MOTIFS.map((m, i) => ({ t: m[0], style: pile(motifI === i), on: () => ctx.pose({ motif: i }) })).filter((_, i) => issue !== 'refuse' || MOTIFS_DU_REFUS.includes(i));
     const relanceOui = issue === 'reflechit' || (issue === 'plus_tard' && motifI != null && motifI !== 5 && motifI !== 3);
-    const motifDit = motifI == null ? 'Un toucher : le motif sert à la suite.' : MOTIFS[motifI][1] + (relanceOui ? ' Relance le ' + relanceJour + ', une fois.' : '');
+    const motifDit = issue === 'refuse' ? 'Devis refusé. Aucune relance.' + (motifI == null ? ' Le motif, d’un toucher, si elle l’a dit.' : '')
+      : motifI == null ? 'Un toucher : le motif sert à la suite.' : MOTIFS[motifI][1] + (relanceOui ? ' Relance le ' + relanceJour + ', une fois.' : '');
     const nMot = ['', 'une', 'deux', 'trois', 'quatre'][E.length] || '';
     const messageDevis = cl ? 'Bonjour ' + cl.civ + ', vos ' + nMot + ' propositions vous attendent. Touchez celle qui vous va : votre place se choisit ensuite.' + (rem ? rem.code ? ' Votre code ' + rem.code + ' est compté, jusqu’à ' + finDit(rem) + '.' : ' Votre remise de ' + gain(rem).slice(2) + ' est comptée.' : '') : '';
     /* La relance cite une place déjà montrée, après le jour où elle part */
@@ -1085,7 +1089,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const VSUITE: any = { Restauration: 3, Soin: 1, 'Couronne saine': 4 };
     const verdicts = [[3, 'Ouvrir la Restauration'], [1, 'Ouvrir le Plan de soin'], [4, 'Ouvrir le Suivi']].map((x) => { const principal = VSUITE[verdict] === x[0];
       return { t: x[1], on: ouvre(x[0]), style: 'font:inherit;font-size:15px;font-weight:500;min-height:52px;padding:10px 18px;border-radius:3px;border:1px solid ' + (principal ? '#B97A4A' : '#7B82AD') + ';background:' + (principal ? '#B97A4A' : '#FFFFFF') + ';color:#131532' }; });
-    const issueFaite = fid === 'f3' ? !!verdict : E.length < 2 ? false : (issue === 'choisit' && choix != null && (dateI != null || !!posee0)) || issue === 'reflechit' || (issue === 'plus_tard' && motifI != null);
+    const issueFaite = fid === 'f3' ? !!verdict : E.length < 2 ? false : (issue === 'choisit' && choix != null && (dateI != null || !!posee0)) || issue === 'reflechit' || (issue === 'plus_tard' && motifI != null) || issue === 'refuse';
 
     /* ── Temps 4 · Le bilan remis ── */
     const moisCourt = AUJ.toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' });
@@ -1220,14 +1224,14 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const suiteCommune = [{ k: 'Votre bilan', v: 'Dans Ma Couronne' }];
     const docSuite = (fid === 'f3' ? [{ k: 'Notre verdict', v: verdictTitre }].concat(R.f3_priorite ? [{ k: 'Quand', v: PRIO[R.f3_priorite] || String(R.f3_priorite) }] : []).concat([{ k: 'La suite', v: verdict === 'Couronne saine' ? 'Votre suivi, toutes les ' + conseille + ' semaines' : verdict === 'Soin' ? 'Votre plan de soin, à réserver' : 'Votre restauration, à réserver' }]).concat(relanceF3 ? [{ k: 'Notre rappel', v: maj(relanceJour) + ' · une fois' }] : [])
       : issue === 'choisit' && choix != null ? [{ k: 'Votre séance', v: placeAuCarnet ? maj(jourDit(placeAuCarnet)) + ' · ' + heureSe : 'À choisir' }, ouiAuDevis ? { k: 'Place tenue', v: '24 h' } : { k: 'Acompte', v: 'Après votre oui au devis' }]
-      : issue === 'plus_tard' ? [{ k: 'Vos propositions', v: 'Gardées dans Ma Couronne' }]
+      : issue === 'plus_tard' || issue === 'refuse' ? [{ k: 'Vos propositions', v: 'Gardées dans Ma Couronne' }]
       : [{ k: 'Votre réponse', v: 'D’un toucher, sur WhatsApp' }, { k: 'Trois places', v: PLACES.map(jourDit).join(' · ') }, { k: 'Notre rappel', v: maj(relanceJour) + ' · une fois' }, { k: 'Acompte', v: '30 % à votre oui' }])
       .concat(LV.some((l) => l.ded) ? [{ k: 'L’Essai', v: 'Avant la création · ' + fmt(prix('SUP·30')) + ', déduits' }] : []).concat(suiteCommune);
     const besoinAchat = LV.filter((l) => l.pdt && typeof l.st === 'number' && bes(l) > l.st).map((l) => (bes(l) - l.st) + (l.nst ? ' ' : ' × ') + nomSt(l, bes(l) - l.st));
     const reserves = LV.filter((l) => l.pdt && typeof l.st === 'number' && l.st > 0).map((l) => Math.min(bes(l), l.st) + (l.nst ? ' ' : ' × ') + nomSt(l, Math.min(bes(l), l.st)));
     const ecrits = [{ k: 'Fiche cliente', v: pret ? locks + ' locks ' + LNOM[lgi] + (S.recompte ? ', comptées ce jour.' : ', gardées de sa fiche.') + (vide(R.lavage_qui) ? '' : ' Lavage : ' + VAL_CLIENTE.lavage_qui[R.lavage_qui] + '.') + ' Rythme conseillé : ' + conseille + ' semaines.' : 'Rien encore.' },
       { k: 'Consultation', v: (fiche ? dabord + COURT[S.bilan] : '') + ' · ' + tous.filter((ch: any) => visible(ch) && !vide(R[ch.id])).length + ' réponses rangées, une par question.' }]
-      .concat(aDevis ? [{ k: 'Devis', v: E.length + ' propositions' + (choix != null ? ' · ' + E[choix].nom + ' acceptée.' : issue === 'reflechit' ? ' · en attente.' : '.') }] : [])
+      .concat(aDevis ? [{ k: 'Devis', v: E.length + ' propositions' + (choix != null ? ' · ' + E[choix].nom + ' acceptée.' : issue === 'reflechit' ? ' · en attente.' : issue === 'refuse' ? ' · refusé, sans relance.' : '.') }] : [])
       .concat(Object.keys(prixO).filter((id) => typeof prixO[id] === 'number' && prixO[id] !== prixMaison(id) && LV.some((l) => l.id === id)).map((id) => ({ k: 'Prix convenu', v: LG[id].n + ' : ' + fmt(prixO[id]) + ', ce devis seulement.' })))
       .concat(Object.keys(prixM).filter((id) => prixM[id] !== prixCatalogue(id) && LV.some((l) => l.id === id)).map((id) => ({ k: 'Catalogue', v: LG[id].n + ' : ' + fmt(prixM[id]) + ' pour toutes.' })))
       .concat(aDevis && rem ? [{ k: rem.code ? 'Code' : 'Remise', v: rem.code ? rem.code + ' · ' + gain(rem) + (issue === 'choisit' ? ' · utilisé, il se ferme.' : ' · gardé jusqu’à ' + finDit(rem) + '.') : gain(rem) + ' · au nom du maître.' }] : [])
@@ -1235,7 +1239,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       .concat(issue === 'choisit' && reserves.length ? [{ k: 'La Gamme', v: 'Réservé : ' + reserves.join(', ') + '.' }] : [])
       .concat(issue === 'choisit' && besoinAchat.length ? [{ k: 'Achats', v: 'Besoin posé : ' + besoinAchat.join(', ') + '.' }] : [])
       .concat(relanceOui || relanceF3 ? [{ k: 'Relance', v: maj(relanceJour) + ' · une seule, annulée dès sa réponse.' }] : [])
-      .concat(issue === 'plus_tard' && motifI != null ? [{ k: 'Motif', v: MOTIFS[motifI][0] + '.' }] : [])
+      .concat((issue === 'plus_tard' || issue === 'refuse') && motifI != null ? [{ k: 'Motif', v: MOTIFS[motifI][0] + '.' }] : [])
       .concat(fid === 'f5' && R.f5_satisfaction && R.f5_satisfaction <= 2 ? [{ k: 'À traiter', v: 'Satisfaction à ' + R.f5_satisfaction + ' sur 5 · le maître rappelle.' }] : [])
       .concat([{ k: 'Ma Couronne', v: 'Le bilan et ' + (aDevis ? 'le devis' : 'le verdict') + ' y paraissent.' }, { k: 'Aujourd’hui', v: fid === 'f3' ? (relanceF3 ? 'Carte « À traiter » : ' + (verdict === 'Soin' ? 'plan de soin' : 'restauration') + ' à proposer' + (R.f3_priorite === 'Urgent' ? ' · urgent.' : '.') : 'Rien à suivre.') : issue === 'choisit' ? 'Suivre l’acompte.' : relanceOui ? 'Carte « À traiter », trois jours après la relance.' : 'Rien à suivre.' }]);
 
@@ -1382,7 +1386,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       : temps === 2 && issue === 'choisit' && choix != null && (dateI != null || posee0) ? { etat: 'Réservé', titre: 'C’est réservé', lignes: L1([maj(jourDit(placeAuCarnet)) + ' · ' + heureSe, E[choix].nom + ' · ' + fmt(netChoisi)].concat(ouiAuDevis ? ['Acompte : ' + fmt(acompte), 'Place tenue 24 h'] : ['Acompte : après son oui au devis'])), cartes: [], bulles: [], pied: ouiAuDevis ? 'Le lien de l’acompte est dans WhatsApp.' : 'L’acompte se demande quand elle a dit oui au devis.' }
       : temps === 2 && issue === 'choisit' && choix != null ? { etat: 'En direct', titre: 'Votre place', lignes: L1([E[choix].nom + ' · ' + fmt(netChoisi)]), cartes: PLACES.map(carteDate), bulles: [], pied: 'Touchez votre jour.' }
       : temps === 2 && issue === 'reflechit' ? { etat: 'WhatsApp', titre: 'Vos propositions', lignes: [], cartes: [], bulles: [{ texte: messageDevis, signe: ctx.devise }, { texte: messageRelance, signe: ctx.devise }], pied: 'La Maison MND · Cotonou' }
-      : temps === 2 && issue === 'plus_tard' ? { etat: 'Fermé', titre: 'Merci de votre visite', lignes: L1(['Vos propositions restent dans Ma Couronne.']), cartes: [], bulles: [], pied: 'La Maison MND · Cotonou' }
+      : temps === 2 && (issue === 'plus_tard' || issue === 'refuse') ? { etat: 'Fermé', titre: 'Merci de votre visite', lignes: L1(['Vos propositions restent dans Ma Couronne.']), cartes: [], bulles: [], pied: 'La Maison MND · Cotonou' }
       : temps === 2 ? { etat: 'En direct', titre: aDevis ? 'Vos ' + nMot + ' propositions' : 'Votre consultation', lignes: L1([aDevis && rem ? (rem.code ? 'Votre code : ' : 'Votre remise : ') + gain(rem) : '']), cartes: E.map(carteTel), bulles: [], pied: aDevis ? 'Touchez votre choix.' : 'Vos propositions arrivent.' }
       : temps === 4 ? { etat: 'Ma Couronne', titre: 'Votre suivi', lignes: L1([E[choix].nom + ' · ' + fmt(aPayer), 'Réglé : ' + fmt(regle), resteS ? 'Reste : ' + fmt(resteS) : 'Tout est réglé.', 'Votre séance : ' + jourDit(placeAuCarnet) + ' · ' + heureSe, prochain ? (prochain.cle === 'acompte' ? 'Acompte à régler' : prochain.cle === 'essai' ? 'Essai à régler' : 'À régler le ' + prochain.date) + ' : ' + fmt(duR) : '']),
         cartes: [], bulles: [], pied: semainesS.length ? 'Ensuite : ' + semainesS.map((w) => jourMois(dans(7 * w, place))).join(' · ') : 'La Maison MND · Cotonou' }
@@ -1434,7 +1438,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       remDit: remNon || (!rem ? '' : rem.code ? 'Code reconnu · ' + gain(rem) + ' · jusqu’à ' + finDit(rem) : gain(rem) + ' sur tout le devis'), sRemDit: remNon || rem ? 'font-size:14px;line-height:1.4;font-weight:500;color:' + (remNon ? '#7C4C2C' : '#131532') : 'display:none',
       aCode: !!promo && promo.j >= 0 && !(rem && rem.code), codeLabel: promo ? 'Son code · ' + promo.code + ' · ' + gain(promo) : '', codeOn: () => ctx.pose({ rem: promo ? promo.code : '', envoye: false, dernier: null, avant: null }),
       marches, calcul: calcul + (calcul && koko ? ' Consultation réglée : − ' + fmt(koko) + (echelle ? ', déduits du Nouveau départ seulement.' : ', déduits de la proposition qu’elle choisit.') : ''), aPresets: !echelle, docReparation, docAReparation: docReparation.length > 0, aAPrevoir: aPrevoir.length > 0 || aRemettre.length > 0, aPrevoir, aRemettre, aForfaits: forfaits.length > 0, forfaits,
-      issues, iChoisit: issue === 'choisit', iReflechit: issue === 'reflechit', iPlusTard: issue === 'plus_tard', dates, placeTenueDit: posee0 ? 'Sa séance est au Carnet.' : ouiAuDevis ? 'Place tenue 24 h, le temps de l’acompte.' : 'L’acompte se demande après son oui au devis.', comptes, aComptes: comptes.length > 0, aKoko: KOKO > 0 && kokoPossible, kokoOn, kokoStyle: pile(!!koko), kokoLabel: 'Consultation réglée · ' + fmt(KOKO) + (echelle ? ' · sur le Nouveau départ' : ''),
+      issues, iChoisit: issue === 'choisit', iReflechit: issue === 'reflechit', iPlusTard: issue === 'plus_tard', iRefuse: issue === 'refuse', dates, placeTenueDit: posee0 ? 'Sa séance est au Carnet.' : ouiAuDevis ? 'Place tenue 24 h, le temps de l’acompte.' : 'L’acompte se demande après son oui au devis.', comptes, aComptes: comptes.length > 0, aKoko: KOKO > 0 && kokoPossible, kokoOn, kokoStyle: pile(!!koko), kokoLabel: 'Consultation réglée · ' + fmt(KOKO) + (echelle ? ' · sur le Nouveau départ' : ''),
       relanceDit: maj(relanceJour), messageRelance, motifs, motifDit, verdictTitre, verdictDit, verdicts,
       docQui: cl ? cl.civ : '', docDate, docNum: ctx.numero || '', docGenre: fiche ? GENRE[S.bilan] + ' · ' + dabord + COURT[S.bilan] : '', docTete, docAJauges: docJauges.length > 0 || docConstat.length > 0, docJauges, docConstat,
       docAEvol: docEvol.length > 0, docEvol, docEvolDit, docRythme, docAMois: !!H && H.mois.length > 0, docMois: H ? moisCases(H.mois) : [], docAProg: docProg.length > 0, docProg, docAvant, docSeance, docVenues, docFin,

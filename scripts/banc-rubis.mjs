@@ -1041,6 +1041,47 @@ dit('… et le dit : « Catalogue · 700 F la tige », à changer au Catalogue',
 await photo('rubis-31-les-extensions-chiffrees');
 await photo('rubis-32-les-extensions-telephone', 390, 844, true);
 
+/* ── 14. ELLE REFUSE : LA DÉCISION FINALE (26 décembre 2026) ──
+   « La cliente a refusé le devis : me permettre de clôturer avec une décision
+   finale. » « Pas pour l'instant · Le prix » relançait toujours ; « Elle
+   refuse » ferme : le devis s'écrit refusé, avec son motif, sans relance. */
+await seme({ 'trone::mnd_rubis_ecrits': {}, 'trone::mnd_consultations_rubis': [], 'trone::mnd_invoices': [], 'trone::mnd_rubis_brouillon': { ...VIDE, client: 'cl-k', bilan: 4, locks: 136, longueur: 1, rep: REP, temps: 2, issue: 'plus_tard', motif: 0 } });
+await evalue('location.reload()');
+await attend(7000);
+await ouvre('#/la-consultation');
+await attendQue(`!!document.querySelector('.rubis')`, 12000);
+await attend(1500);
+dit('« Pas pour l’instant · Le prix » relance : l ecran le dit', /Relance sur l’Essentiel\. Relance le /.test(await ecran()), (await ecran()).slice(0, 120));
+dit('« Elle refuse » se touche', await toucheExact('Elle refuse'));
+const vuRefus = await ecran();
+dit('… l ecran dit : devis refuse, aucune relance, le motif en option', /Devis refusé\. Aucune relance\. Le motif, d’un toucher, si elle l’a dit\./.test(vuRefus) && !/Relance le /.test(vuRefus), vuRefus.slice(0, 160));
+const boutonsRefus = await textes('.rubis button');
+dit('… quatre motifs : ni « En parler » ni « Plus tard »', ['Le prix', 'La date', 'Un doute', 'Ailleurs'].every((m) => boutonsRefus.includes(m)) && !boutonsRefus.includes('En parler') && !boutonsRefus.includes('Plus tard'), JSON.stringify(boutonsRefus.filter((t) => ['Le prix', 'La date', 'En parler', 'Plus tard', 'Un doute', 'Ailleurs'].includes(t))));
+dit('… « Remettre le bilan » est ouvert sans motif', await evalue(`(() => { const b = [...document.querySelectorAll('.rubis button')].find((x) => x.textContent.trim() === 'Remettre le bilan'); return !!b && !b.disabled && getComputedStyle(b).cursor === 'pointer'; })()`));
+await evalue(`[...document.querySelectorAll('.rubis button')].find((x) => x.textContent.trim() === 'Elle refuse')?.scrollIntoView({ block: 'center' }); true`);
+await photo('rubis-33-elle-refuse');
+/* Au téléphone, le bloc lui-même : on y revient après le changement de largeur. */
+for (const [l, h, nom] of [[390, 844, 'rubis-34-elle-refuse-telephone'], [360, 800, 'rubis-35-elle-refuse-360']]) {
+  await cdp('Emulation.setDeviceMetricsOverride', { width: l, height: h, deviceScaleFactor: 2, mobile: true });
+  await attend(900);
+  await evalue(`[...document.querySelectorAll('.rubis button')].find((x) => x.textContent.trim() === 'Elle refuse')?.scrollIntoView({ block: 'center' }); true`);
+  await attend(400);
+  const depasse = await evalue(`(() => { const L = document.documentElement.clientWidth; const noms = ['Elle choisit', 'Elle réfléchit', 'Pas pour l’instant', 'Elle refuse', 'Le prix', 'La date', 'Un doute', 'Ailleurs']; const b = [...document.querySelectorAll('.rubis button')].filter((x) => noms.includes(x.textContent.trim())); return b.length !== 8 ? ['il en manque : ' + b.length] : b.filter((x) => { const r = x.getBoundingClientRect(); return r.right > L + 1 || r.left < -1 || r.height < 44; }).map((x) => x.textContent.trim()); })()`);
+  dit(`a ${l} px, les quatre decisions et les quatre motifs tiennent dans l ecran, 44 px de haut au moins`, Array.isArray(depasse) && depasse.length === 0, JSON.stringify(depasse));
+  if (captures) { const img = await cdp('Page.captureScreenshot', { format: 'png' }); writeFileSync(path.join(captures, `${nom}.png`), Buffer.from(img.result.data, 'base64')); }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
+  await attend(400);
+}
+dit('son motif, d un toucher : « Le prix »', await toucheExact('Le prix'));
+dit('… toujours sans relance', /Devis refusé\. Aucune relance\./.test(await ecran()) && !/Relance le /.test(await ecran()));
+dit('« Remettre le bilan »', await touche('Remettre le bilan'));
+await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_invoices') || '[]')).length > 0`, 8000);
+await attend(1200);
+const piecesRefus = (await lu('mnd_invoices')) ?? [];
+dit('un seul devis, « refusée », avec son motif', piecesRefus.length === 1 && piecesRefus[0].kind === 'devis' && piecesRefus[0].status === 'refusée' && piecesRefus[0].refus?.raison === 'Le prix', JSON.stringify(piecesRefus.map((x) => [x.kind, x.status, x.refus?.raison ?? null])));
+dit('… et la note de sa fiche le dit', /Elle refuse le devis : Le prix/.test(((await lu('mnd_clients')) ?? []).find((c) => c.id === 'cl-k')?.notes ?? ''), '');
+await photo('rubis-36-refuse-ecrit');
+
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
 console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, son telephone en direct, le bilan remis et ce qu il ecrit, son carnet, son programme, la Sur mesure a la main.' : `\n${ko} controle(s) en echec.`);
 

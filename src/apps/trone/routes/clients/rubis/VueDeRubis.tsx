@@ -459,7 +459,7 @@ function SesPropositions({ v, telephone }: AvecTelephone) {
   );
 }
 
-/** Sa décision : elle choisit, elle réfléchit, ou plus tard. */
+/** Sa décision : elle choisit, elle réfléchit, plus tard, ou elle refuse (la décision finale, sans relance). */
 function SaDecision({ v }: Zone) {
   return (
     <div style={st('background:#FFFFFF;border:1px solid #E3DACB;border-top:2px solid #1E2150;border-radius:3px;padding:22px;display:flex;flex-direction:column;gap:18px')}>
@@ -511,7 +511,7 @@ function SaDecision({ v }: Zone) {
           </div>
         </div>
       ) : null}
-      {v.iPlusTard ? (
+      {v.iPlusTard || v.iRefuse ? (
         <div style={st('display:flex;flex-direction:column;gap:10px')}>
           <div style={st('font-size:15px;font-weight:500')}>Pourquoi</div>
           <div style={st('display:flex;flex-wrap:wrap;gap:8px')}>

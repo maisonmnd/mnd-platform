@@ -151,7 +151,7 @@ const faitsDe = (etat: EtatRubis, D = donnees(), ctx = contexte()): FaitsDeRubis
 
 const RICHE = { jauge_cuir: 2, jauge_racines: 2, jauge_hydratation: 2, jauge_densite: 1, lavage_qui: 'La Maison', lavage_maison: 'Signature', hydra_chez_elle: ['Rien'], cuir_signes: ['Pellicules', 'Poux'], rythme_choisi: '4 semaines', f2_objectif: 'Hydratation', f2_casse: 'Oui', f2_rituel: 'Oui', f2_nuit: 'Rien', f3_pointes: 'Cassées', f3_fusions: 'Nombreuses', f3_elasticite: 1, f3_uniformite: 2, f3_amincissement: 'Marqué', f4_touchees: 90, f4_zones: ['Racines', 'Pointes'], f4_solidite: 2, f4_couleur: 'Décoloration', f4_nat: 'Paquet entier', f4_meches: 5, f5_reprise: 'Signature', f5_style: 'Couleur', f5_reassort: ['Vapo Hydra', 'Trousse MND'], f5_abonnement: 'Oui', f1_hesite: 'Oui', f1_deja: 'À défaire', f1_volume: 'Volumineux', f1_longueur_voulue: 'Plus longues', f1_nat: 'Forfait', f1_natl: 40, f1_attentes: ['Être suivie', 'Apprendre', 'En privé'], f1_budget: 'Moins de 25 000', meche_cm: 25, lavage_sait: 'Non' };
 const MOYEN = { lavage_qui: 'Elle-même', lavage_rythme: 'Plus rare', lavage_sait: 'Non', jauge_hydratation: 3, jauge_cuir: 3, hydra_chez_elle: ['Autre brume'], rythme_choisi: '8 semaines', f2_objectif: 'Assainir', f4_touchees: 10, f5_reprise: 'Aucune', f5_style: 'Coiffure', f1_volume: 'Fins', f1_budget: '35 000 à 45 000' };
-const SUITES: EtatRubis[] = [{}, { issue: 'choisit', choix: 1, date: 1 }, { issue: 'choisit', choix: 0, date: 0 }, { issue: 'reflechit' }, { issue: 'plus_tard', motif: 0 }, { issue: 'plus_tard', motif: 2 }];
+const SUITES: EtatRubis[] = [{}, { issue: 'choisit', choix: 1, date: 1 }, { issue: 'choisit', choix: 0, date: 0 }, { issue: 'reflechit' }, { issue: 'plus_tard', motif: 0 }, { issue: 'plus_tard', motif: 2 }, { issue: 'refuse' }, { issue: 'refuse', motif: 0 }];
 const balayage = function* (): Generator<EtatRubis> {
   for (const client of [null, 'c-k', 'c-t', 'c-a', 'nouvelle']) for (const bilan of [null, 0, 1, 2, 3, 4]) for (const [locks, longueur] of [[null, null], [30, 0], [136, 1], [351, 2], [700, 2]] as const)
     for (const rep of [{}, RICHE, MOYEN]) for (const temps of [0, 1, 2, 3, 4]) for (const suite of temps >= 2 ? SUITES : [{}])
@@ -231,6 +231,25 @@ dit('elle choisit : son choix devient le devis, accepté', [1, 'acceptée'], [ra
 dit('elle réfléchit : la conseillée, envoyée', [reflechit.conseillee, 'envoyée'], [rangDuDevis(reflechit), etatDuDevis(reflechit)]);
 dit('non pour le prix : la moins chère, envoyée (une relance)', [0, 'envoyée'], [rangDuDevis(nonPrix), etatDuDevis(nonPrix)]);
 dit('elle va ailleurs : la pièce reste, refusée, personne ne relance', [ailleurs.conseillee, 'refusée', false], [rangDuDevis(ailleurs), etatDuDevis(ailleurs), ailleurs.relance]);
+
+/* ── ELLE REFUSE : LA DÉCISION FINALE (26 décembre 2026) ──
+   « La cliente a refusé le devis : me permettre de clôturer avec une décision
+   finale » (Yéman). « Pas pour l'instant · Le prix » relançait toujours. */
+{
+  const refus = faitsDe({ ...SUIVI, issue: 'refuse' });
+  const refusPrix = faitsDe({ ...SUIVI, issue: 'refuse', motif: 0 });
+  const ecran = rend({ ...SUIVI, temps: 2, issue: 'refuse' }) as unknown as { issues: { t: string }[]; iRefuse: boolean; iPlusTard: boolean; motifs: { t: string }[]; motifDit: string; ecrits: { k: string; v: string }[] };
+  const ecranPrix = rend({ ...SUIVI, temps: 2, issue: 'refuse', motif: 0 }) as unknown as typeof ecran;
+  dit('quatre décisions à l écran, la dernière : « Elle refuse »', ['Elle choisit', 'Elle réfléchit', 'Pas pour l’instant', 'Elle refuse'], ecran.issues.map((x) => x.t));
+  dit('elle refuse, un toucher : la suite est posée sans motif, et rien ne relance', [true, 'refuse', '', false], [refus.faite, refus.issue, refus.motif, refus.relance]);
+  dit('… le devis est la conseillée, refusée', [refus.conseillee, 'refusée'], [rangDuDevis(refus), etatDuDevis(refus)]);
+  dit('… elle refuse pour le prix : la moins chère, refusée, toujours sans relance (« Pas pour l instant · Le prix » relance, lui)', [0, 'refusée', false, 'Le prix', true], [rangDuDevis(refusPrix), etatDuDevis(refusPrix), refusPrix.relance, refusPrix.motif, nonPrix.relance]);
+  dit('… l écran le dit : « Devis refusé. Aucune relance. », le motif en option', [true, true, false, true], [ecran.iRefuse, /^Devis refusé\. Aucune relance\. Le motif/.test(ecran.motifDit), ecran.iPlusTard, ecranPrix.motifDit === 'Devis refusé. Aucune relance.']);
+  dit('… quatre motifs seulement : « En parler » et « Plus tard » ne sont pas un non', ['Le prix', 'La date', 'Un doute', 'Ailleurs'], ecran.motifs.map((x) => x.t));
+  dit('… ce qui s écrit : le devis refusé, aucune ligne « Relance »', [true, false, 'Le prix.'], [ecran.ecrits.some((x) => x.k === 'Devis' && /refusé, sans relance/.test(x.v)), ecran.ecrits.some((x) => x.k === 'Relance'), ecranPrix.ecrits.find((x) => x.k === 'Motif')?.v ?? '']);
+  dit('… la note de la fiche le dit, avec son motif', [true, true], [noteDeRubis(refus, 'ce jour', argent).includes('→ Elle refuse le devis'), noteDeRubis(refusPrix, 'ce jour', argent).includes('→ Elle refuse le devis : Le prix')]);
+  dit('… le mot du bilan ne propose plus rien', 'Bonjour Madame K., votre bilan est prêt : il vous attend dans Ma Couronne.', motDuBilan(refusPrix, argent));
+}
 
 /* ── LA PIÈCE DIT LE MÊME FRANC QUE L'ÉCRAN ── */
 let numeroDeLigne = 0;
