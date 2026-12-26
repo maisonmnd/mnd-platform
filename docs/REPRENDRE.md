@@ -2,6 +2,16 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## « SON SUIVI » FERMÉ SUR UNE CONSULTATION ROUVERTE — 26 décembre 2026, corrigé sur le tronc, À METTRE EN LIGNE (le Trône seul ; aucun SQL, aucune fonction, aucun secret)
+
+Vu dans le Chrome de Yéman, à 390 px, en allant lui montrer le calendrier dans la ligne du bilan (« Montre-moi le calendrier sur le Trône à 390 px ») : la consultation du 23 décembre rouverte depuis l'archive s'ouvre au temps 4 « Le bilan », et le pas « 5 · Son suivi » ne répond pas, ni au doigt ni au clic. Le calendrier dans la ligne, qui vit sous « Ses venues, ses versements » au temps 5, n'a donc pas pu être montré.
+
+- **La cause** (`rubis-vue-pur`) : `suivable` exigeait `place`, la place choisie parmi les trois de la consultation (`S.date`). Une consultation rouverte n'a plus cet index en mémoire ; sa séance, elle, est posée au Carnet (`posee0`). Le pas « Le bilan » savait déjà s'ouvrir sur la séance du Carnet (`issueFaite`, 24 décembre), pas le suivi. La règle écrite juste au-dessus disait pourtant « la séance posée au Carnet passe avant la place choisie » (`placeAuCarnet = d0 || place`).
+- **La correction** : `suivable` regarde `placeAuCarnet`, et la ligne « Rendez-vous · Séance le … » du suivi aussi (elle lisait encore `place` : le banc l'a fait tomber sur `jourMois(null)` dès que le suivi s'est ouvert sans index). Deux mots ; rien d'autre ne change.
+- **Bancs** : `verifie-rubis` deux contrôles de plus (rouverte sans index mais la séance au Carnet : « Son suivi » s'ouvre et a ses lignes ; sans Carnet ni index il reste fermé), typecheck 0.
+- **Comment on l'a vu.** La fenêtre de Chrome ne descend pas sous 500 px ; le Trône a été ouvert dans un cadre de 390 × 844 posé sur une page de la même origine (`/trone/version.json`), ce qui rend le vrai Trône à 390 px avec sa session. Les captures d'écran de l'extension échouent souvent pendant que le Trône travaille (« Script injection timed out ») ; lire la page par JavaScript marche toujours.
+- **Reste à voir** : le calendrier lui-même à 390 px, une fois ce Trône servi.
+
 ## LA FÊTE DE COURONNE ET LES RAPPELS D'ÉCHÉANCE : LE CHOIX D'OUVRIR VIT AU TRÔNE — 26 décembre 2026, **EN LIGNE** (SQL 0306 PASSÉE ; fete-de-couronne v3 et rappels-d-echeance v3 en 2026-12-26-a ; trois modèles Meta APPROUVÉS, trois secrets posés ; Trône build 20261226074342 @ f68e4ee30 publié à 07:49Z par l'agent de mise en ligne, gh-pages trone f87b14b3d, 667/667 identiques au servi, version.json relu ; la session « Encaissements autonomes d'Opale » repasse derrière à la tête 57efb7325, qui contient ce commit : son build remplacera celui-ci, c'est voulu). Commit f68e4ee30, sur son « Construis l'activation de la carte chez KkiaPay, et le choix d'ouvrir ou non la fête de couronne et les rappels d'échéance ».
 
 - **OUVERTS depuis le 26 décembre à 08:10Z**, sur son « ouvrir » dit à la session « Application Le Trône » (`supabase/reglage_tournees_ouvertes_20261226.sql`, commit 2a56ad4b5, repli `repli_mnd_settings_tournees_ouvertes_20261226`) : `mnd_settings.feteDeCouronne.actif` et `rappelsDEcheance.actif` à vrai, relus en base. Les tournées partent donc pour de vrai : premier réveil des rappels à 08:30Z, de la fête à 09:10Z ; cette session sœur regarde `envois` et `livraisons_wa` juste après.
@@ -14,6 +24,7 @@
 - **Au tronc, deux pannes qui ne sont pas de ce commit** : `verifie-ce-qui-va-partir` (la version d'envois-partent 2026-12-21-a n'entre pas dans son motif) et `verifie-la-cle-du-cron` (tpe-de-poche:963 `SERVICE.length`). Laissées telles quelles.
 
 ## « AUJOURD'HUI » TOMBAIT SUR LE COMPTE RENDU DU BUREAU D'OPALE — 26 décembre 2026, **EN LIGNE** (le Trône seul ; aucun SQL, aucune fonction, aucun secret). Trône build 20261226072455 @ 201ac25ec, publié le 26 décembre à 07:34Z par l'agent de mise en ligne (gh-pages trone d0aebff47, 667/667 identiques au servi, dont 31 au seul CRLF près) ; vérifié au servi : `version.json` rend 20261226072455 et `trone-DbGROc4U.js` porte `!!((s=r.cloture)!=null&&s.verdict)`. La construction a demandé le préchargement esbuild du poste (fichier temporaire refusé, voir la mémoire du 24 novembre). Les deux commits arrivés au tronc pendant la publication (deb8d43af, f68e4ee30 : fête de couronne et rappels d'échéance en 2026-12-26-a, 0306) ne sont PAS dans ce Trône servi et n'ont pas été déployés par cet agent.
+
 
 Vu au matin du 26 décembre sur le Trône servi (build 20261225174422) en allant montrer le calendrier du bilan : « Cet écran ne s'est pas ouvert … Cannot read properties of undefined (reading 'verdict') » dès l'entrée, sur « Aujourd'hui ».
 

@@ -808,8 +808,9 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     };
 
     /* ── Temps 1 · La cliente ── */
-    /* Le suivi n'existe qu'une fois la proposition acceptée et la place choisie */
-    const suivable = aDevis && E.length >= 2 && issue === 'choisit' && choix != null && !!place;
+    /* Le suivi n'existe qu'une fois la proposition acceptée et la place choisie — ou la séance déjà posée au Carnet :
+       une consultation rouverte n'a plus de place choisie en mémoire, sa séance posée ouvre le suivi (26 décembre 2026). */
+    const suivable = aDevis && E.length >= 2 && issue === 'choisit' && choix != null && !!placeAuCarnet;
     const dabord = S.exp && fid !== 'f3' ? 'Expertise, puis ' : venueReparer ? 'Réparation, puis ' : '';
     const temps = fiche ? Math.max(0, Math.min(suivable ? 4 : 3, S.temps || 0)) : 0;
     const q = (S.recherche || '').trim().toLowerCase();
@@ -1365,7 +1366,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const aConfirmer = semainesS.length;
     const ecritsSuivi = !suivable ? [] : [{ k: 'Facturation', v: E[choix].nom + ' : ' + fmt(aPayer) + '. Réglé ' + fmt(regle) + ', reste ' + fmt(resteS) + '.' },
       { k: 'À traiter', v: prochain && prochain.cle === 'acompte' ? 'Suivre l’acompte.' : prochain ? 'Encaisser ' + fmt(duR) + (prochain.cle === 'essai' ? ', à l’Essai.' : ', le ' + prochain.date.replace(/\.$/, '') + '.') : 'Rien : tout est réglé.' },
-      { k: 'Rendez-vous', v: 'Séance le ' + jourMois(place) + (aConfirmer ? ' · ' + aConfirmer + ' venue' + (aConfirmer > 1 ? 's' : '') + ' à confirmer.' : '.') },
+      { k: 'Rendez-vous', v: 'Séance le ' + jourMois(placeAuCarnet) + (aConfirmer ? ' · ' + aConfirmer + ' venue' + (aConfirmer > 1 ? 's' : '') + ' à confirmer.' : '.') },
       { k: 'Ma Couronne', v: 'Le même suivi, en direct.' }]
       .concat(vers.length ? [{ k: 'Versement', v: fmt(vers[vers.length - 1].x) + ' · ' + moyDit(vers[vers.length - 1]) + (MOY[vers[vers.length - 1].m].caisse ? ' · caisse ' + MOY[vers[vers.length - 1].m].caisse : '') + '.' }] : [])
       .concat(sansRef.length ? [{ k: 'À pointer', v: sansRef.map((y: any) => fmt(y.x) + ', ' + MOY[y.m].dit).join(' ; ') + ' : il manque la référence.' }] : []);

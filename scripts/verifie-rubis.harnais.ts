@@ -549,6 +549,11 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     const fil = sansIndex.fil as { nom: string; style: string }[];
     dit('rouverte sans index de place mais la séance au Carnet : le pas « Le bilan » s ouvre, Rubis ne réclame plus sa place', [true, 'La suite est posée.'], [/cursor:pointer/.test(fil[3].style), rend({ ...SUIVI, issue: 'choisit', choix: 1, date: null, temps: 2 }, donnees(), contexte({ venuesPosees: posees, ouiAuDevis: false })).rubis]);
     dit('… « Sa place » montre la séance du Carnet, seule, épinglée', ['sam. 26 déc. · 10 h 30 · au Carnet'], (sansIndex.dates as { t: string }[]).map((x) => x.t));
+    /* 26 décembre 2026, vu dans le Chrome de Yéman : « Son suivi » restait fermé sur la consultation rouverte (plus de place
+       choisie en mémoire), alors que la séance était posée au Carnet. La séance au Carnet vaut la place choisie. */
+    dit('… et « Son suivi » s ouvre aussi : la séance au Carnet vaut la place choisie, le suivi a ses lignes', [true, true],
+      [/cursor:pointer/.test(fil[4].style), ((rend({ ...SUIVI, issue: 'choisit', choix: 1, date: null, temps: 4 }, donnees(), contexte({ venuesPosees: posees, ouiAuDevis: false })).suiviPas as unknown[]) || []).length > 0]);
+    dit('… sans Carnet ni index, « Son suivi » reste fermé', false, /cursor:pointer/.test((rend({ ...SUIVI, issue: 'choisit', choix: 1, date: null }, donnees(), contexte({ ouiAuDevis: false })).fil as { style: string }[])[4].style));
     dit('… la suite du bilan, le panneau du Trône et son téléphone disent ce jour-là', [true, true, true], [
       (sansIndex.docSuite as { k: string; v: string }[]).some((x) => x.k === 'Votre séance' && x.v === 'Sam. 26 déc. · 10 h 30'),
       (sansIndex.ecrits as { k: string; v: string }[]).some((x) => x.k === 'Rendez-vous' && x.v.startsWith('Sam. 26 déc. · 10 h 30')),
