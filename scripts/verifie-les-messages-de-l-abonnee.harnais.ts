@@ -64,7 +64,7 @@ const charge = (f: string, rend: string) => {
 type Fn = (...a: any[]) => any;
 const R = charge(RAPPELS, `{ tournee, rappelsDuContrat, annonceDuPrixRevu, effetDuPrixRevu, variablesDuRappel, texteDuRappel,
   variablesDuPrixRevu, texteDuPrixRevu, argentDuContrat, etatPourLArgent, versementsDuContrat, jourDitAvecLAnnee, francs,
-  calibreEtFourchette, destinataireDe, idDuRappel, idDeLAnnonce, jourOuvre }`) as Record<string, Fn>;
+  calibreEtFourchette, destinataireDe, idDuRappel, idDeLAnnonce, jourOuvre, estOuverte }`) as Record<string, Fn>;
 const L = charge(RELANCES, `{ tournee, echeanceARelancer, argentDuContrat, estUnePieceDeFormule, idDeLaRelanceDEcheance,
   prorataDeLaResiliation, resteDeResiliationARelancer, idDeLaRelanceDeResiliation, etatPourLArgent }`) as Record<string, Fn>;
 
@@ -581,6 +581,16 @@ const sansNumeroDePiece = (t: string) => !/MND-\d|ABO-\d|\d{4}-\d{3,4}/.test(t);
       /return json\(\{\s*fonction: 'rappels-d-echeance', version: VERSION,/.test(brancheGet)]);
   dit('seul le cron réveille la tournée, et rien ne part sans un modèle nommé', [true, true],
     [/if \(!service \|\| !memeCle\(cleRecue, service\)\)/.test(serve), /if \(!MODELE_RAPPEL && !MODELE_PRIX_REVU\) return json\(\{ version: VERSION, messages: 'sans-modele' \}\);/.test(serve)]);
+  /* L'INTERRUPTEUR DU TRÔNE (26 décembre 2026) : fermés tant que la direction ne les ouvre pas. */
+  dit('l interrupteur du Trône : les rappels sont fermés tant que mnd_settings.rappelsDEcheance.actif n est pas vrai, lu AVANT la tournée, après la clé du cron',
+    [true, true, true],
+    [/if \(!\(await tourneeOuverte\(sb, 'rappelsDEcheance'\)\)\) return json\(\{ version: VERSION, messages: 'fermee' \}\);/.test(serve),
+      serve.indexOf("tourneeOuverte(sb, 'rappelsDEcheance')") > serve.indexOf('memeCle(cleRecue, service)'),
+      serve.indexOf("tourneeOuverte(sb, 'rappelsDEcheance')") < serve.indexOf('await tournee(sb')]);
+  dit('... seul « actif: true » ouvre ; absent, d une autre forme, ou l autre interrupteur : fermés',
+    [true, false, false, false],
+    [R.estOuverte({ rappelsDEcheance: { actif: true } }, 'rappelsDEcheance'), R.estOuverte({ rappelsDEcheance: { actif: 1 } }, 'rappelsDEcheance'),
+      R.estOuverte(null, 'rappelsDEcheance'), R.estOuverte({ feteDeCouronne: { actif: true } }, 'rappelsDEcheance')]);
   dit('aucune date jugée sur updated_at, aucun Date.now dans la tournée', [false, false],
     [/updated_at/.test(extrais(RAPPELS, 'tournee')), /Date\.now\(\)/.test(extrais(RAPPELS, 'tournee'))]);
   dit('aucun tiret cadratin dans ce que la cliente lit', false, /—/.test(extrais(RAPPELS, 'phrases')));

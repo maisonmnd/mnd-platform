@@ -384,6 +384,8 @@ function nouvelleBase(facteurVivant: boolean, plus: Record<string, unknown> = {}
   table('clients').push({ id: 'cl-dina-fils', branch_id: 'br-1', data: { name: 'Fils Banc', phone: `0${T.dina.slice(4)}`, branchId: 'br-1' } });
   table('documents').push({ key: 'mnd_facteur', data: { vuLe: iso(MAINTENANT - (facteurVivant ? 60_000 : 3_600_000)) } });
   table('documents').push({ key: 'mnd_auto_config', data: { avisAuto: true, reviewLink: 'https://avis.exemple/banc', ...plus } });
+  /* L'interrupteur du Trône (26 décembre 2026) : la fête de couronne est ouverte dans ce monde. */
+  table('documents').push({ key: 'mnd_settings', data: { feteDeCouronne: { actif: true } } });
 }
 const auNumero = (to: string) => META.filter((m) => m.to === to).length;
 const ligne = (id: string) => table('envois').find((x) => x.id === id)?.data;

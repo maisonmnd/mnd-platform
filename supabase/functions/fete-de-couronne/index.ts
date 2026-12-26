@@ -47,7 +47,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 const TZ = 'Africa/Porto-Novo'; // le fuseau de la Maison, pas celui du serveur
 
 /** La version de ce fichier, rendue dans chaque réponse. */
-const VERSION = '2026-12-18-b · la copie de l’arrêt d’avance : une confirmation déplacée a sa propre clé ; rien ne change ici ; 2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : la copie de la porte (peutOnLuiEcrire) porte le plafond du jour et de la semaine ; la fête en salle est jugée par le facteur ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la fête de couronne ne part plus quand le parent qui la reçoit, l’enfant ou leur numéro ont dit STOP, ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire) ; 2026-11-11-a · ce qui va partir : une fête arrêtée d’avance, ou d’un modèle en pause, ne se dépose pas ; M. et Mme devant le prénom';
+const VERSION = '2026-12-26-a · l’interrupteur du Trône (mnd_settings.feteDeCouronne.actif, Conversations › Réglages › La fête de couronne) : fermée tant que la direction ne l’ouvre pas ; les quatre variables du modèle dans l’ordre du texte (appel, années, jour, prénom) ; 2026-12-18-b · la copie de l’arrêt d’avance : une confirmation déplacée a sa propre clé ; rien ne change ici ; 2026-12-18-a · la copie de la porte (peutOnLuiEcrire) connaît le genre relance-devis (Rubis, lot 2b), un service comme la relance d’une facture : rien ne change à ce qui part ; 2026-12-09-a · l’Étoile de l’Avent : la copie de la porte (peutOnLuiEcrire) connaît le genre etoile-de-l-avent, une nouvelle (STOP, accord des nouvelles, plafond) ; 2026-12-01-b · un plafond de messages par cliente (audit B11) : la copie de la porte (peutOnLuiEcrire) porte le plafond du jour et de la semaine ; la fête en salle est jugée par le facteur ; 2026-12-01-a · un STOP qui tient sa promesse (audit A9) : la fête de couronne ne part plus quand le parent qui la reçoit, l’enfant ou leur numéro ont dit STOP, ni à une fiche archivée : écrite telle qu’elle partirait, mais « écarté », la raison dite (peutOnLuiEcrire) ; 2026-11-11-a · ce qui va partir : une fête arrêtée d’avance, ou d’un modèle en pause, ne se dépose pas ; M. et Mme devant le prénom';
 
 /** Numéro béninois → format international sans « + » (copie de rappels-j1). */
 const numeroIntl = (brut: string | undefined): string | null => {
@@ -244,18 +244,19 @@ const anneesDites = (n: number): string => ANNEES_DITES[n - 1] ?? `${n} ans`;
 const prenomDe = (fiche: { name?: unknown } | undefined): string =>
   prenomDUsage(fiche);
 
-/** LES QUATRE VARIABLES DU MODÈLE `fete_de_couronne` : l'appel des parents,
-    le prénom de l'enfant, ses années de couronne, le jour de sa Première
-    Couronne avec l'année. */
+/** LES QUATRE VARIABLES DU MODÈLE `fete_de_couronne`, DANS L'ORDRE DU TEXTE
+    (Meta veut {{1}}, {{2}}, {{3}}, {{4}} à la suite — 26 décembre 2026) :
+    l'appel des parents, les années de couronne, le jour de la Première
+    Couronne avec l'année, le prénom de l'enfant. */
 const variablesDeLaFete = (o: { appel: string; enfant: string; annees: number; premiereLe: string }): string[] => [
   o.appel,
-  o.enfant,
   anneesDites(o.annees),
   jourDitAvecLAnnee(o.premiereLe),
+  o.enfant,
 ];
 /** Ce qu'ils lisent, tel que le fil du Trône le garde : le texte du modèle, variables posées. */
 const texteDeLaFete = (v: readonly string[]): string =>
-  `Bonjour ${v[0]},\nIl y a ${v[2]}, le ${v[3]}, la couronne de ${v[1]} est née à la Maison MND. Joyeux anniversaire de couronne !\nÀ sa prochaine visite, une photo pour son carnet, un diplôme, et une coiffure de fête si le cœur lui en dit.`;
+  `Bonjour ${v[0]},\nIl y a ${v[1]}, le ${v[2]}, la couronne de ${v[3]} est née à la Maison MND. Joyeux anniversaire de couronne !\nÀ sa prochaine visite, une photo pour son carnet, un diplôme, et une coiffure de fête si le cœur lui en dit.`;
 // ── FIN phrases
 
 // ── DEBUT juge (qui reçoit quoi aujourd'hui ; pur, éprouvé par le banc)
@@ -979,6 +980,15 @@ const json = (corps: unknown, status = 200) => new Response(JSON.stringify(corps
 /** LA TOURNÉE : lit, juge, dépose. `sb` est le client service ; le banc lui
     passe une base simulée, et un faux `envoie`. */
 // deno-lint-ignore no-explicit-any
+/** L'INTERRUPTEUR D'UNE TOURNÉE, dans `mnd_settings` (26 décembre 2026) :
+    `actif` à vrai, et rien d'autre, l'ouvre. Absent, d'une autre forme,
+    illisible : fermée. Le Trône l'écrit (Conversations › Réglages). Pur,
+    éprouvé par le banc ; relu par le serveur avant chaque passage. */
+const estOuverte = (reglages: unknown, cle: string): boolean => {
+  const r = reglages && typeof reglages === 'object' ? (reglages as Record<string, unknown>)[cle] : undefined;
+  return !!r && typeof r === 'object' && (r as { actif?: unknown }).actif === true;
+};
+
 async function tournee(sb: any, o: { maintenantMs: number; MODELE_FETE: string; WA_TOKEN: string; WA_PHONE_ID: string; envoie?: typeof fetch }): Promise<Record<string, unknown>> {
   const { maintenantMs, MODELE_FETE, WA_TOKEN, WA_PHONE_ID } = o;
   const envoie = o.envoie ?? fetch;
@@ -1197,6 +1207,16 @@ const noteLeRefus = (porte: string, attendue: string, recue: string): void => {
 };
 /* ⟨/cle-du-cron⟩ */
 
+/** L'INTERRUPTEUR LU EN BASE (26 décembre 2026) : `mnd_settings`, jugé par `estOuverte` (bloc tournee). */
+async function tourneeOuverte(sb: any, cle: string): Promise<boolean> {
+  try {
+    const { data } = await sb.from('documents').select('key, data').eq('key', 'mnd_settings');
+    return estOuverte((data ?? [])[0]?.data, cle);
+  } catch {
+    return false;
+  }
+}
+
 Deno.serve(async (req) => {
   const service = (Deno.env.get('CLE_SERVICE') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
   const urlBase = Deno.env.get('SUPABASE_URL') ?? '';
@@ -1226,6 +1246,11 @@ Deno.serve(async (req) => {
   if (!MODELE_FETE) return json({ version: VERSION, messages: 'sans-modele' });
 
   const sb = createClient(urlBase, service);
+  /* L'INTERRUPTEUR DU TRÔNE (26 décembre 2026) : la fête reste FERMÉE tant que
+     la direction ne l'ouvre pas (Conversations › Réglages › La fête de
+     couronne). Relu à chaque passage, avant la tournée : la fermer au Trône
+     arrête le passage suivant. */
+  if (!(await tourneeOuverte(sb, 'feteDeCouronne'))) return json({ version: VERSION, messages: 'fermee' });
   try {
     const r = await tournee(sb, { maintenantMs: Date.now(), MODELE_FETE, WA_TOKEN, WA_PHONE_ID });
     return json(r, r.messages === 'lecture-refusee' ? 500 : 200);

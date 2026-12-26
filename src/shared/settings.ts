@@ -24,6 +24,11 @@ export type Automations = {
   itineraire: string;
 };
 
+/** L'INTERRUPTEUR D'UNE TOURNÉE DU SERVEUR — 26 décembre 2026 (la fête de
+    couronne, les rappels d'échéance). Le serveur ne lit que `actif === true` ;
+    `par` et `le` disent qui l'a touché, et quand. Absent = fermée. */
+export type ReglageDUneTournee = { actif?: boolean; par?: string; le?: string };
+
 export type Settings = {
   /** ══ LES SEUILS DES PALIERS — 16 septembre 2026 ═══════════════════
       Maquette `maquette-les-trois-paliers.html`. Ce qui fait monter une
@@ -207,6 +212,16 @@ export type Settings = {
       l'heure au-delà de laquelle la réponse ne vaut plus. Lu par la
       fonction `equipe-du-matin` ; réglé dans les Réglages de Perle. */
   equipeDuMatin?: ReglagesDeLEquipeDuMatin;
+  /** LA FÊTE DE COURONNE — 26 décembre 2026 : l'interrupteur de la tournée (voir `ReglageDUneTournee`)
+      `fete-de-couronne` (au jour anniversaire de la Première Couronne d'un
+      enfant, un mot aux parents). Absent = FERMÉE : rien ne part tant que la
+      direction ne l'ouvre pas, dans les Réglages de Perle. La fonction ne lit
+      que `actif === true` ; `par` et `le` disent qui a touché l'interrupteur. */
+  feteDeCouronne?: ReglageDUneTournee;
+  /** LES RAPPELS D'ÉCHÉANCE — 26 décembre 2026 : l'interrupteur de la tournée
+      `rappels-d-echeance` (la veille de chaque échéance d'abonnement, et le
+      prix revu après le comptage). Absent = FERMÉS. */
+  rappelsDEcheance?: ReglageDUneTournee;
   /** LA SAISON DES FÊTES — 29 novembre 2026 : les lundis de décembre ouverts,
       la fermeture de janvier et sa reprise le 6, posés chaque année dans les
       journées exceptionnelles (`shared/saison-des-fetes-pur`). Absent = le

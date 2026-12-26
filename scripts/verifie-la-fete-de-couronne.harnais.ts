@@ -49,7 +49,7 @@ function extrais(nom: string): string {
 type Fn = (...a: any[]) => any;
 const js = transformSync(extrais('tournee'), { loader: 'ts' }).code;
 const F = new Function(`${js}; return { tournee, premiereCouronneKids, anneesDeCouronne, anniversaireEn, fetesDuJour, idDeLaFete,
-  variablesDeLaFete, texteDeLaFete, anneesDites, destinataireDeLaFete, jourDitAvecLAnnee, HEURE_DE_LA_FETE, JOURS_DE_RATTRAPAGE };`)() as Record<string, Fn>;
+  variablesDeLaFete, texteDeLaFete, anneesDites, destinataireDeLaFete, jourDitAvecLAnnee, estOuverte, HEURE_DE_LA_FETE, JOURS_DE_RATTRAPAGE };`)() as Record<string, Fn>;
 
 /* ── 1. LA RÈGLE, TELLE QU'ELLE A ÉTÉ DITE ── */
 type Rdv = { id: string; clientId: string; date: string; status: string; serviceIds: string[] };
@@ -152,8 +152,9 @@ const envois = (b: { lignes: (t: string) => Ligne[] }) => b.lignes('envois');
   dit('le jour J a 10 h 05 : un message, depose « en-attente » dans la salle', [1, 1, 'en-attente'], [j.r.messages, envois(j).length, e?.statut]);
   dit('... a celle qui paie pour le foyer, sur son numero, au modele de la fete',
     ['p-abla', '22901970000' + '01', MODELE, 'fete-de-couronne', 'k-ama'], [e?.clientId, e?.colis?.numero, e?.colis?.modele, e?.type, e?.teteId]);
-  dit('... les quatre variables : son appel, le prenom de l enfant, ses annees, le jour de sa Premiere Couronne avec l annee',
-    ['Mme Abla', 'Ama', 'un an', 'mardi 21 octobre 2025'], e?.colis?.composants?.[0]?.parameters?.map((p: { text: string }) => p.text));
+  dit('... les quatre variables, dans l ordre du texte (Meta veut {{1}}..{{4}} a la suite) : son appel, ses annees, le jour de sa Premiere Couronne avec l annee, le prenom de l enfant',
+    ['Mme Abla', 'un an', 'mardi 21 octobre 2025', 'Ama'], e?.colis?.composants?.[0]?.parameters?.map((p: { text: string }) => p.text));
+  dit('... et le texte du fil les pose dans cet ordre', true, /^Bonjour Mme Abla,\nIl y a un an, le mardi 21 octobre 2025, la couronne de Ama est née/.test(String(e?.colis?.texteAuFil ?? '')));
   const texte = String(e?.colis?.texteAuFil ?? '');
   dit('... le texte du fil : la fete, la prochaine visite, l annee ; ni tiret cadratin, ni « salon », ni « code », ni numero de piece',
     [true, true, true, false, false, false, false],
@@ -181,7 +182,7 @@ const envois = (b: { lignes: (t: string) => Ligne[] }) => b.lignes('envois');
   const anDeux = Date.parse('2027-10-21T09:05:00Z');
   const an2 = await joue({ ...monde(anDeux), envois: [{ id: 'fc-k-ama-2026-whatsapp', data: { statut: 'envoyé' } }] }, { maintenantMs: anDeux });
   dit('l annee d apres, une nouvelle fete : deux ans', [1, 'fc-k-ama-2027-whatsapp', 'deux ans'],
-    [an2.r.messages, envois(an2).find((l) => l.id === 'fc-k-ama-2027-whatsapp')?.id, envois(an2).find((l) => l.id === 'fc-k-ama-2027-whatsapp')?.data?.colis?.composants?.[0]?.parameters?.[2]?.text]);
+    [an2.r.messages, envois(an2).find((l) => l.id === 'fc-k-ama-2027-whatsapp')?.id, envois(an2).find((l) => l.id === 'fc-k-ama-2027-whatsapp')?.data?.colis?.composants?.[0]?.parameters?.[1]?.text]);
 }
 {
   const seul = await joue(monde(JOUR_J, { clients: [ama({ familyId: undefined, phone: '0197000002' })], families: [] }));
@@ -199,7 +200,7 @@ const envois = (b: { lignes: (t: string) => Ligne[] }) => b.lignes('envois');
     appointments: [...AMA.map(rdvL), rdvL(rdv('s1', 'k-sena', '2024-10-21', ['sv-kids-naissance']))],
     clients: [ama(), abla(), ficheL('k-sena', { name: 'Sena Essai', familyId: 'f1' })],
   }));
-  const prenoms = envois(deux).map((l) => `${l.data?.colis?.composants?.[0]?.parameters?.[1]?.text} ${l.data?.colis?.composants?.[0]?.parameters?.[2]?.text}`).sort();
+  const prenoms = envois(deux).map((l) => `${l.data?.colis?.composants?.[0]?.parameters?.[3]?.text} ${l.data?.colis?.composants?.[0]?.parameters?.[1]?.text}`).sort();
   dit('deux enfants du meme foyer le meme jour : deux messages, chacun nomme le sien', [2, ['Ama un an', 'Sena deux ans']], [deux.r.messages, prenoms]);
 }
 {
@@ -237,6 +238,17 @@ const envois = (b: { lignes: (t: string) => Ligne[] }) => b.lignes('envois');
   dit('la copie d appelDe et de la salle est celle de rappels-d-echeance, mot pour mot', true,
     (() => { const r = lis('supabase/functions/rappels-d-echeance/index.ts'); const a = r.indexOf('/** Numéro béninois'); const b = r.indexOf('// ── DEBUT echeances'); return src.includes(r.slice(a, b).trimEnd()); })());
   dit('aucune date affichee sans son annee : la seule date dite passe par jourDitAvecLAnnee', true, /jourDitAvecLAnnee\(o\.premiereLe\)/.test(src));
+  /* L'INTERRUPTEUR DU TRÔNE (26 décembre 2026) : fermée tant que la direction ne l'ouvre pas. */
+  const serve = src.slice(src.indexOf('Deno.serve('));
+  dit('l interrupteur du Trone : la fete est fermee tant que mnd_settings.feteDeCouronne.actif n est pas vrai, lu AVANT la tournee, apres la cle du cron',
+    [true, true, true],
+    [/if \(!\(await tourneeOuverte\(sb, 'feteDeCouronne'\)\)\) return json\(\{ version: VERSION, messages: 'fermee' \}\);/.test(serve),
+      serve.indexOf("tourneeOuverte(sb, 'feteDeCouronne')") > serve.indexOf('memeCle(cleRecue, service)'),
+      serve.indexOf("tourneeOuverte(sb, 'feteDeCouronne')") < serve.indexOf('await tournee(sb')]);
+  dit('... seul « actif: true » ouvre ; absent, d une autre forme, ou un autre interrupteur : fermee',
+    [true, false, false, false, false],
+    [F.estOuverte({ feteDeCouronne: { actif: true } }, 'feteDeCouronne'), F.estOuverte({ feteDeCouronne: { actif: 'oui' } }, 'feteDeCouronne'),
+      F.estOuverte({ feteDeCouronne: {} }, 'feteDeCouronne'), F.estOuverte(undefined, 'feteDeCouronne'), F.estOuverte({ rappelsDEcheance: { actif: true } }, 'feteDeCouronne')]);
 }
 
 /* ── 4. LA COPIE BORNÉE CONTRE src/shared/club-pur.ts ── */

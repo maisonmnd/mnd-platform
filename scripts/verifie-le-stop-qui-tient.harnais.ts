@@ -338,8 +338,10 @@ function nouvelleBase(facteurVivant: boolean) {
     { id: 'cl-lola', data: { name: 'Lola Banc', phone: '0194000005' } },
   );
   table('documents').push({ key: 'mnd_facteur', data: { vuLe: iso(MAINTENANT - (facteurVivant ? 60_000 : 3_600_000)) } });
+  /* L'interrupteur du Trône (26 décembre 2026) : la fête de couronne est ouverte dans ce monde. */
+  table('documents').push({ key: 'mnd_settings', data: { feteDeCouronne: { actif: true } } });
 }
-const facteurSeTait = () => { const d = table('documents').find((x) => x.key === 'mnd_facteur'); if (d) d.data = { vuLe: iso(MAINTENANT - 3_600_000) }; };
+const facteurSeTait =() => { const d = table('documents').find((x) => x.key === 'mnd_facteur'); if (d) d.data = { vuLe: iso(MAINTENANT - 3_600_000) }; };
 const auNumero = (to: string) => META.filter((m) => m.to === to).length;
 const ligne = (id: string) => table('envois').find((x) => x.id === id)?.data;
 const tueParLeStop = (d: Ligne | undefined) => !!d && d.statut === 'écarté' && String(d.detail ?? '').startsWith(MARQUE_DU_SILENCE) && /STOP/.test(String(d.detail ?? ''));

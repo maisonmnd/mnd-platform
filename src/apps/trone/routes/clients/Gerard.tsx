@@ -130,7 +130,7 @@ const vueLue = (x: string | null): Vue => (VUES.some((v) => v.cle === x) ? (x as
 /** Le titre de la page, vue par vue (les vues en pleine page ont leur propre tête). */
 const TITRE_DE_LA_VUE: Partial<Record<Vue, string>> = { aujourdhui: 'Aujourd’hui.', lundi: 'Les dix du lundi.', rapporte: 'Résultats.', reglages: 'Réglages de Perle.' };
 /** Les replis des Réglages (Entre deux séances, Ses règles, Modèles WhatsApp) : un seul ouvert à la fois. */
-type Repli = 'entre-deux' | 'regles' | 'modeles' | 'matin';
+type Repli = 'entre-deux' | 'regles' | 'modeles' | 'matin' | 'fete' | 'echeances';
 /** Les lignes montrées d'abord dans « Perle écrit aujourd'hui » ; le reste se déplie. */
 const LIGNES_VUES = 5;
 /** LE DÉPART D'UNE LIGNE, EN DEUX MOTS : la colonne de droite de la liste. La
@@ -433,6 +433,10 @@ export default function Gerard() {
     .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   const changeLeMatin = (change: (r: ReturnType<typeof reglagesDuMatin>) => ReglagesDeLEquipeDuMatin) =>
     settingsStore.set((s) => ({ ...s, equipeDuMatin: change(reglagesDuMatin(s.equipeDuMatin)) }));
+  /* LA FÊTE DE COURONNE ET LES RAPPELS D'ÉCHÉANCE (26 décembre 2026) : deux tournées du serveur,
+     fermées tant que la direction ne les ouvre pas ici. Le serveur relit `mnd_settings` à chaque passage. */
+  const ouvreLaTournee = (cle: 'feteDeCouronne' | 'rappelsDEcheance', oui: boolean) =>
+    settingsStore.set((s) => ({ ...s, [cle]: { ...(s[cle] ?? {}), actif: oui, par: moi?.name ?? '', le: new Date().toISOString() } }));
   const envoieSansAttendre = async (s: Situation) => {
     const qui = moi?.name ?? 'La direction';
     setEnVol(s.clientId);
@@ -1075,6 +1079,34 @@ export default function Gerard() {
                 <input type="time" value={matinRegle.limite} min="06:00" max="09:00" disabled={!direction}
                   onChange={(e) => { const limite = e.target.value; changeLeMatin((r) => ({ ...r, limite })); }} />
                 <span>l’équipe vient à 8 h</span>
+              </label>
+            </details>
+
+            {/* LA FÊTE DE COURONNE (26 décembre 2026) : la tournée `fete-de-couronne`, fermée tant que la direction ne l'ouvre pas. */}
+            <details className="trc-ger__carte trc-am__repli" open={repli === 'fete'} onToggle={surRepli('fete')}>
+              <summary>
+                <h3>La fête de couronne</h3>
+                <span className="trc-am__resume">{reglagesDeLaMaison.feteDeCouronne?.actif ? 'Ouverte' : 'Fermée'}</span>
+              </summary>
+              <p className="trc-ger__doux">Chaque année, au jour anniversaire de la Première Couronne d’un enfant, un mot aux parents à partir de 10 h : la photo pour son carnet, le diplôme, et une coiffure de fête s’il le souhaite. Rien ne part sans le modèle approuvé chez Meta.</p>
+              <label className="trc-auj__reglage">
+                <input type="checkbox" checked={!!reglagesDeLaMaison.feteDeCouronne?.actif} disabled={!direction}
+                  onChange={(e) => ouvreLaTournee('feteDeCouronne', e.target.checked)} />
+                <span>Ouvrir la fête de couronne</span>
+              </label>
+            </details>
+
+            {/* LES RAPPELS D'ÉCHÉANCE (26 décembre 2026) : la tournée `rappels-d-echeance`, fermée tant que la direction ne l'ouvre pas. */}
+            <details className="trc-ger__carte trc-am__repli" open={repli === 'echeances'} onToggle={surRepli('echeances')}>
+              <summary>
+                <h3>Les rappels d’échéance</h3>
+                <span className="trc-am__resume">{reglagesDeLaMaison.rappelsDEcheance?.actif ? 'Ouverts' : 'Fermés'}</span>
+              </summary>
+              <p className="trc-ger__doux">La veille de chaque échéance d’abonnement, à 10 h, un rappel à celle qui paie ; après un comptage, le prix revu annoncé avant que les échéances changent. Rien ne part sans les modèles approuvés chez Meta.</p>
+              <label className="trc-auj__reglage">
+                <input type="checkbox" checked={!!reglagesDeLaMaison.rappelsDEcheance?.actif} disabled={!direction}
+                  onChange={(e) => ouvreLaTournee('rappelsDEcheance', e.target.checked)} />
+                <span>Ouvrir les rappels d’échéance</span>
               </label>
             </details>
 

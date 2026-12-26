@@ -53,7 +53,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 const TZ = 'Africa/Porto-Novo'; // le fuseau de la Maison, pas celui du serveur
 
 /** La version de ce fichier, rendue dans chaque réponse. */
-const VERSION = '2026-12-18-a · la copie de l’arrêt d’avance : une confirmation déplacée a sa propre clé ; rien ne change ici ; 2026-11-11-a · ce qui va partir : un rappel arrêté d’avance, ou d’un modèle en pause, ne se dépose pas ; M. et Mme devant le prénom';
+const VERSION = '2026-12-26-a · l’interrupteur du Trône (mnd_settings.rappelsDEcheance.actif, Conversations › Réglages › Les rappels d’échéance) : fermés tant que la direction ne les ouvre pas ; 2026-12-18-a · la copie de l’arrêt d’avance : une confirmation déplacée a sa propre clé ; rien ne change ici ; 2026-11-11-a · ce qui va partir : un rappel arrêté d’avance, ou d’un modèle en pause, ne se dépose pas ; M. et Mme devant le prénom';
 
 /** Numéro béninois → format international sans « + » (copie de rappels-j1). */
 const numeroIntl = (brut: string | undefined): string | null => {
@@ -726,6 +726,15 @@ const json = (corps: unknown, status = 200) => new Response(JSON.stringify(corps
 /** LA TOURNÉE : lit, juge, dépose. `sb` est le client service ; le banc lui
     passe une base simulée, et un faux `envoie`. */
 // deno-lint-ignore no-explicit-any
+/** L'INTERRUPTEUR D'UNE TOURNÉE, dans `mnd_settings` (26 décembre 2026) :
+    `actif` à vrai, et rien d'autre, l'ouvre. Absent, d'une autre forme,
+    illisible : fermée. Le Trône l'écrit (Conversations › Réglages). Pur,
+    éprouvé par le banc ; relu par le serveur avant chaque passage. */
+const estOuverte = (reglages: unknown, cle: string): boolean => {
+  const r = reglages && typeof reglages === 'object' ? (reglages as Record<string, unknown>)[cle] : undefined;
+  return !!r && typeof r === 'object' && (r as { actif?: unknown }).actif === true;
+};
+
 async function tournee(sb: any, o: { maintenantMs: number; MODELE_RAPPEL: string; MODELE_PRIX_REVU: string; WA_TOKEN: string; WA_PHONE_ID: string; envoie?: typeof fetch }): Promise<Record<string, unknown>> {
   const { maintenantMs, MODELE_RAPPEL, MODELE_PRIX_REVU, WA_TOKEN, WA_PHONE_ID } = o;
   const envoie = o.envoie ?? fetch;
@@ -952,6 +961,16 @@ const noteLeRefus = (porte: string, attendue: string, recue: string): void => {
 };
 /* ⟨/cle-du-cron⟩ */
 
+/** L'INTERRUPTEUR LU EN BASE (26 décembre 2026) : `mnd_settings`, jugé par `estOuverte` (bloc tournee). */
+async function tourneeOuverte(sb: any, cle: string): Promise<boolean> {
+  try {
+    const { data } = await sb.from('documents').select('key, data').eq('key', 'mnd_settings');
+    return estOuverte((data ?? [])[0]?.data, cle);
+  } catch {
+    return false;
+  }
+}
+
 Deno.serve(async (req) => {
   const service = (Deno.env.get('CLE_SERVICE') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
   const urlBase = Deno.env.get('SUPABASE_URL') ?? '';
@@ -982,6 +1001,11 @@ Deno.serve(async (req) => {
   if (!MODELE_RAPPEL && !MODELE_PRIX_REVU) return json({ version: VERSION, messages: 'sans-modele' });
 
   const sb = createClient(urlBase, service);
+  /* L'INTERRUPTEUR DU TRÔNE (26 décembre 2026) : les rappels et l'annonce du
+     prix revu restent FERMÉS tant que la direction ne les ouvre pas
+     (Conversations › Réglages › Les rappels d'échéance). Relu à chaque
+     passage, avant la tournée. */
+  if (!(await tourneeOuverte(sb, 'rappelsDEcheance'))) return json({ version: VERSION, messages: 'fermee' });
   try {
     const r = await tournee(sb, { maintenantMs: Date.now(), MODELE_RAPPEL, MODELE_PRIX_REVU, WA_TOKEN, WA_PHONE_ID });
     return json(r, r.messages === 'lecture-refusee' ? 500 : 200);
