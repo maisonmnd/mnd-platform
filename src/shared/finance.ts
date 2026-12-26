@@ -224,6 +224,10 @@ export type Invoice = {
       l'avantage du compte famille. La pièce le stipule à la place du libellé
       générique ; le calcul, lui, ne change pas. */
   discountLabel?: string;
+  /** L'ACOMPTE À SA MAIN (Yéman, 26 décembre 2026) : le taux d'acompte demandé par CE devis, entier de 0 à 100, posé
+      dans Factures › Devis. Absent : la règle du Catalogue, prestation par prestation (`acompteDuDevis`), ou le taux de
+      l'offre du fauteuil (`devisDuFauteuil.acomptePct`). */
+  acompteDemandePct?: number;
   /** LE DEVIS AU FAUTEUIL — 22 novembre 2026 (`devis-en-direct`, maquette
       FCTFNSr748gq1ecEHxhDMj). L'offre que le maître compose dans la fenêtre
       de son rendez-vous, le lien que la cliente ouvre sur son téléphone, ses

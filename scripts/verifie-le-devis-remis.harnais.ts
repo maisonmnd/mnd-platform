@@ -417,7 +417,8 @@ dit(10, 'le lien de l acompte part du devis confirme, vers sa conversation, par 
   /window\.location\.hash = `#\$\{cheminDeLaConversation\(tel, mot\) \?\? '\/conversations'\}`;/.test(rd),
 ]);
 dit(10, 'l acompte du rendez-vous ne d un devis compte la remise en francs de la piece ; il reste DEMANDE, jamais dit « recu »', [true, true, false], [
-  /acompteDuDevis\(devis\.lines, \(nom\) => services\.find\(\(s\) => s\.name === nom\)\?\.id, depositRateFor, devis\.globalDiscountPct, devis\.globalDiscountXof \?\? 0\)/.test(fac),
+  /* 26 décembre 2026 (l'acompte à sa main) : le taux posé sur le devis, ou celui de l'offre, passe devant le Catalogue ; les remises en francs restent comptées (acompteDemandeDuDevis). */
+  /const acompte = acompteDemandeDuDevis\(devis, \(nom\) => services\.find\(\(s\) => s\.name === nom\)\?\.id, depositRateFor\);/.test(fac),
   /\.\.\.\(acompte > 0 \? \{ depositXof: acompte \} : \{\}\)/.test(fac),
   /depositConfirmed: true/.test(entre(fac, 'const convertDevisToAppt = ', 'const {\n')),
 ]);

@@ -486,9 +486,37 @@ function SaDecision({ v }: Zone) {
           {v.aComptes ? (
             <div style={st('flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:0')}>
               {(v.comptes || []).map((cp: any, i: number) => (
-                <div key={i} style={st('display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:1px solid #F0EADF;padding:9px 0')}>
-                  <span style={st('font-size:15px;color:#4A4D6B')}>{cp.k}</span>
-                  <span style={st("font-family:'Cormorant Garamond','MND Fon',serif;font-size:24px;line-height:1;font-variant-numeric:tabular-nums")}>{cp.v}</span>
+                <div key={i} style={st('border-bottom:1px solid #F0EADF;padding:9px 0')}>
+                  <div style={st('display:flex;justify-content:space-between;align-items:baseline;gap:12px')}>
+                    <span style={st('font-size:15px;color:#4A4D6B')}>{cp.k}</span>
+                    <span style={st("font-family:'Cormorant Garamond','MND Fon',serif;font-size:24px;line-height:1;font-variant-numeric:tabular-nums")}>{cp.v}</span>
+                  </div>
+                  {/* L'ACOMPTE À SA MAIN (26 décembre 2026) : sous la ligne, quatre taux, le pour cent, les francs. Figé une fois réglé. */}
+                  {cp.a && v.acompteUI ? (
+                    <div data-rubis-acompte="" style={st('display:flex;flex-direction:column;gap:10px;margin-top:10px')}>
+                      {!v.acompteUI.fige ? (
+                        <>
+                          <div style={st('display:flex;flex-wrap:wrap;gap:6px')}>
+                            {(v.acompteUI.taux || []).map((ta: any, j: number) => (
+                              <button key={j} type="button" onClick={ta.on} style={st(ta.style)}>{ta.t}</button>
+                            ))}
+                          </div>
+                          <div style={st('display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;color:#4A4D6B')}>
+                            <label style={st('display:inline-flex;align-items:center;gap:6px')}>
+                              <input type="number" inputMode="numeric" min="0" max="100" value={v.acompteUI.pctVal ?? ''} onChange={v.acompteUI.onPct} aria-label="Acompte, en pour cent" style={st('width:84px;font:inherit;font-size:18px;text-align:right;padding:6px 10px;min-height:44px;box-sizing:border-box;border:1px solid #1E2150;border-radius:3px;background:#FFFFFF;color:#131532;font-variant-numeric:tabular-nums')} />
+                              <span>%</span>
+                            </label>
+                            <span>ou</span>
+                            <label style={st('display:inline-flex;align-items:center;gap:6px')}>
+                              <input type="text" inputMode="numeric" value={v.acompteUI.xofVal ?? ''} onChange={v.acompteUI.onXof} onBlur={v.acompteUI.onXofFin} onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); v.acompteUI.onXofFin(); } }} aria-label="Acompte, en francs" style={st('width:120px;font:inherit;font-size:18px;text-align:right;padding:6px 10px;min-height:44px;box-sizing:border-box;border:1px solid #7B82AD;border-radius:3px;background:#FFFFFF;color:#131532;font-variant-numeric:tabular-nums')} />
+                              <span>F</span>
+                            </label>
+                          </div>
+                        </>
+                      ) : null}
+                      <div style={st('font-size:13px;line-height:1.4;color:#4A4D6B')}>{v.acompteUI.dit}</div>
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>

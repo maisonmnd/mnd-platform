@@ -60,6 +60,8 @@ export type FaitsDeRubis = {
   faite: boolean; issue: 'choisit' | 'reflechit' | 'plus_tard' | 'refuse' | 'verdict' | null; choix: number | null; motif: string;
   place: { d: Date; h: string; iso?: string; heure?: string } | null;
   consultationDeduite: number; acompte: number; reste: number; aPayer: number;
+  /** le taux d'acompte de CE devis (26 décembre 2026) ; absent : 30 % */
+  acomptePct?: number;
   /** la consultation cochée « réglée », avant tout choix (son téléphone, lot 2) */
   consultationReglee?: number;
   relance: boolean; verdict: string; verdictTitre: string; priorite: string;
@@ -316,8 +318,12 @@ export function seanceDesLignes(lignes: readonly Pick<InvoiceLine, 'serviceId' |
    celles de `lignesDuDevis`, la remise celle de l'écran. Que le oui vienne de
    son téléphone ou soit dit au fauteuil, la pièce est la même. */
 
-/** L'acompte de Rubis : 30 % de ce qui reste dû, comme l'écran le montre. */
+/** L'acompte de Rubis quand rien n'est posé : 30 % de ce qui reste dû. Depuis le 26 décembre 2026, l'écran peut poser un autre
+    taux pour un devis (`FaitsDeRubis.acomptePct`) : l'offre le porte, et sa page le lit. */
 export const ACOMPTE_DE_RUBIS_PCT = 30;
+/** Le taux d'acompte d'un devis de Rubis : celui des faits, entier de 0 à 100 ; sinon 30 %. */
+export const tauxDAcompteDeRubis = (f: Pick<FaitsDeRubis, 'acomptePct'>): number =>
+  Number.isInteger(f.acomptePct) && (f.acomptePct as number) >= 0 && (f.acomptePct as number) <= 100 ? (f.acomptePct as number) : ACOMPTE_DE_RUBIS_PCT;
 
 /** L'identifiant d'une proposition dans l'offre : son rang, à partir de 1. */
 export const idDeLaProposition = (rang: number): string => `p${rang + 1}`;
@@ -382,7 +388,7 @@ export function offreDeRubis(f: FaitsDeRubis, o: {
     ...(f.remise ? { mot: f.remise.code ? `Votre code ${f.remise.code} est compté.` : 'Votre remise est comptée.' } : {}),
     places: o.places.filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.jour) && /^\d{2}:\d{2}$/.test(x.heure)).slice(0, 3).map((x) => ({ jour: x.jour, heure: x.heure })),
     ...(reglee > 0 && !parModele ? { deductionXof: reglee } : {}),
-    acomptePct: ACOMPTE_DE_RUBIS_PCT,
+    acomptePct: tauxDAcompteDeRubis(f),
   };
 }
 

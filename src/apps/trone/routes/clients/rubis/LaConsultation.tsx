@@ -647,6 +647,8 @@ export default function LaConsultation() {
     /* LE PROGRAMME LIT LE CARNET : les venues de son devis déjà posées (la semaine N), et sa Retouche comprise. */
     /* L'acompte attend son oui : dit oui sur son téléphone, ou un versement déjà reçu. */
     ouiAuDevis: !!(lien && (lien.accepteLe || lien.valideLe || lien.place || lien.paiement)) || !!devisEcrit?.choixDeLaCliente || versements.some((x) => x.x > 0),
+    /* L'acompte à sa main (26 décembre 2026) : réglé sur sa page ou reçu au comptoir, le taux se fige. */
+    acompteRegle: !!lien?.paiement || versements.some((x) => x.x > 0),
     venuesPosees: venuesPoseesDuDevis(devisEcrit ? { id: devisEcrit.id, clientId: devisEcrit.clientId } : null, rdvs, aujourdhui),
     /* LE JOUR SE CHANGE DEPUIS LE BILAN (Yéman, 24 décembre 2026) : la date d'une venue ouvre la fenêtre du
        rendez-vous — le rendez-vous posé tel quel ; sinon la séance par « Planifier la séance », la Retouche

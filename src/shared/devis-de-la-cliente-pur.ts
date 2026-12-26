@@ -118,3 +118,31 @@ export function acompteDuDevis(
   });
   return Math.round(n);
 }
+
+/* ── L'ACOMPTE À SA MAIN (Yéman, 26 décembre 2026) ──────────────────────
+   « Pouvoir modifier l'acompte demandé dans le devis avec son pourcentage. »
+   Un devis peut porter SON taux : celui posé dans Factures › Devis
+   (`acompteDemandePct`), sinon celui de l'offre du fauteuil (Rubis ou le
+   Devis en direct : `devisDuFauteuil.acomptePct`). Il s'applique à ce que la
+   cliente paiera (les remises déduites), comme sa page le compte. Sans taux
+   posé : la règle du Catalogue, prestation par prestation. */
+export function tauxDAcompteDuDevis(d: { acompteDemandePct?: number; devisDuFauteuil?: { acomptePct?: number } | null }): number | null {
+  const pose = d.acompteDemandePct;
+  if (Number.isInteger(pose) && (pose as number) >= 0 && (pose as number) <= 100) return pose as number;
+  const offre = d.devisDuFauteuil?.acomptePct;
+  if (Number.isFinite(offre) && (offre as number) >= 0 && (offre as number) <= 100) return Math.round(offre as number);
+  return null;
+}
+
+export function acompteDemandeDuDevis(
+  d: { lines: readonly { label: string; unitXof: number; qty: number; discountPct?: number; discountXof?: number }[]; globalDiscountPct?: number; globalDiscountXof?: number; acompteDemandePct?: number; devisDuFauteuil?: { acomptePct?: number } | null },
+  idDuNom: (nom: string) => string | undefined,
+  tauxDe: (serviceId: string) => number,
+): number {
+  const taux = tauxDAcompteDuDevis(d);
+  if (taux == null) return acompteDuDevis(d.lines, idDuNom, tauxDe, d.globalDiscountPct ?? 0, d.globalDiscountXof ?? 0);
+  const nets = d.lines.map((l) => Math.max(0, Math.max(0, l.unitXof) * Math.max(1, l.qty) * (1 - (l.discountPct || 0) / 100) - Math.max(0, l.discountXof || 0)));
+  const sous = nets.reduce((s, x) => s + x, 0);
+  const total = Math.max(0, sous * (1 - (d.globalDiscountPct || 0) / 100) - Math.max(0, d.globalDiscountXof || 0));
+  return Math.max(0, Math.round((total * taux) / 100));
+}

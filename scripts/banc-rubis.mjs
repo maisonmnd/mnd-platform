@@ -346,6 +346,17 @@ dit('les prix sont ceux du Catalogue du banc, en francs', /\d F/.test(vu3) && !/
 dit('rien n est encore ecrit', ((await lu('mnd_invoices')) ?? []).length === 0 && ((await lu('mnd_bilans')) ?? []).length === 0, '');
 await photo('rubis-3-son-choix');
 
+/* ── 3 bis. L'ACOMPTE À SA MAIN (Yéman, 26 décembre 2026) : sous « Sa décision », la ligne de l'acompte se règle ; on revient à 30 % pour la suite du banc. ── */
+dit('la ligne de l acompte est la, a 30 % sans rien toucher', (await evalue(`!!document.querySelector('[data-rubis-acompte]')`)) && /Acompte · 30 %/.test(vu3), '');
+dit('un toucher sur « 50 % »', await evalue(`(() => { const b = [...document.querySelectorAll('[data-rubis-acompte] button')].find((x) => x.textContent.trim() === '50 %'); if (b) b.click(); return !!b; })()`));
+await attend(800);
+const vu3b = await ecran();
+const brouillon3b = await lu('mnd_rubis_brouillon');
+dit('le compte dit « Acompte · 50 % », le brouillon porte le taux', /Acompte · 50 %/.test(vu3b) && brouillon3b?.acomptePct === 50, JSON.stringify([brouillon3b?.acomptePct, (vu3b.match(/Acompte[^F]*F/) || [''])[0]]));
+dit('retour a 30 % d un toucher', await evalue(`(() => { const b = [...document.querySelectorAll('[data-rubis-acompte] button')].find((x) => x.textContent.trim() === '30 %'); if (b) b.click(); return !!b; })()`));
+await attend(800);
+dit('le compte redit « Acompte · 30 % »', /Acompte · 30 %/.test(await ecran()) && (await lu('mnd_rubis_brouillon'))?.acomptePct === 30, '');
+
 /* ── 4. « REMETTRE LE BILAN » ÉCRIT ── */
 dit('« Remettre le bilan »', await touche('Remettre le bilan'));
 await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_invoices') || '[]')).length > 0`, 9000);

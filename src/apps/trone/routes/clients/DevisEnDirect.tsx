@@ -103,6 +103,11 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord, san
   const [conseille, setConseille] = useState(() => aRelire?.offre.modeleConseille ?? '');
   const [mot, setMot] = useState(() => aRelire?.offre.mot ?? '');
   const [deduction, setDeduction] = useState(() => (aRelire?.offre.deductionXof ? String(aRelire.offre.deductionXof) : ''));
+  /* L'ACOMPTE À SA MAIN (Yéman, 26 décembre 2026) : le taux de CE devis, entier de 0 à 100 ; le taux des Paramètres
+     (30 % par défaut) tant qu'on n'y touche pas. Un devis à relire garde celui du maître. */
+  const tauxDesParametres = Math.max(0, Math.min(100, Number(settingsStore.get().onlineDepositPct) || 0));
+  const [acompte, setAcompte] = useState(() => String(Number.isFinite(aRelire?.offre.acomptePct) ? aRelire!.offre.acomptePct : tauxDesParametres));
+  const acomptePct = Math.max(0, Math.min(100, Math.round(Number(acompte) || 0)));
   const [places, setPlaces] = useState<{ jour: string; heure: string }[]>(() => aRelire?.offre.places ?? []);
   const [jour, setJour] = useState(appt.date ?? aujourdhui());
   const [heure, setHeure] = useState('10 h');
@@ -127,7 +132,7 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord, san
       refuser: 'Garder le devis',
     })) return;
     if (aRelire) retireLaMarque();
-    setModeles([]); setOptions([]); setConseille(''); setMot(''); setDeduction(''); setPlaces([]);
+    setModeles([]); setOptions([]); setConseille(''); setMot(''); setDeduction(''); setAcompte(String(tauxDesParametres)); setPlaces([]);
     toast('Devis supprimé.');
   };
   /** Un montant à l'écran, sauf pour qui ne voit pas les prix. */
@@ -214,9 +219,10 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord, san
       ...(mot.trim() ? { mot: mot.trim() } : {}),
       places,
       /* L'ACOMPTE (23 novembre 2026) : le taux réglé au Trône, 30 % par
-         défaut. Il part avec l'offre ; la fonction le relit pour dire ce
+         défaut ; depuis le 26 décembre 2026, celui que le maître pose pour ce
+         devis. Il part avec l'offre ; la fonction le relit pour dire ce
          qu'elle doit. */
-      acomptePct: Math.max(0, Math.min(100, Number(settingsStore.get().onlineDepositPct) || 0)),
+      acomptePct,
       ...(Number(deduction.replace(/\D/g, '') || 0) > 0 ? { deductionXof: Number(deduction.replace(/\D/g, '')) } : {}),
     };
     /* LE MAÎTRE SANS LES PRIX (choix D3) : le devis attend l'accueil, sur
@@ -393,6 +399,18 @@ export function DevisEnDirect({ appt, services, prixDuService, ouvertDAbord, san
             <span className="mnd-muted">Sa consultation déjà réglée, en francs (facultatif)</span>
             <input inputMode="numeric" value={deduction} onChange={(e) => setDeduction(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="15 000"
               style={{ border: '1px solid var(--line, #E5D8C6)', borderRadius: 4, padding: '6px 9px', font: 'inherit', fontSize: 14, width: 140 }} />
+          </label>
+          )}
+
+          {/* L'ACOMPTE À SA MAIN (26 décembre 2026) : le taux de ce devis, sur ce qu'elle paiera. */}
+          {!sansPrix && (
+          <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+            <span className="mnd-muted">L’acompte demandé à son oui, en pour cent ({tauxDesParametres} % aux Paramètres)</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input inputMode="numeric" data-acompte-pct="" value={acompte} onChange={(e) => setAcompte(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder={String(tauxDesParametres)}
+                style={{ border: '1px solid var(--line, #E5D8C6)', borderRadius: 4, padding: '6px 9px', font: 'inherit', fontSize: 14, width: 72, textAlign: 'right' }} />
+              <span className="mnd-muted">%{acomptePct === 0 ? ' · aucun acompte demandé' : ''}</span>
+            </span>
           </label>
           )}
 

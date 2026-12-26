@@ -36,13 +36,14 @@ import {
 import {
   bilanDeRubis, clienteDeRubis, etatDuDevis, ficheApresRubis, heureDite, lignesDuDevis, motDuBilan, noteDeRubis, noteDuDevis,
   prochainNumeroDeConsultation, rangDuDevis, regardPrisParLeDevis, remisesDuDevisDeRubis, seanceDesLignes, suiteQuiSeDit,
-  ACOMPTE_DE_RUBIS_PCT, empreinteDe, etapeDuTelephone, idDeLaProposition, lienApresLeTrone, marqueDeLOffre, offreDeRubis, offreMarquee, offrePortee, rangDeLaProposition,
+  ACOMPTE_DE_RUBIS_PCT, tauxDAcompteDeRubis, empreinteDe, etapeDuTelephone, idDeLaProposition, lienApresLeTrone, marqueDeLOffre, offreDeRubis, offreMarquee, offrePortee, rangDeLaProposition,
   REGARD_DU_BILAN, type FaitsDeRubis, venuesPoseesDuDevis,
   aPayerPourLaProposition, papierDeLaProposition, pieceDeLaProposition, propositionsAArchiver, titreDeLaProposition, nomDuFichierDeLaProposition } from '../src/shared/rubis-effets-pur';
 import {
   acompteAttendu, lignesDuChoix, lignesDuModele, pageDuDevisEnDirect, totalDeLOffre, totalDeLaPieceDuDevis, type OffreDuDevis,
 } from '../src/shared/devis-en-direct';
 import { invoiceTotal, ligneNetXof } from '../src/shared/finance-pur';
+import { acompteDemandeDuDevis, acompteDuDevis, tauxDAcompteDuDevis } from '../src/shared/devis-de-la-cliente-pur';
 import type { Invoice } from '../src/shared/finance';
 import { seanceDuDevisAPoser } from '../src/shared/devis-lisible-pur';
 import { LIBELLE_DE_LA_CONSULTATION_DEDUITE } from '../src/shared/devis-remis-pur';
@@ -283,8 +284,8 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
       if (f.propositions[rang].remise > 0) avecRemise++;
       if (f.issue === 'choisit' && f.consultationDeduite > 0) avecConsultation++;
       if (invoiceTotal(p) !== attendu && faux.length < 5) faux.push(`${invoiceTotal(p)} au lieu de ${attendu} · ${JSON.stringify({ ...base, ...plus }).slice(0, 200)}`);
-      /* L'acompte montré est 30 % de ce qu'elle doit. */
-      if (f.issue === 'choisit' && f.acompte !== Math.round(f.aPayer * 0.3) && faux.length < 5) faux.push(`acompte ${f.acompte} pour ${f.aPayer}`);
+      /* L'acompte montré est le taux du devis (30 % sans rien poser) de ce qu'elle doit, à la formule de sa page. */
+      if (f.issue === 'choisit' && f.acompte !== Math.round((f.aPayer * tauxDAcompteDeRubis(f)) / 100) && faux.length < 5) faux.push(`acompte ${f.acompte} pour ${f.aPayer}`);
     }
   }
   console.log(`     (${pieces} pièces composées, ${avecRemise} avec une remise, ${avecConsultation} avec la consultation déduite)`);
@@ -538,6 +539,64 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     dit('… ni dans les versements du bilan ; la séance porte tout', [true, false, true], [(avecOui.docVersements as { t: string }[]).some((x) => x.t === 'Acompte'), (sansOui.docVersements as { t: string }[]).some((x) => x.t === 'Acompte'), fSans.reste === fSans.aPayer]);
     dit('… la suite du bilan dit « après votre oui au devis », sans place tenue', [true, false, true], [(sansOui.docSuite as { k: string; v: string }[]).some((x) => x.k === 'Acompte' && /oui au devis/i.test(x.v)), (sansOui.docSuite as { k: string }[]).some((x) => x.k === 'Place tenue'), (avecOui.docSuite as { k: string }[]).some((x) => x.k === 'Place tenue')]);
     dit('… sans contexte, pas d acompte non plus (la règle vaut par défaut)', 0, (rend({ ...SUIVI, issue: 'choisit', choix: 1, date: 1 }, donnees(), contexte({ ouiAuDevis: undefined })).aEcrire as FaitsDeRubis).acompte);
+  }
+  /* ══ L'ACOMPTE À SA MAIN (Yéman, 26 décembre 2026) ═══════════════════
+     « Pouvoir modifier l'acompte demandé dans le devis avec son pourcentage. »
+     Le taux d'un devis se pose à l'écran ; 30 % sans rien toucher ; le même
+     partout (les faits, l'offre de son téléphone, le compte, le suivi). */
+  {
+    const base = { ...SUIVI, issue: 'choisit', choix: 1, date: 1 };
+    const places = PLACES.map((x) => ({ jour: x.iso, heure: x.heure }));
+    const lisJ = (rel: string) => readFileSync(rel, 'utf8').replace(/\r\n/g, '\n');
+    const f30 = faitsDe(base);
+    const f50 = faitsDe({ ...base, acomptePct: 50 });
+    const f0 = faitsDe({ ...base, acomptePct: 0 });
+    dit('sans rien poser : 30 %, les faits le disent, l offre aussi', [30, 30, true], [f30.acomptePct, offreDeRubis(f30, { cible, jour: AUJOURDHUI, places })?.acomptePct, f30.acompte === Math.round((f30.aPayer * 30) / 100)]);
+    dit('à 50 % : l acompte suit, le reste aussi, l offre porte 50', [50, true, true, 50], [f50.acomptePct, f50.acompte === Math.round((f50.aPayer * 50) / 100), f50.reste === f50.aPayer - f50.acompte, offreDeRubis(f50, { cible, jour: AUJOURDHUI, places })?.acomptePct]);
+    dit('… la formule est celle de sa page (acompteAttendu), au franc près', true, f50.acompte === acompteAttendu({ lignes: [{ qty: 1, unitXof: f50.aPayer }], pct: 50 }));
+    dit('à 0 % : aucun acompte, la séance porte tout, l offre porte 0', [0, 0, true, 0], [f0.acomptePct, f0.acompte, f0.reste === f0.aPayer, offreDeRubis(f0, { cible, jour: AUJOURDHUI, places })?.acomptePct]);
+    dit('un taux hors bornes ou illisible retombe à 30', [30, 30, 30, 30], [faitsDe({ ...base, acomptePct: 120 }).acomptePct, faitsDe({ ...base, acomptePct: -5 }).acomptePct, faitsDe({ ...base, acomptePct: 'x' }).acomptePct, faitsDe({ ...base, acomptePct: 33.5 }).acomptePct]);
+    const v50 = rend({ ...base, acomptePct: 50 });
+    const comptes50 = v50.comptes as { k: string; v: string; a?: boolean }[];
+    dit('le compte dit « Acompte · 50 % », la ligne est marquée pour l écran', [true, true], [comptes50.some((x) => x.k === 'Acompte · 50 %' && x.a === true), !comptes50.some((x) => /30 %/.test(x.k))]);
+    dit('… à 0 % : « Aucun acompte »', true, (rend({ ...base, acomptePct: 0 }).comptes as { k: string }[]).some((x) => x.k === 'Aucun acompte'));
+    const pas50 = (v50.pasS ?? v50.suiviPas ?? []) as { cle: string; note?: string }[];
+    const noteAcompte = JSON.stringify(v50).includes('50 % · place tenue 24 h');
+    dit('le suivi dit le taux posé, jamais 30 % en dur', [true, false], [noteAcompte, JSON.stringify(v50).includes('30 % · place tenue 24 h')]);
+    void pas50;
+    /* La ligne à l'écran : quatre taux, le pour cent, les francs, figée une fois réglé. */
+    const poses: Record<string, unknown>[] = [];
+    const ctxPose = contexte({ pose: (m) => { poses.push(m); } });
+    const ui = rend(base, donnees(), ctxPose).acompteUI as { fige: boolean; pct: number; pctVal: string; xofVal: string; taux: { t: string; on: () => void }[]; onPct: (ev: unknown) => void; onXof: (ev: unknown) => void; onXofFin: () => void; dit: string };
+    dit('la ligne offre 0, 20, 30 et 50 %, et montre le taux et le montant', [['0 %', '20 %', '30 %', '50 %'], 30, '30', String(f30.acompte)], [ui.taux.map((t) => t.t), ui.pct, ui.pctVal, ui.xofVal]);
+    ui.taux[3].on();
+    ui.onPct({ target: { value: '240' } });
+    ui.onPct({ target: { value: 'abc' } });
+    dit('un toucher pose le taux ; le pour cent tapé est borné à 100, l illisible vaut 0', [{ acomptePct: 50, acompteXofTape: null }, { acomptePct: 100, acompteXofTape: null }, { acomptePct: 0, acompteXofTape: null }], poses.slice(0, 3));
+    poses.length = 0;
+    ui.onXof({ target: { value: '40 000' } });
+    dit('les francs tapés restent à l écran tant qu on est dans le champ', [{ acompteXofTape: '40000' }], poses);
+    const uiTape = rend({ ...base, acompteXofTape: '40000' }, donnees(), ctxPose).acompteUI as typeof ui;
+    poses.length = 0;
+    uiTape.onXofFin();
+    const attenduPct = Math.max(0, Math.min(100, Math.round((40000 * 100) / f30.aPayer)));
+    dit('en sortant du champ, les francs deviennent un taux entier, et le champ se vide', [[{ acomptePct: attenduPct, acompteXofTape: null }], '40000'], [poses, uiTape.xofVal]);
+    const uiFige = rend(base, donnees(), contexte({ acompteRegle: true })).acompteUI as typeof ui;
+    dit('acompte réglé : la ligne se fige et le dit', [true, 'Acompte réglé : le taux ne bouge plus.'], [uiFige.fige, uiFige.dit]);
+    dit('sans proposition choisie, pas de ligne', null, rend({ ...SUIVI, issue: 'reflechit', choix: null }).acompteUI ?? null);
+    /* Factures › Devis et le Devis en direct : le taux posé sur la pièce, ou celui de l'offre, passe devant le Catalogue. */
+    const lignes = [{ label: 'Soin A', unitXof: 60_000, qty: 1 }, { label: 'Soin B', unitXof: 40_000, qty: 1, discountXof: 10_000 }];
+    const idDuNom = (nom: string) => (nom === 'Soin A' ? 'a' : nom === 'Soin B' ? 'b' : undefined);
+    const tauxCatalogue = (id: string) => (id === 'a' ? 0.3 : 0);
+    dit('sans taux posé : la règle du Catalogue, prestation par prestation', acompteDuDevis(lignes, idDuNom, tauxCatalogue, 0, 0), acompteDemandeDuDevis({ lines: lignes, globalDiscountPct: 0 }, idDuNom, tauxCatalogue));
+    dit('un taux posé sur le devis : sur ce qu elle paiera, remises déduites', [25, Math.round(((60_000 + 30_000) * 0.9 - 5_000) * 0.25)], [tauxDAcompteDuDevis({ acompteDemandePct: 25 }), acompteDemandeDuDevis({ lines: lignes, globalDiscountPct: 10, globalDiscountXof: 5_000, acompteDemandePct: 25 }, idDuNom, tauxCatalogue)]);
+    dit('… sinon celui de l offre du fauteuil ; le devis posé passe devant', [50, 20, null], [tauxDAcompteDuDevis({ devisDuFauteuil: { acomptePct: 50 } }), tauxDAcompteDuDevis({ acompteDemandePct: 20, devisDuFauteuil: { acomptePct: 50 } }), tauxDAcompteDuDevis({ acompteDemandePct: 140, devisDuFauteuil: { acomptePct: 230 } })]);
+    dit('l écran porte la ligne (Rubis), le champ (Devis en direct, Factures) et la séance lit le taux du devis', [true, true, true, true], [
+      /data-rubis-acompte=""/.test(lisJ('src/apps/trone/routes/clients/rubis/VueDeRubis.tsx')) && /onBlur=\{v\.acompteUI\.onXofFin\}/.test(lisJ('src/apps/trone/routes/clients/rubis/VueDeRubis.tsx')),
+      /data-acompte-pct=""/.test(lisJ('src/apps/trone/routes/clients/DevisEnDirect.tsx')) && /\n\s*acomptePct,\n/.test(lisJ('src/apps/trone/routes/clients/DevisEnDirect.tsx')),
+      /data-acompte-pct=""/.test(lisJ('src/apps/trone/routes/vente/Factures.tsx')) && /acompteDemandeDuDevis\(devis, /.test(lisJ('src/apps/trone/routes/vente/Factures.tsx')),
+      /acompteRegle: !!lien\?\.paiement \|\| versements\.some/.test(lisJ('src/apps/trone/routes/clients/rubis/LaConsultation.tsx')),
+    ]);
   }
   /* ══ LA PLACE POSÉE VAUT SA PLACE (24 décembre 2026) ═════════════════
      Une consultation rouverte un autre jour a perdu l'index de la place choisie

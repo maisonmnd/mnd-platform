@@ -25,7 +25,7 @@ import { LienMndPay } from './LienMndPay';
 import { BlocRelances } from './BlocRelances';
 import AssistantDuDevis, { type BrouillonDuDevis } from './AssistantDuDevis';
 import { consultationsQueueStore } from '../../../../shared/bridges';
-import { acompteDuDevis } from '../../../../shared/devis-de-la-cliente-pur';
+import { acompteDemandeDuDevis, tauxDAcompteDuDevis } from '../../../../shared/devis-de-la-cliente-pur';
 import { acompteDuDevisALaSeance, acompteDuDevisALaVenue } from '../../../../shared/programme-du-devis-pur';
 import { SonProgramme } from './SonProgramme';
 import { avecLaValidite, validiteDite } from '../../../../shared/devis-remis-pur';
@@ -867,7 +867,9 @@ export default function Factures() {
          2026) : chaque ligne reconnue à SON taux, au prix du devis, ses remises
          en francs comprises. Demandé, jamais « reçu » : seul le serveur ou le
          comptoir le confirme. Une séance dont l'acompte est déjà reconnu ne bouge pas. */
-      const acompte = acompteDuDevis(devis.lines, (nom) => services.find((s) => s.name === nom)?.id, depositRateFor, devis.globalDiscountPct, devis.globalDiscountXof ?? 0);
+      /* L'ACOMPTE À SA MAIN (26 décembre 2026) : le taux posé sur le devis, ou celui de l'offre du fauteuil, passe
+         devant la règle du Catalogue. */
+      const acompte = acompteDemandeDuDevis(devis, (nom) => services.find((s) => s.name === nom)?.id, depositRateFor);
       /* L'ACOMPTE DÉJÀ RÉGLÉ SUR LE DEVIS (sa page, lot 3a) : la séance le reconnaît
          reçu, et ne le redemande pas. */
       const porte = acompteDuDevisALaSeance(devis, appointmentsStore.get().find((a) => a.id === rdv.id) ?? rdv);
@@ -2514,6 +2516,10 @@ export default function Factures() {
                 <div className="trv-fac-cle"><span>{d.discountLabel ?? 'Remise'}</span><span>− {argent(d.globalDiscountXof!)}</span></div>
               )}
               <div className="trv-fac-cle trv-fac-cle--fort"><span>Total</span><span>{argent(total)}</span></div>
+              {/* L'ACOMPTE À SA MAIN (26 décembre 2026) : le taux de ce devis, quand il en porte un. */}
+              {d.kind === 'devis' && tauxDAcompteDuDevis(d) != null && (
+                <div className="trv-fac-cle" data-acompte-demande={tauxDAcompteDuDevis(d) ?? ''}><span>Acompte demandé · {tauxDAcompteDuDevis(d)} %</span><span>{argent(acompteDemandeDuDevis(d, (nom) => services.find((s) => s.name === nom)?.id, depositRateFor))}</span></div>
+              )}
               {(d.tipXof ?? 0) > 0 && (
                 <div className="trv-fac-cle"><span>Pourboire, hors total</span><span>{argent(d.tipXof!)}</span></div>
               )}
@@ -3150,6 +3156,33 @@ export default function Factures() {
                     </button>
                   </span>
                 </div>
+                {/* L'ACOMPTE À SA MAIN (Yéman, 26 décembre 2026 : « pouvoir modifier l'acompte demandé dans
+                    le devis avec son pourcentage »). Un devis seulement : son taux, entier de 0 à 100, sur ce
+                    que la cliente paiera. Vide : la règle du Catalogue, prestation par prestation. La séance
+                    posée depuis ce devis demande ce montant (jamais « reçu » : le comptoir le confirme). */}
+                {draft.kind === 'devis' && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 10 }}>
+                    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Acompte demandé</span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <input
+                        className="mnd-input"
+                        data-acompte-pct=""
+                        style={{ width: 64, padding: '6px 10px', fontSize: 11.5, textAlign: 'right' }}
+                        placeholder="Catalogue"
+                        inputMode="numeric"
+                        value={draft.acompteDemandePct ?? ''}
+                        onChange={(e) => {
+                          const brut = e.target.value.replace(/[^\d]/g, '');
+                          patchDraft(brut === '' ? { acompteDemandePct: undefined } : { acompteDemandePct: Math.max(0, Math.min(100, Math.round(Number(brut) || 0))) });
+                        }}
+                      />
+                      <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, color: 'var(--ink-soft)' }}>%</span>
+                      <span style={{ fontFamily: 'var(--font-sans)', fontSize: 10.5, color: 'var(--ink-soft)', minWidth: 72, textAlign: 'right' }}>
+                        {argent(acompteDemandeDuDevis(draft, (nom) => services.find((s) => s.name === nom)?.id, depositRateFor))}
+                      </span>
+                    </span>
+                  </div>
+                )}
                 {/* D'OÙ VIENT CETTE REMISE. Quand elle est née du rendez-vous,
                     `alignerFacturesDuRituel` la REPOSE à chaque enregistrement
                     du rituel. La retirer ici ne vaut donc que pour cette pièce,

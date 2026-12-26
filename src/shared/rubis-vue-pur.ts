@@ -23,7 +23,8 @@
  *   partir du Confort, sinon il se range dans « À prévoir » ;
  * - rien n'est payé deux fois (un forfait exclut ce qu'il contient, l'acte
  *   exclut ce qu'il comprend) ;
- * - l'acompte = 30 % de ce qui reste après la consultation déduite ; il compte
+ * - l'acompte = 30 % de ce qui reste après la consultation déduite, ou le taux
+ *   posé pour ce devis (`S.acomptePct`, 26 décembre 2026) ; il compte
  *   d'abord sur la séance, puis chaque venue règle ce qu'on y fait ;
  * - côté cliente : jamais « extensions », toujours « cheveux naturels ».
  */
@@ -105,6 +106,9 @@ export type ContexteRubis = {
       accepté, place choisie, acompte réglé) ou qu'un versement est déjà reçu. Faux ou absent : le choix fait au
       fauteuil n'est qu'une proposition ; le bilan, le mot, la suite et le suivi disent l'acompte sans le réclamer. */
   ouiAuDevis?: boolean;
+  /** L'ACOMPTE À SA MAIN (Yéman, 26 décembre 2026 : « pouvoir modifier l'acompte demandé dans le devis avec son
+      pourcentage »). Vrai quand l'acompte est déjà réglé (sur sa page, ou un versement reçu) : le taux se fige. */
+  acompteRegle?: boolean;
   /** LES PROPOSITIONS EN PDF (24 décembre 2026) : le Trône ouvre la proposition `rang` au papier de la Maison */
   pdfDeLaProposition?: (rang: number) => void;
   /** LE CALENDRIER DANS LA LIGNE (Yéman, 25 décembre 2026 : « Pourquoi pas le calendrier directement dans la
@@ -126,6 +130,8 @@ export type ContexteRubis = {
     paquet de cheveux naturels porte 75 locks (L27). */
 export const CIBLES_DE_RUBIS = { confort: 1.4, signature: 1.75 } as const;
 export const REMISE_SANS_LA_DIRECTION_PCT = 49;
+/** L'acompte de Rubis quand rien n'est posé : 30 % de ce qui reste dû. Le taux d'un devis se change à l'écran (`S.acomptePct`). */
+export const ACOMPTE_PAR_DEFAUT_PCT = 30;
 export const LOCKS_PAR_PAQUET = 75;
 
 export const ETAT_INITIAL: EtatRubis = { temps: 0, client: null, jour: null, recherche: '', bilan: null, bloc: 0, locks: null, longueur: null, recompte: false, rep: {}, dernier: null, horizon: null, env: null, ajuste: false, edits: {}, issue: null, choix: null, motif: null, date: null, onglet: 0, module: 0, exp: null, nomN: '', telN: '', homN: false, loin: 0, rem: '', prixO: {}, prixM: {}, prevoirRetires: [], brouillons: {} };
@@ -679,7 +685,12 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const deuxJours = LV.some((l: any) => l.autreJour);
     const autre = (w: any) => deuxJours && w === 1;
     const TV = vueJ >= 0 && E[vueJ] ? E[vueJ].t : 0;
-    const acompteDe = (t: any) => Math.round(t * 0.3);
+    /* L'ACOMPTE À SA MAIN (26 décembre 2026) : 30 % sans rien toucher ; sinon le taux posé pour CE devis (un entier de
+       0 à 100, `S.acomptePct`), le même partout (l'écran, son téléphone, le PDF, le suivi, le rendez-vous). La formule est
+       celle de sa page (`acompteAttendu` : total × taux / 100, arrondi), pour que les deux disent le même franc. */
+    const acomptePct = Number.isInteger(S.acomptePct) && S.acomptePct >= 0 && S.acomptePct <= 100 ? S.acomptePct : ACOMPTE_PAR_DEFAUT_PCT;
+    const acompteDe = (t: any) => Math.round((Math.max(0, t) * acomptePct) / 100);
+    const acompteDit0 = acomptePct ? 'Acompte · ' + acomptePct + ' %' : 'Aucun acompte';
     /* LE NOUVEAU PROJET DÉDUIT SA CONSULTATION (Yéman, 23 décembre 2026) : « il ne faut pas oublier de déduire le prix de la
        consultation ». Une création, ou un nouveau départ : la consultation trouvée à l'agenda se déduit d'elle-même. Un toucher
        la retire (elle n'a pas été réglée). C'est celle qu'elle a prise qui compte, même venue pour réparer. */
@@ -1059,7 +1070,22 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const reste = netChoisi - deduit - acompte;
     const auFil = choix != null && E[choix].ls.some((l) => !l.pdt && (l.w > 0 || l.ven || (l.inc && l.inc.some((x: any) => x[1] > 0))));
     const kokoOn = () => ctx.pose({ koko: !(S.koko ?? kokoAuto) });
-    const comptes = choix == null ? [] : [{ k: E[choix].nom, v: fmt(totalChoisi) }].concat(rem ? [{ k: rem.nom, v: '− ' + fmt(E[choix].rem) }, { k: 'À payer', v: fmt(netChoisi) }] : []).concat(deduit ? [{ k: 'Consultation déduite', v: '− ' + fmt(deduit) }] : []).concat([{ k: 'Acompte · 30 %', v: ouiAuDevis ? fmt(acompte) : fmt(acompteDit) + ' · après son oui' }, { k: auFil ? 'Reste, au fil des venues' : 'Reste à la séance', v: fmt(reste) }]);
+    /* La ligne de l'acompte, à sa main : quatre taux d'un toucher, un champ en pour cent, un champ en francs (il se
+       traduit en taux entier quand on le quitte : l'écran, sa page et le lien disent alors le même montant). Figée dès
+       que l'acompte est réglé. Le franc tapé reste à l'écran (`S.acompteXofTape`) jusqu'à ce qu'on sorte du champ. */
+    const baseAcompte = Math.max(0, netChoisi - deduit);
+    const tauxDe = (x: any) => Math.max(0, Math.min(100, Math.round(Number(String(x ?? '').replace(/[^\d]/g, '')) || 0)));
+    const petitePile = (actif: any) => pile(actif, ';min-width:0;min-height:40px;padding:6px 14px');
+    const acompteUI = choix == null ? null : {
+      fige: !!ctx.acompteRegle, pct: acomptePct, pctVal: String(acomptePct),
+      xofVal: S.acompteXofTape != null ? String(S.acompteXofTape) : String(acompteDit),
+      taux: [0, 20, 30, 50].map((n) => ({ t: n + ' %', style: petitePile(acomptePct === n && S.acompteXofTape == null), on: () => ctx.pose({ acomptePct: n, acompteXofTape: null }) })),
+      onPct: (ev: any) => ctx.pose({ acomptePct: tauxDe(ev.target.value), acompteXofTape: null }),
+      onXof: (ev: any) => ctx.pose({ acompteXofTape: String(ev.target.value || '').replace(/[^\d]/g, '').slice(0, 7) }),
+      onXofFin: () => { if (S.acompteXofTape == null) return; const x = Number(S.acompteXofTape) || 0; ctx.pose({ acomptePct: baseAcompte > 0 ? Math.max(0, Math.min(100, Math.round((x * 100) / baseAcompte))) : acomptePct, acompteXofTape: null }); },
+      dit: ctx.acompteRegle ? 'Acompte réglé : le taux ne bouge plus.' : acomptePct === ACOMPTE_PAR_DEFAUT_PCT ? '30 % sans rien toucher. 0 % : aucun acompte demandé.' : acomptePct === 0 ? 'Aucun acompte demandé : la séance porte tout.' : 'Pour ce devis seulement ; le prochain repart à 30 %.',
+    };
+    const comptes: { k: string; v: string; a?: boolean }[] = choix == null ? [] : [{ k: E[choix].nom, v: fmt(totalChoisi) } as { k: string; v: string; a?: boolean }].concat(rem ? [{ k: rem.nom, v: '− ' + fmt(E[choix].rem) }, { k: 'À payer', v: fmt(netChoisi) }] : []).concat(deduit ? [{ k: 'Consultation déduite', v: '− ' + fmt(deduit) }] : []).concat([{ k: acompteDit0, v: ouiAuDevis ? fmt(acompte) : acomptePct ? fmt(acompteDit) + ' · après son oui' : fmt(0), a: true }, { k: auFil ? 'Reste, au fil des venues' : 'Reste à la séance', v: fmt(reste) }]);
     const MOTIFS = [['Le prix', 'Relance sur l’Essentiel.'], ['La date', 'D’autres places à proposer.'], ['En parler', 'Le devis part sur WhatsApp, à montrer.'], ['Plus tard', 'Rappel à dater dans Aujourd’hui.'], ['Un doute', 'Le maître rappelle.' + (fid === 'f1' && LG['SUP·30'] ? ' L’Essai proposé : ' + fmt(prix('SUP·30')).replace(/\u00A0/g, ' ') + '.' : '')], ['Ailleurs', 'Fiche fermée. Aucune relance.']];
     const motifI = Number.isInteger(S.motif) && MOTIFS[S.motif] ? S.motif : null;
     /* Elle refuse : quatre motifs seulement (« En parler » et « Plus tard » ne sont pas un non), et le motif reste facultatif : un toucher ferme. */
@@ -1217,7 +1243,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const docProps = choix != null ? [] : E.map((p) => ({ nom: p.nom, prix: fmt(p.net), resume: clairDe(p.ls), puce: cons === p.j ? 'Conseillée' : '', sPuce: cons === p.j ? puce('#F1DDC9', '#7C4C2C') : 'display:none',
       style: 'border:1px solid ' + (cons === p.j ? '#1E2150' : '#E3DACB') + ';border-radius:3px;padding:14px 16px;display:flex;flex-direction:column;gap:6px' }));
     const docChoix = choix == null ? [] : [0, 1, 2].map((g) => ({ titre: GT[g], lignes: E[choix].ls.filter((l) => grp(l) === g).map((l) => ({ t: nomDe(l), cl: [maj(l.cl).toLowerCase() === l.nom.toLowerCase() ? '' : maj(l.cl), l.qd ? maj(l.p) : '', l.autreJour ? 'un autre jour' : l.w ? 'dans ' + l.w + ' semaines' : '', l.ex ? 'prix d’exemple' : ''].filter(Boolean).join(' · '), p: l.ded ? 'Déduit' : tigeOfferte(l) ? 'Offerte' : fmt(l.xof) })) })).filter((g) => g.lignes.length);
-    const docComptes = comptes.filter((x) => !suivable || (x.k.indexOf('Acompte') !== 0 && x.k.indexOf('Reste') !== 0)).map((x, i) => ({ k: x.k, v: x.v, style: 'display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-top:1px solid ' + (i ? '#F0EADF' : '#1E2150') + ';font-size:' + (i ? '15px' : '17px') + ';font-weight:500' }));
+    const docComptes = comptes.filter((x) => !suivable || (x.k.indexOf('Acompte') !== 0 && !x.a && x.k.indexOf('Reste') !== 0)).map((x, i) => ({ k: x.k, v: x.v, style: 'display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-top:1px solid ' + (i ? '#F0EADF' : '#1E2150') + ';font-size:' + (i ? '15px' : '17px') + ';font-weight:500' }));
     const prochaineW = (prog.find((x) => x.w > 0) || { w: ry }).w;
     const prochainePosee = poseeDe(prochaineW); const dProchaine = prochainePosee ? dateIso(prochainePosee.iso) : null;
     const prochaineDit = dProchaine ? maj(jourDit(dProchaine)) + ' · ' + prochainePosee.heure + (autre(prochaineW) ? ', pour la création' : '')
@@ -1226,7 +1252,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const docSuite = (fid === 'f3' ? [{ k: 'Notre verdict', v: verdictTitre }].concat(R.f3_priorite ? [{ k: 'Quand', v: PRIO[R.f3_priorite] || String(R.f3_priorite) }] : []).concat([{ k: 'La suite', v: verdict === 'Couronne saine' ? 'Votre suivi, toutes les ' + conseille + ' semaines' : verdict === 'Soin' ? 'Votre plan de soin, à réserver' : 'Votre restauration, à réserver' }]).concat(relanceF3 ? [{ k: 'Notre rappel', v: maj(relanceJour) + ' · une fois' }] : [])
       : issue === 'choisit' && choix != null ? [{ k: 'Votre séance', v: placeAuCarnet ? maj(jourDit(placeAuCarnet)) + ' · ' + heureSe : 'À choisir' }, ouiAuDevis ? { k: 'Place tenue', v: '24 h' } : { k: 'Acompte', v: 'Après votre oui au devis' }]
       : issue === 'plus_tard' || issue === 'refuse' ? [{ k: 'Vos propositions', v: 'Gardées dans Ma Couronne' }]
-      : [{ k: 'Votre réponse', v: 'D’un toucher, sur WhatsApp' }, { k: 'Trois places', v: PLACES.map(jourDit).join(' · ') }, { k: 'Notre rappel', v: maj(relanceJour) + ' · une fois' }, { k: 'Acompte', v: '30 % à votre oui' }])
+      : [{ k: 'Votre réponse', v: 'D’un toucher, sur WhatsApp' }, { k: 'Trois places', v: PLACES.map(jourDit).join(' · ') }, { k: 'Notre rappel', v: maj(relanceJour) + ' · une fois' }, { k: 'Acompte', v: acomptePct ? acomptePct + ' % à votre oui' : 'Aucun' }])
       .concat(LV.some((l) => l.ded) ? [{ k: 'L’Essai', v: 'Avant la création · ' + fmt(prix('SUP·30')) + ', déduits' }] : []).concat(suiteCommune);
     const besoinAchat = LV.filter((l) => l.pdt && typeof l.st === 'number' && bes(l) > l.st).map((l) => (bes(l) - l.st) + (l.nst ? ' ' : ' × ') + nomSt(l, bes(l) - l.st));
     const reserves = LV.filter((l) => l.pdt && typeof l.st === 'number' && l.st > 0).map((l) => Math.min(bes(l), l.st) + (l.nst ? ' ' : ' × ') + nomSt(l, Math.min(bes(l), l.st)));
@@ -1258,7 +1284,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const semainesS = docVenues.map((x) => x.w).concat(Object.keys(parW).map(Number).filter((w) => w > 0)).filter((w, i, a) => a.indexOf(w) === i).sort((x, y) => x - y);
     const gamme0 = SL.some((l) => l.pdt && l.w === 0);
     const moins = [E[choix || 0] && suivable && E[choix].rem ? 'la remise' : '', deduit ? 'la consultation' : '', 'l’acompte', essaiDu ? 'l’Essai' : ''].filter(Boolean);
-    const pasS: any[] = !suivable ? [] : ((acompte ? [{ cle: 'acompte', date: jourMois(AUJ), sous: 'Aujourd’hui', titre: 'Acompte', plus: [], du: acompte, note: '30 % · place tenue 24 h' }] : []) as any[])
+    const pasS: any[] = !suivable ? [] : ((acompte ? [{ cle: 'acompte', date: jourMois(AUJ), sous: 'Aujourd’hui', titre: 'Acompte', plus: [], du: acompte, note: acomptePct + ' % · place tenue 24 h' }] : []) as any[])
       .concat(essaiL ? [{ cle: 'essai', date: 'Avant', sous: 'la création', titre: 'Essai', plus: [], du: essaiDu, note: 'Déduit de la création' }] : [])
       .concat([{ cle: 'seance', date: jourMois(placeAuCarnet), sous: jourNom(placeAuCarnet) + ' · ' + heureSe, titre: s0 ? s0.titre : 'Votre séance', plus: (s0 ? s0.plus : []).concat(gamme0 ? [{ t: 'La Gamme' }] : []), du: dus[0] || 0, dit: 'Déjà réglée', note: !dus[0] ? '' : fmt(parW[0] || 0) + ', moins ' + moins.join(', ').replace(/, ([^,]*)$/, ' et $1'),
         venue: { semaine: 0, rdvId: posee0 ? posee0.id : undefined, iso: isoDe(placeAuCarnet) } }])
@@ -1439,7 +1465,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       remDit: remNon || (!rem ? '' : rem.code ? 'Code reconnu · ' + gain(rem) + ' · jusqu’à ' + finDit(rem) : gain(rem) + ' sur tout le devis'), sRemDit: remNon || rem ? 'font-size:14px;line-height:1.4;font-weight:500;color:' + (remNon ? '#7C4C2C' : '#131532') : 'display:none',
       aCode: !!promo && promo.j >= 0 && !(rem && rem.code), codeLabel: promo ? 'Son code · ' + promo.code + ' · ' + gain(promo) : '', codeOn: () => ctx.pose({ rem: promo ? promo.code : '', envoye: false, dernier: null, avant: null }),
       marches, calcul: calcul + (calcul && koko ? ' Consultation réglée : − ' + fmt(koko) + (echelle ? ', déduits du Nouveau départ seulement.' : ', déduits de la proposition qu’elle choisit.') : ''), aPresets: !echelle, docReparation, docAReparation: docReparation.length > 0, aAPrevoir: aPrevoir.length > 0 || aRemettre.length > 0, aPrevoir, aRemettre, aForfaits: forfaits.length > 0, forfaits,
-      issues, iChoisit: issue === 'choisit', iReflechit: issue === 'reflechit', iPlusTard: issue === 'plus_tard', iRefuse: issue === 'refuse', dates, placeTenueDit: posee0 ? 'Sa séance est au Carnet.' : ouiAuDevis ? 'Place tenue 24 h, le temps de l’acompte.' : 'L’acompte se demande après son oui au devis.', comptes, aComptes: comptes.length > 0, aKoko: KOKO > 0 && kokoPossible, kokoOn, kokoStyle: pile(!!koko), kokoLabel: 'Consultation réglée · ' + fmt(KOKO) + (echelle ? ' · sur le Nouveau départ' : ''),
+      issues, iChoisit: issue === 'choisit', iReflechit: issue === 'reflechit', iPlusTard: issue === 'plus_tard', iRefuse: issue === 'refuse', dates, placeTenueDit: posee0 ? 'Sa séance est au Carnet.' : ouiAuDevis ? 'Place tenue 24 h, le temps de l’acompte.' : 'L’acompte se demande après son oui au devis.', comptes, aComptes: comptes.length > 0, acompteUI, aKoko: KOKO > 0 && kokoPossible, kokoOn, kokoStyle: pile(!!koko), kokoLabel: 'Consultation réglée · ' + fmt(KOKO) + (echelle ? ' · sur le Nouveau départ' : ''),
       relanceDit: maj(relanceJour), messageRelance, motifs, motifDit, verdictTitre, verdictDit, verdicts,
       docQui: cl ? cl.civ : '', docDate, docNum: ctx.numero || '', docGenre: fiche ? GENRE[S.bilan] + ' · ' + dabord + COURT[S.bilan] : '', docTete, docAJauges: docJauges.length > 0 || docConstat.length > 0, docJauges, docConstat,
       docAEvol: docEvol.length > 0, docEvol, docEvolDit, docRythme, docAMois: !!H && H.mois.length > 0, docMois: H ? moisCases(H.mois) : [], docAProg: docProg.length > 0, docProg, docAvant, docSeance, docVenues, docFin,
@@ -1459,7 +1485,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         place: place ? Object.assign({}, LIBRES[dateI]) : null,
         /* `consultationReglee` : la consultation cochée « réglée », avant tout choix
            (son téléphone la déduit de la proposition qu'elle prendra, lot 2). */
-        consultationDeduite: deduit, consultationReglee: koko, acompte, reste, aPayer: netChoisi - deduit,
+        consultationDeduite: deduit, consultationReglee: koko, acompte, acomptePct, reste, aPayer: netChoisi - deduit,
         relance: relanceOui || relanceF3, verdict, verdictTitre, priorite: fid === 'f3' ? R.f3_priorite || '' : '',
         messageDevis, messageRelance,
         doc: {
