@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## « AUJOURD'HUI » TOMBAIT SUR LE COMPTE RENDU DU BUREAU D'OPALE — 26 décembre 2026, corrigé sur le tronc, À METTRE EN LIGNE (le Trône seul ; aucun SQL, aucune fonction, aucun secret)
+## « AUJOURD'HUI » TOMBAIT SUR LE COMPTE RENDU DU BUREAU D'OPALE — 26 décembre 2026, **EN LIGNE** (le Trône seul ; aucun SQL, aucune fonction, aucun secret). Trône build 20261226072455 @ 201ac25ec, publié le 26 décembre à 07:34Z par l'agent de mise en ligne (gh-pages trone d0aebff47, 667/667 identiques au servi, dont 31 au seul CRLF près) ; vérifié au servi : `version.json` rend 20261226072455 et `trone-DbGROc4U.js` porte `!!((s=r.cloture)!=null&&s.verdict)`. La construction a demandé le préchargement esbuild du poste (fichier temporaire refusé, voir la mémoire du 24 novembre). Les deux commits arrivés au tronc pendant la publication (deb8d43af, f68e4ee30 : fête de couronne et rappels d'échéance en 2026-12-26-a, 0306) ne sont PAS dans ce Trône servi et n'ont pas été déployés par cet agent.
 
 Vu au matin du 26 décembre sur le Trône servi (build 20261225174422) en allant montrer le calendrier du bilan : « Cet écran ne s'est pas ouvert … Cannot read properties of undefined (reading 'verdict') » dès l'entrée, sur « Aujourd'hui ».
 
