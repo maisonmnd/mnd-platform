@@ -77,4 +77,18 @@ Le même jour, à 17 h 40 UTC, sur son « passe le bureau en mode actif » puis 
 | 55 passes | 54 questions non posées, « le modèle n'est pas posé » ; 1 reçu déjà en salle |
 | Rapport du soir | écrit (`bureau-rapport`) mais `notifies: 0` : aucun appareil de la direction n'est abonné aux notifications du Trône |
 
-La question à l'équipe reste donc éteinte. Avant de remettre le secret, un garde-fou est à construire : la question pour les rendez-vous des sept derniers jours seulement, cinq au plus par personne et par passage, les plus anciens dans ses arbitrages.
+La question à l'équipe reste donc éteinte (secret retiré).
+
+### Le garde-fou de la question (26 décembre 2026, EN LIGNE)
+
+Sur son « construis le garde-fou de la question » : commit 57efb7325, `cloture-du-jour` v61 « 2026-12-26-a », Trône build 20261226080305 @ 57efb7325, gh-pages edfd0818ef, servi le 26 déc. 08:16Z.
+
+| Règle | Où | Effet |
+| --- | --- | --- |
+| Sept jours au plus (`FENETRE_DE_LA_QUESTION_JOURS`) | `dossiersDuBureau`, branche « passé sans état » | au-delà, sans question posée : boîte **arbitrage**, décision « venue », aucun geste automatique |
+| La direction dit l'état | panneau du bureau, boutons Venue / Absente / Annulé (direction seule) | `noter-l-etat` marqué `parLaDirection`, valable tant que le rendez-vous est sans état ; le Carnet et le journal disent « la direction » |
+| Cinq par personne et par passage (`QUESTIONS_PAR_PERSONNE_ET_PASSAGE`) | `questionsAPoser`, dans la routine serveur | les plus récentes d'abord ; les écartées dans `gestesPasses` avec leur raison |
+
+**Premier passage avec le garde-fou, 26 déc. 08:07 UTC (`bureau-09`, 2026-12-26-a, actif)** : la boîte « attend » passe de 55 à 18 dossiers, l'arbitrage de 13 à 50 (les 37 rendez-vous de plus de sept jours attendent la direction) ; 19 passes : 8 questions retenues faute de modèle (celles qui partiraient si le secret était remis), 8 écartées « 5 questions déjà à cette personne », 3 autres ; aucun geste ce passage-là.
+
+Le secret `WA_TEMPLATE_RDV_A_EU_LIEU` n'est pas remis : c'est sa décision. Avec le garde-fou, le remettre ferait partir au premier passage huit questions (cinq au plus par membre de l'équipe, pour les rendez-vous des sept derniers jours), puis les écartées à l'heure suivante ; les plus anciens restent dans ses arbitrages.
