@@ -46,6 +46,7 @@ const FAUTES = [
   { n: 4, fichier: AC, avant: "(appt.lignesLibres ?? []).map((l) => ({ nom: l.libelle, pleinXof: Math.max(0, Math.round(l.prixXof)), remisePct: 0, remiseXof: 0 }))", apres: '[]' },
   { n: 4, fichier: FD, avant: "libres.forEach((l, i) => lignes.push({ cle: `x-${i}`, nom: l.libelle, montant: parLigne ? l.prixXof : undefined }));\n", apres: '' },
   { n: 4, fichier: SH, avant: 'lignesLibres: libresPropres.length > 0 ? libresPropres : undefined,', apres: '' },
+  { n: 4, fichier: SH, avant: 'data-ligne-libre-panier-ajout onClick={ajouteUneLigneLibre}', apres: "data-ligne-libre-panier-ajout onClick={() => ouvreLeVolet('quoi')}" },
 ];
 
 const md5 = (rel) => createHash('md5').update(readFileSync(path.join(racine, rel))).digest('hex');

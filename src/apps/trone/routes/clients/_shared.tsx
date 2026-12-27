@@ -21,7 +21,7 @@ import { apptPaidXof,
   appointmentsStore, useAppointments, useRemindersSent, markReminderSent, reminderKey, venuesHonorees,
   attacheSeance, detacheSeance,
 } from '../../../../shared/agenda';
-import { lignesLibresDifferent, lignesLibresPropres, lignesLibresXof, prixDeLaLigneLibre, type LigneLibre } from '../../../../shared/ligne-libre-pur';
+import { LIBELLE_PAR_DEFAUT, lignesLibresDifferent, lignesLibresPropres, lignesLibresXof, prixDeLaLigneLibre, type LigneLibre } from '../../../../shared/ligne-libre-pur';
 import { fermerLeSalonPour, rouvrirLeSalonDe, useBlocages, plagesBloquees } from '../../../../shared/blocages';
 import {
   type Appointment, type ReminderKind,
@@ -3282,6 +3282,20 @@ function RdvModalCorps({
     const titre = { quoi: 'La prestation', quand: 'Le jour, l’heure, le maître', plus: 'Prix, formule, note' }[r];
     requestAnimationFrame(() => document.querySelector(`.trc-rdv4__volet[aria-label="${titre}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   };
+  /* UNE LIGNE EXCEPTIONNELLE DE PLUS (27 décembre 2026) : depuis le panier
+     comme depuis le volet. Une ligne encore vide ne se double pas ; le volet
+     de la prestation s'ouvre et le libellé neuf prend le doigt. */
+  const ajouteUneLigneLibre = () => {
+    setLignesLibres((prev) => {
+      const der = prev[prev.length - 1];
+      return der && !der.libelle.trim() && !(der.prixXof > 0) ? prev : [...prev, { libelle: '', prixXof: 0 }];
+    });
+    ouvreLeVolet('quoi');
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const bandes = document.querySelectorAll<HTMLInputElement>('[data-ligne-libre] input[aria-label^="Libellé"]');
+      bandes[bandes.length - 1]?.focus();
+    }));
+  };
   const [debutChoisi, setDebutChoisi] = useState<string | null>(null);
   const [jourVu, setJourVu] = useState<string | null>(null);
   const [blocages] = useBlocages();
@@ -5671,10 +5685,10 @@ function RdvModalCorps({
             {!sansPrix && (
               <button
                 type="button"
-                className="trv-minibtn"
+                className="mnd-btn mnd-btn--ghost mnd-btn--sm"
                 data-ligne-libre-ajout
                 style={{ alignSelf: 'flex-start' }}
-                onClick={() => setLignesLibres((prev) => [...prev, { libelle: '', prixXof: 0 }])}
+                onClick={ajouteUneLigneLibre}
               >
                 + Ligne exceptionnelle
               </button>
@@ -7016,7 +7030,7 @@ function RdvModalCorps({
             du rôle et la remise du compte famille y restent seuls juges. */}
         <aside className="trc-rdv5__panier" aria-label="Le panier du rendez-vous">
           <span className="trc-rdv3__petit">Le panier</span>
-          {chosen.length === 0 ? (
+          {chosen.length === 0 && (sansPrix || lignesLibres.length === 0) ? (
             <p className="trc-rdv5__vide">{rdvClient ? 'Aucune prestation : choisissez-en une à gauche.' : 'La cliente d’abord, puis ses prestations.'}</p>
           ) : (
             <div className="trc-rdv5__lignes">
@@ -7050,6 +7064,18 @@ function RdvModalCorps({
                   )}
                 </div>
               ))}
+              {/* LA LIGNE EXCEPTIONNELLE AU PANIER (27 décembre 2026) : à son
+                  libellé et au prix qu'elle définit ; « la changer » ouvre le
+                  volet de la prestation, où elle se tape. */}
+              {!sansPrix && lignesLibres.map((l, i) => (
+                <div key={`x-${i}`} className="trc-rdv5__ligne" data-ligne-libre-panier={i}>
+                  <span className="trc-rdv5__lib">
+                    {l.libelle.trim() || LIBELLE_PAR_DEFAUT}
+                    <small>ligne exceptionnelle · <button type="button" className="trc-rdv5__lien" onClick={() => ouvreLeVolet('quoi')}>la changer</button></small>
+                  </span>
+                  <span className="trc-rdv5__mt">{argent(prixDeLaLigneLibre(l))}</span>
+                </div>
+              ))}
               {/* LA PLACE AU PANIER (4 novembre 2026) : « Places limitées ·
                   Remise : il reste 2 places », et ce qu'elle retire. */}
               {!sansPrix && !effCovered && !estSuite && placeDite && retireParLaPlace > 0 && (
@@ -7072,6 +7098,9 @@ function RdvModalCorps({
               ) : (
                 <button type="button" className="trc-rdv5__lien trc-rdv5__ajout" onClick={() => ouvreLeVolet('plus')}>+ Remise sur tout, forfait ou formule</button>
               ))}
+              {!sansPrix && !effCovered && !estSuite && (
+                <button type="button" className="trc-rdv5__lien trc-rdv5__ajout" data-ligne-libre-panier-ajout onClick={ajouteUneLigneLibre}>+ Ligne exceptionnelle</button>
+              )}
             </div>
           )}
           {/* VOIR LE PROTOCOLE — 25 novembre 2026 : la fiche de procédure de
@@ -7079,7 +7108,7 @@ function RdvModalCorps({
               paraît que s'il y a une fiche à lire : validée pour l'équipe, ou
               en brouillon pour la direction. Aussi sans les prix (un maître). */}
           <VoirLeProtocole serviceIds={serviceIds} byId={byId} />
-          {!sansPrix && chosen.length > 0 && prixDuRituelDit && (
+          {!sansPrix && (chosen.length > 0 || libresPropres.length > 0) && prixDuRituelDit && (
             <div className="trc-rdv5__total"><span>Total</span><b>{prixDuRituelDit}</b></div>
           )}
           {!sansPrix && hasDeposit && <p className="trc-rdv5__vide">Acompte demandé à la pose : {argent(depositXof)}</p>}

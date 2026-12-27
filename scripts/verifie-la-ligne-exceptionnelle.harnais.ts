@@ -127,7 +127,7 @@ dit(1, 'les lignes different : prix change, ligne ajoutee ; pas quand seul le bl
   const porte = (n: number, nom: string, t: string, ...morceaux: string[]) => dit(n, nom, [], morceaux.filter((m) => !t.includes(m)));
   porte(4, 'le rendez-vous porte ses lignes exceptionnelles', AG, 'lignesLibres?: LigneLibre[];');
   porte(4, 'la fenetre : le bouton, les deux champs, ce qui s enregistre (les deux chemins), le degel du prix fige', SH,
-    'data-ligne-libre-ajout', 'aria-label={`Libellé de la ligne exceptionnelle ${i + 1}`}', 'aria-label={`Prix de la ligne exceptionnelle ${i + 1}`}',
+    'data-ligne-libre-ajout', 'data-ligne-libre-panier={i}', 'data-ligne-libre-panier-ajout onClick={ajouteUneLigneLibre}', 'const ajouteUneLigneLibre = () => {', 'aria-label={`Libellé de la ligne exceptionnelle ${i + 1}`}', 'aria-label={`Prix de la ligne exceptionnelle ${i + 1}`}',
     'lignesLibres: libresPropres.length > 0 ? libresPropres : undefined,', '...(libresPropres.length > 0 ? { lignesLibres: libresPropres } : {}),',
     'lignesLibresDifferent(appt.lignesLibres, libresPropres)', 'brutDuRituel({ serviceIds, remisesLignes: remisesL, lignesLibres: libresPropres }, byId, tarifs)');
   porte(4, 'la conformite des pieces : la ligne a son nom, son prix d epoque, dans le brut compare', SH,
