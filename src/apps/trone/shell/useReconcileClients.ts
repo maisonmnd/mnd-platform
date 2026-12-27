@@ -32,6 +32,9 @@ export const PROSPECT_SEGMENT = 'Prospect';
    nommée d'après le nom porté par le document. La fiche remonte ensuite normalement
    dans le CRM et se synchronise (le personnel a les droits d'écriture). */
 
+/** Au-delà, ce ne sont plus des fiches qui manquent, c'est la liste. */
+export const FICHES_MANQUANTES_AU_PLUS = 3;
+
 export function useReconcileClients(): void {
   const { session } = useAuth();
   /* MÊME ORDRE SUR TOUS LES POSTES (1er octobre 2026) : ce qui est lu se range d'abord,
@@ -87,6 +90,11 @@ export function useReconcileClients(): void {
 
     if (missing.size === 0) return;
 
+    /* UN LOT N'EST PAS UNE FICHE PERDUE (panne du 22 décembre 2026 : 281
+       fiches réécrites à vide d'un seul envoi). Une fiche manque à l'unité ;
+       quand il en manque beaucoup, c'est ce poste qui a perdu sa liste. */
+    if (missing.size > FICHES_MANQUANTES_AU_PLUS) return;
+
     /* LA CEINTURE : avant de créer, on demande AU SERVEUR s'il porte déjà ces
        identifiants. Une fiche qui existe là-bas n'est pas orpheline — elle est
        simplement en route (Realtime) : la créer ici l'écraserait à la poussée.
@@ -98,6 +106,11 @@ export function useReconcileClients(): void {
         /* Serveur muet (réseau, RLS) : on s'abstient — créer dans le doute est
            exactement l'accident qu'on répare. Le prochain passage retentera. */
         if (error) return;
+        /* « ZÉRO LIGNE » N'EST PAS « INCONNUE » : sans session reconnue, la
+           base ne rend rien, et sans erreur. On ne la croit que si elle
+           montre au moins une fiche à ce poste. */
+        const temoin = await supabase.from('clients').select('id').limit(1);
+        if (temoin.error || !temoin.data?.length) return;
         for (const r of data ?? []) missing.delete((r as { id: string }).id);
         if (missing.size === 0) return;
       }

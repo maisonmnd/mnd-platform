@@ -48,6 +48,10 @@ export function useRattacheLesReservations(): void {
       if (supabase && neuves.length > 0) {
         const { data, error } = await supabase.from('clients').select('id').in('id', neuves.map((f) => f.id));
         if (error) return;
+        /* « Zéro ligne » sans erreur, c'est aussi une session non reconnue :
+           on ne la croit que si la base montre au moins une fiche. */
+        const temoin = await supabase.from('clients').select('id').limit(1);
+        if (temoin.error || !temoin.data?.length) return;
         auServeur = new Set((data ?? []).map((r) => (r as { id: string }).id));
       }
       const aCreer = neuves.filter((f) => !auServeur.has(f.id));

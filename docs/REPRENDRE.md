@@ -2,6 +2,15 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## UN POSTE QUI A PERDU SA LISTE NE RÉÉCRIT PLUS LES FICHES — 27 décembre 2026, À METTRE EN LIGNE (le Trône seul ; aucune fonction, aucun secret)
+
+Sur son « Oui, publie la correction puis répare les fiches ».
+
+- **La panne.** Le 22 décembre à 09:53:10Z, un poste dont la liste de clientes était vide a recréé 281 fiches presque vides, sous les mêmes identifiants, par-dessus les vraies. `useReconcileClients` demandait bien au serveur s'il connaissait ces fiches, mais « zéro ligne sans erreur » y passait pour « inconnue ». Ce qui a vidé la liste n'est pas démontré (session non reconnue, probable).
+- **La correction.** Au-delà de trois fiches manquantes (`FICHES_MANQUANTES_AU_PLUS`), rien n'est créé. En dessous, et dans `useRattacheLesReservations`, la réponse du serveur n'est crue que s'il montre au moins une fiche à ce poste.
+- **Banc** : `verifie-la-liste-perdue` rejoue la scène avec la vraie synchronisation ; `--prouve` retire les garde-fous dans la construction et la panne revient.
+- **La réparation des données** se fait à part, une fois ce Trône servi et les postes rechargés. Elle ne passe pas par une migration du dépôt.
+
 ## « SON SUIVI » FERMÉ SUR UNE CONSULTATION ROUVERTE — 26 décembre 2026, corrigé sur le tronc, À METTRE EN LIGNE (le Trône seul ; aucun SQL, aucune fonction, aucun secret)
 
 Vu dans le Chrome de Yéman, à 390 px, en allant lui montrer le calendrier dans la ligne du bilan (« Montre-moi le calendrier sur le Trône à 390 px ») : la consultation du 23 décembre rouverte depuis l'archive s'ouvre au temps 4 « Le bilan », et le pas « 5 · Son suivi » ne répond pas, ni au doigt ni au clic. Le calendrier dans la ligne, qui vit sous « Ses venues, ses versements » au temps 5, n'a donc pas pu être montré.
