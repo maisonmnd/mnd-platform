@@ -22,14 +22,15 @@ Ses mots, avec la capture du bloc « Elle l'a déjà envoyé » (« Référence 
 - **Bancs** : `verifie-le-paiement` 98/98, `--prouve` 109/109 (deux pannes recalées : « une autre part du paiement anonyme » n'avait pas de témoin, III.7b le lui donne ; « les références écrites se libèrent encore » cherchait un texte « LE POURBOIRE » parti du tronc avant ce jour, l'ancre est la pièce posée), `verifie-elle-l-a-deja-envoye`, `verifie-la-reference-d-un-credit`, `verifie-la-trace-du-moyen`, `verifie-l-encaissement-de-l-equipe` 199/199 verts ; `banc-la-caisse-simplifiee` (Chrome) attend l'absence de champ et la ligne « se pointe ce soir » ; typecheck 0.
 - **Leçon du jour.** Un banc `--prouve` qui écrit ses pannes dans les vrais fichiers puis les restaure (`verifie-le-paiement`) ne se lance JAMAIS pendant qu'on édite l'arbre : il a remis en place des copies d'avant et effacé un lot d'édits. Un seul écrivain à la fois.
 
-## UN POSTE QUI A PERDU SA LISTE NE RÉÉCRIT PLUS LES FICHES — 27 décembre 2026, À METTRE EN LIGNE (le Trône seul ; aucune fonction, aucun secret)
+## UN POSTE QUI A PERDU SA LISTE NE RÉÉCRIT PLUS LES FICHES — 27 décembre 2026, **EN LIGNE** (Trône build 20261227094931 @ 32f91932e, 667/667 ; les builds suivants le contiennent)
 
 Sur son « Oui, publie la correction puis répare les fiches ».
 
 - **La panne.** Le 22 décembre à 09:53:10Z, un poste dont la liste de clientes était vide a recréé 281 fiches presque vides, sous les mêmes identifiants, par-dessus les vraies. `useReconcileClients` demandait bien au serveur s'il connaissait ces fiches, mais « zéro ligne sans erreur » y passait pour « inconnue ». Ce qui a vidé la liste n'est pas démontré (session non reconnue, probable).
 - **La correction.** Au-delà de trois fiches manquantes (`FICHES_MANQUANTES_AU_PLUS`), rien n'est créé. En dessous, et dans `useRattacheLesReservations`, la réponse du serveur n'est crue que s'il montre au moins une fiche à ce poste.
 - **Banc** : `verifie-la-liste-perdue` rejoue la scène avec la vraie synchronisation ; `--prouve` retire les garde-fous dans la construction et la panne revient.
-- **La réparation des données** se fait à part, une fois ce Trône servi et les postes rechargés. Elle ne passe pas par une migration du dépôt.
+- **La réparation des données est FAITE** (27 décembre, 13:13Z, sur son oui, sauvegarde relue juste avant) : 2 224 valeurs remises sur 239 fiches depuis `traces`, et 4 accords de droit à l'image depuis l'archive du 7 décembre. Les saisies faites depuis sont gardées. Elle n'est pas une migration du dépôt : ne pas chercher de fichier SQL.
+- **Reste à trier avec Yéman** : 3 comptes Ma Couronne qui ont deux fiches, 2 fiches disparues depuis.
 
 ## « SON SUIVI » FERMÉ SUR UNE CONSULTATION ROUVERTE — 26 décembre 2026, **EN LIGNE le 27 décembre 2026 à 09:57Z** (Trône build 20261227094931 @ 32f91932e, gh-pages trone 314424539, publié par une session sœur avec « Elle refuse » et la liste perdue ; commit ab1fa9ab9 ; le Trône seul, aucun SQL, aucune fonction, aucun secret)
 
