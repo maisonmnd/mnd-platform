@@ -21,6 +21,13 @@
       (StartWhenAvailable) : un PC portable eteint ou en veille a 03:30 fait
       sa sauvegarde des qu'il se rallume. C'est ce qui la fait tourner
       "quand le PC est allume".
+    - ELLE REPASSE CHAQUE HEURE, avec --si-besoin (27 decembre 2026). Lancee
+      une seule fois par jour, elle partait pendant un bref reveil du PC en
+      veille, se faisait couper, et attendait le lendemain : aucune archive
+      du 8 au 25 decembre. Tant que la derniere archive a plus de vingt
+      heures, elle recommence ; sinon elle s'arrete aussitot.
+    - SANS FENETRE (conhost --headless) : une fenetre noire se ferme d'un
+      clic, et la sauvegarde avec elle.
     - Le script attend le reseau jusqu'a 30 minutes au reveil.
     - Sur batterie aussi ; arret au bout de 2 heures ; jamais deux a la fois.
     - PAS de reveil du PC par defaut (-Reveille pour le permettre) : un
@@ -117,8 +124,10 @@ $auPoste = [System.TimeZoneInfo]::ConvertTime($aCotonou, $cotonou, [System.TimeZ
 
 # 5. La tache.
 $script = Join-Path $Installe 'sauvegarde-hors-supabase.mjs'
-$action = New-ScheduledTaskAction -Execute $node -Argument ('"' + $script + '"') -WorkingDirectory $Installe
+$conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
+$action = New-ScheduledTaskAction -Execute $conhost -Argument ('--headless "' + $node + '" "' + $script + '" --si-besoin') -WorkingDirectory $Installe
 $declencheur = New-ScheduledTaskTrigger -Daily -At $auPoste
+$declencheur.Repetition = (New-ScheduledTaskTrigger -Once -At $auPoste -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Hours 24)).Repetition
 $reglagesDeLaTache = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
   -ExecutionTimeLimit (New-TimeSpan -Hours 2) -MultipleInstances IgnoreNew
 if ($Reveille) { $reglagesDeLaTache.WakeToRun = $true }
@@ -137,7 +146,7 @@ Register-ScheduledTask -TaskName $NomDeLaTache -Action $action -Trigger $declenc
   -Description 'Maison MND : sauvegarde scellee de la base hors de Supabase (scripts/sauvegarde-hors-supabase.mjs).' -Force | Out-Null
 
 Write-Output "Tache '$NomDeLaTache' posee."
-Write-Output "  chaque jour a $HeureDeCotonou heure de Cotonou ($($auPoste.ToString('HH:mm')) a l'heure de ce poste), rattrapee au rallumage"
+Write-Output "  chaque jour a $HeureDeCotonou heure de Cotonou ($($auPoste.ToString('HH:mm')) a l'heure de ce poste), puis chaque heure tant que l'archive du jour manque"
 Write-Output "  tourne $quand"
 Write-Output "  dossier des archives : $Dossier (garde $Garder)"
 Write-Output "  scripts : $Installe"

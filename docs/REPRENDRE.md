@@ -2,6 +2,15 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LA SAUVEGARDE DE NUIT REPASSE CHAQUE HEURE — 27 décembre 2026, INSTALLÉE sur le poste de Yéman
+
+Aucune archive du 8 au 25 décembre. La tâche partait pendant un bref réveil du PC en veille, se faisait couper, puis attendait le lendemain. Elle ouvrait aussi une fenêtre noire, qu'un clic ferme avec la sauvegarde.
+
+- **La tâche** : 03:30, puis chaque heure avec `--si-besoin` (rien à faire si l'archive a moins de vingt heures) ; sans fenêtre (`conhost --headless`). Toujours pas de réveil du PC.
+- **Le verrou** d'une sauvegarde tuée en route ne bloque plus la suivante : son processus n'est plus.
+- **Preuve** : une sauvegarde complète lancée par la tâche elle-même, 231 tables, 112 824 lignes, relue en entier. Une vraie nuit reste à voir.
+- **Banc** `verifie-la-sauvegarde-hors-de-supabase` : 138 épreuves, 48 pannes.
+
 ## LA LIGNE EXCEPTIONNELLE DU RENDEZ-VOUS — 27 décembre 2026, À METTRE EN LIGNE (le Trône seul ; aucun SQL, aucune fonction, aucun secret, aucune migration : le rendez-vous est rangé en JSON entier, le garde-fou 0296 ne retire des clés qu'aux écritures des clientes)
 
 Ses mots, avec la capture du panier d'un rendez-vous (« Prestation sur mesure · MND · sur devis », 35 000 F) : « Rajoute moi ligne exceptionnelle sur le RDV avec le prix que je definit. »

@@ -352,12 +352,21 @@ export function derniereArchive(dossier) {
   try { return JSON.parse(readFileSync(path.join(dossier, nomDuManifeste(a)), 'utf8')); } catch { return null; }
 }
 
+/** Le processus qui tient le verrou vit-il encore ? Dans le doute, oui. */
+function vitEncore(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return true;
+  try { process.kill(pid, 0); return true; } catch (e) { return e?.code !== 'ESRCH'; }
+}
+
 function prendsLeVerrou(verrou) {
   mkdirSync(path.dirname(verrou), { recursive: true });
   if (existsSync(verrou)) {
     let depuis = 0;
-    try { depuis = JSON.parse(readFileSync(verrou, 'utf8')).depuis ?? 0; } catch { /* illisible : on le reprend */ }
-    if (Date.now() - depuis < 3 * 3_600_000) throw new Error('une autre sauvegarde tourne déjà (verrou de moins de trois heures).');
+    let pid;
+    try { ({ depuis = 0, pid } = JSON.parse(readFileSync(verrou, 'utf8'))); } catch { /* illisible : on le reprend */ }
+    /* UNE SAUVEGARDE TUEE EN ROUTE NE BLOQUE PAS LA SUIVANTE (27 decembre
+       2026) : elle n'a pas pu rendre son verrou, son processus n'est plus. */
+    if (Date.now() - depuis < 3 * 3_600_000 && vitEncore(pid)) throw new Error('une autre sauvegarde tourne déjà (verrou de moins de trois heures).');
   }
   writeFileSync(verrou, JSON.stringify({ pid: process.pid, depuis: Date.now() }));
   return () => rmSync(verrou, { force: true });
@@ -456,7 +465,8 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
     if (reglages.siBesoin) {
       const d = derniereArchive(dossier);
       if (d && Date.now() - Date.parse(d.prise_le) < DEJA_FAITE_MS) {
-        noteAuJournal(journal, `RIEN   la dernière archive (${d.archive}) a moins de vingt heures`);
+        /* La tâche repasse chaque heure : ce passage-là ne s'écrit pas au
+           journal, il y noierait les échecs. */
         console.log('Rien à faire : la dernière archive a moins de vingt heures.');
         return 0;
       }

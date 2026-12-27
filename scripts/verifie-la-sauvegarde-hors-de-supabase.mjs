@@ -151,6 +151,10 @@ const PANNES = [
     r: [['const quandLisible = (iso: string): string => `${jourAn(momentDuSalon(instant(iso)).jour)} à ${heureDuSalon(iso)}`;', 'const quandLisible = (iso: string): string => `${jourAn(iso.slice(0, 10))} à ${new Date(iso).getHours()}:${String(new Date(iso).getMinutes()).padStart(2, \'0\')}`;']] },
   { nom: 'la ligne absente des Parametres', fichier: PARAMS,
     r: [['      <LigneDeLaSauvegardeHors />\n', '']] },
+  { nom: 'le verrou d une sauvegarde tuee bloque trois heures', fichier: EXPORT,
+    r: [['3 * 3_600_000 && vitEncore(pid)', '3 * 3_600_000']] },
+  { nom: 'la tache une seule fois par jour', fichier: TACHE,
+    r: [['-RepetitionInterval (New-TimeSpan -Hours 1)', '-RepetitionInterval (New-TimeSpan -Hours 24)']] },
   { nom: 'la tache sans rattrapage', fichier: TACHE,
     r: [['New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries', 'New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries']] },
   { nom: 'la tache a l heure du poste', fichier: TACHE,
@@ -524,8 +528,23 @@ async function harnais() {
   const c18 = await E.principal([...config, '--si-besoin'], { ...envDeBanc, MND_SAUVEGARDE_CLE_PUBLIQUE: pem }, enferme);
   console.log = sortieLog;
   console.error = sortieErreur;
-  dit('C18 --si-besoin ne refait rien apres une archive de moins de vingt heures', c18 === 0 && readFileSync(journal, 'utf8').includes('RIEN'));
+  dit('C18 --si-besoin ne refait rien apres une archive de moins de vingt heures', c18 === 0 && !readFileSync(journal, 'utf8').includes('RIEN'));
   egal('C18b le banc ne touche ni au reseau ni au verrou de la Maison', [0, false], [sorties, existsSync(path.join(banc, 'sauvegarde.verrou'))]);
+  /* Le verrou d'une sauvegarde tuee en route : son processus n'est plus. */
+  const verrouDuBanc = path.join(banc, 'sauvegarde.verrou');
+  const mort = spawnSync(process.execPath, ['-e', '']).pid;
+  console.error = () => {};
+  const avecLeVerrouDe = async (pid) => {
+    writeFileSync(verrouDuBanc, JSON.stringify({ pid, depuis: Date.now() }));
+    await E.principal(config, { ...envDeBanc, MND_SAUVEGARDE_CLE_PUBLIQUE: pem }, enferme);
+    return readFileSync(journal, 'utf8').trim().split('\n').pop();
+  };
+  const verrouMort = await avecLeVerrouDe(mort);
+  const verrouVivant = await avecLeVerrouDe(process.pid);
+  console.error = sortieErreur;
+  rmSync(verrouDuBanc, { force: true });
+  dit('C18c le verrou d une sauvegarde tuee ne bloque pas la suivante', !verrouMort.includes('verrou'));
+  dit('C18d le verrou d une sauvegarde qui tourne la garde seule', verrouVivant.includes('verrou'));
   const reg = E.lisLesReglages(['--dossier', 'A', '--config', path.join(banc, 'pas-de-config.json')], { MND_SAUVEGARDE_DOSSIER: 'B', OneDrive: 'C:\\OD', VITE_SUPABASE_URL: `https://${REF}.supabase.co` });
   const reg2 = E.lisLesReglages(['--config', path.join(banc, 'pas-de-config.json')], { OneDrive: 'C:\\OD', VITE_SUPABASE_URL: `https://${REF}.supabase.co` });
   egal('C19 les reglages : option, puis environnement, puis OneDrive', ['A', path.join('C:\\OD', 'Sauvegardes MND'), 30, REF], [reg.dossier, reg2.dossier, reg2.garder, reg2.ref]);
@@ -796,6 +815,7 @@ async function harnais() {
   dit('H1 en ASCII (PowerShell 5.1 lit un fichier sans BOM en ANSI)', !/[^\x00-\x7f]/.test(ps));
   dit('H2 03:30 a Cotonou, converti dans le fuseau du poste', ps.includes("[string]$HeureDeCotonou = '03:30'") && ps.includes("FindSystemTimeZoneById('W. Central Africa Standard Time')") && ps.includes('New-ScheduledTaskTrigger -Daily -At $auPoste'));
   dit('H3 rattrapee au rallumage, sur batterie, jamais deux a la fois, bornee a deux heures', /New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries/.test(ps) && ps.includes('-MultipleInstances IgnoreNew') && ps.includes('(New-TimeSpan -Hours 2)'));
+  dit('H3b chaque heure tant que l archive du jour manque, et sans fenetre a fermer', ps.includes('-RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Hours 24)') && ps.includes("--headless") && ps.includes('--si-besoin\')'));
   dit('H4 session ouverte ou non en administrateur (S4U), sans mot de passe', ps.includes('-LogonType S4U') && !/-Password/.test(ps));
   dit('H5 le PC ne se reveille que sur demande', /if \(\$Reveille\) \{ \$reglagesDeLaTache\.WakeToRun = \$true \}/.test(ps) && (ps.match(/WakeToRun = \$true/g) ?? []).length === 1);
   dit('H6 les deux scripts copies hors du depot, reglages sans BOM', ps.includes("'sauvegarde-hors-supabase.mjs'") && ps.includes("'sauvegarde-commun.mjs'") && ps.includes('New-Object System.Text.UTF8Encoding $false'));
