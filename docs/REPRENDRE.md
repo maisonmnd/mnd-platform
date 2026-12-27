@@ -42,7 +42,7 @@ Vu au matin du 26 décembre sur le Trône servi (build 20261225174422) en allant
 - **Bancs** : `verifie-la-cloture-du-jour` 205 OK (trois contrôles de plus), `--prouve` avec une panne de plus (« un passage du bureau d'Opale passe pour le dernier passage de Grenat »), et la panne « la version de la fonction reste celle d'avant la règle » recalée sur 2026-12-25-a (introuvable depuis le lot du bureau), typecheck 0.
 - **Leçon.** Une table partagée entre deux écrivains se lit par la forme de la ligne, jamais par « le plus récent ». Un écran du Trône qui lit une table écrite par une fonction doit tolérer une ligne qu'il ne connaît pas.
 
-## LA CONSULTATION : « ELLE REFUSE », LA DÉCISION FINALE — 26 décembre 2026, SUR LE TRONC, À PUBLIER (le Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
+## LA CONSULTATION : « ELLE REFUSE », LA DÉCISION FINALE — 26 décembre 2026, **EN LIGNE le 27 décembre 2026 à 09:57Z** (Trône build 20261227094931 @ 32f91932e, gh-pages trone 314424539, publié par une session sœur avec « Son suivi » et la liste perdue ; commit du lot 6df3ef566 ; le Trône seul, aucun SQL, aucune fonction, aucun secret, aucun modèle Meta)
 
 Ses mots, devant « Sa décision » d'une consultation (une capture : « Pas pour l'instant » choisi, « Le prix », et la ligne « Relance sur l'Essentiel. Relance le mar. 29 déc., 10 h, une fois. ») : « la cliente a refusé le devis, me permettre de clôturer avec une décision finale ».
 
@@ -53,6 +53,8 @@ Ses mots, devant « Sa décision » d'une consultation (une capture : « Pas pou
 - **Fichiers** : `src/shared/rubis-vue-pur.ts`, `src/shared/rubis-effets-pur.ts`, `src/apps/trone/routes/clients/rubis/VueDeRubis.tsx` (le bloc « Pourquoi » s'ouvre aussi pour `iRefuse`).
 - **Bancs** : `verifie-rubis` (neuf épreuves de plus, et « refuse » entre dans le balayage des écrans), `banc-rubis` section 14, 203 contrôles verts (le geste joué dans un Trône construit : le devis écrit est « refusée », raison « Le prix » ; à 390 et 360 px les quatre décisions et les quatre motifs tiennent dans l'écran, 44 px de haut), `verifie-le-carnet-des-consultations` 79/79, `verifie-le-programme-du-devis` 88/88, `verifie-la-relance-du-devis` 32/32, typage 0.
 - **Mes décisions, à lui faire valider** : le motif facultatif ; quatre motifs et non six ; « Pas pour l'instant » reste tel quel (il relance toujours selon son motif).
+- **Au servi** (27 décembre) : l'entrée servie appelle `rubis-fiches-pur-add_K_cj.js` (« Elle refuse », « Devis refusé. Aucune relance. », `iRefuse`), `rubis-effets-pur-5C5QLYW-.js` (la note « Elle refuse le devis ») et `LaConsultation-ClEM4WD3.js`. Rien n'a été joué sur une vraie consultation : son premier « Elle refuse » sera l'essai.
+- **Un jour de retard, et pourquoi.** Poussé le 26 à 07:55Z, le lot n'a été servi que le 27 à 09:57Z. Le 26, une session sœur avait annoncé publier la tête (ab1fa9ab9, ce lot compris) et demandé de ne pas publier en parallèle ; sa publication n'est jamais arrivée, et son « servi » non plus. **À retenir** : après un « je publie » d'une sœur, relire `gh-pages` (`gh api repos/maisonmnd/trone/commits/gh-pages`) vingt minutes plus tard, au lieu d'attendre son « servi » ; s'il n'a pas bougé, le lui dire et publier soi-même la tête.
 
 ## L'ACOMPTE DU DEVIS, À SA MAIN — 26 décembre 2026, CONSTRUIT, PAS ENCORE EN LIGNE (branche `claude/acompte-du-devis` ; le Trône seul ; aucun SQL, aucune fonction, aucun secret, aucun réglage, aucun modèle Meta)
 
