@@ -164,7 +164,9 @@ dit('A10 M3 : KkiaPay pour un crédit, jamais sans la réponse de KkiaPay ; muet
   const issue = apresLaReservation({ ref: '55667788', lue: 'tapee', aPointer: true } as Any, parCredit, () => undefined);
   dit('A15 m4 : la pièce refusée par un crédit le dit (une échéance, une carte cadeau ou un avoir), sans « libérez-la » ; une pièce qui la tient : comme avant',
     [{ ok: false, raison: 'prise', versementId: 'cre-k1', enCours: true, parUnCredit: true }, true, false, true, { ok: false, raison: 'prise', pieceId: 'i1', enCours: true }],
-    [parCredit, issue.k === 'refus' && /une échéance, une carte cadeau ou un avoir/.test(issue.message), issue.k === 'refus' && /libérez-la/.test(issue.message),
+    /* 27 décembre 2026 : la relecture ordinaire (`apresLaReservation`) écrit la ligne, marquée ; le mot du refus se lit par `ditLeRefus`. */
+    [parCredit, issue.k === 'ecrire' && issue.trace.refusee === 'prise' && /une échéance, une carte cadeau ou un avoir/.test(ditLeRefus('prise', undefined, { enCours: true, parUnCredit: true })),
+      /libérez-la/.test(ditLeRefus('prise', undefined, { enCours: true, parUnCredit: true })),
       /libérez-la/.test(ditLeRefus('prise', 'la facture MND-1', { enCours: true })),
       verdictDuServeur({ ok: false, raison: 'prise', pieceId: 'i1', enCours: true, porteur: 'piece' })]);
 }

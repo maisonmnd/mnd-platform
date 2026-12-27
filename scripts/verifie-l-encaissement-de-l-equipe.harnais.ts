@@ -362,8 +362,10 @@ const SQL = lit('supabase/migrations/0271_l_encaissement_de_l_equipe.sql');
     { ref: '12345678', refusee: 'collecte' as const }, { mot: 'Af' }, { mot: 'Afi K.' }, { ref: 'ABCDEF', mot: 'Afi' }, { ref: '12-34-56-78', reservee: true },
     { ref: '1234567890', reservee: true, mot: 'Ama' },
   ];
-  dit('L4 la trace et sa suffisance, jumelles de reference-mtn-pur', cas.map((o) => { const t = traceMomoAEcrire({ ...o, lue: 'tapee' }); return [t, momoSuffit(t)]; }),
-    cas.map((o) => { const t = traceMomoEnc(o); return [t, momoSuffitEnc(t)]; }));
+  /* 27 décembre 2026 : la Caisse écrit aussi une trace sans mot ni réserve (à pointer) ; l'équipe, elle, demande
+     toujours la référence ou le mot par WhatsApp. Les jumelles se comparent donc là où l'équipe écrit. */
+  dit('L4 la trace et sa suffisance, jumelles de reference-mtn-pur partout ou l equipe ecrit', cas.map((o) => { const e = traceMomoEnc(o); if (!e) return null; const t = traceMomoAEcrire({ ...o, lue: 'tapee' }); return [t, momoSuffit(t)]; }),
+    cas.map((o) => { const t = traceMomoEnc(o); return t ? [t, momoSuffitEnc(t)] : null; }));
   const reps = [{ ok: true, deja: false, ref: 'X1' }, { ok: false, raison: 'prise', enCours: true }, { ok: false, raison: 'sans_qui' }, { ok: false, raison: 'zzz' }, null, { ok: false, raison: 'collecte', enCours: true }];
   dit('L5 la reponse du serveur, jumelle de verdictDuServeur', reps.map((r) => { const v = verdictDuServeur(r) as Any; return [v.ok, v.ok ? v.deja : v.raison, v.enCours ?? null]; }),
     reps.map((r) => { const v = verdictMtnEnc(r) as Any; return [v.ok, v.ok ? v.deja : v.raison, v.enCours ?? null]; }));

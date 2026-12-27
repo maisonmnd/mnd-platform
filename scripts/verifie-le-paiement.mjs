@@ -68,7 +68,7 @@ const PANNES = [
   ['le lien FedaPay offre les frais a toute l equipe', LIEN, "&& peutOffrirLesFrais(estDirection, 'fedapay');", ';'],
   ['la vente offre les frais du terminal a toute l equipe', CAISSE, "const peutOffrirIci = optionDuPay === 'terminal' && !fxOnEff && peutOffrirLesFrais(estDirection, 'terminal');", "const peutOffrirIci = optionDuPay === 'terminal' && !fxOnEff;"],
   /* III. Elle l'a déjà envoyé */
-  ['la famille momo ne demande rien', TRACE_PUR, "  if (famille === 'momo') return momoSuffit(t?.momo);\n", ''],
+  ['la famille momo redemande une trace avant d encaisser (27 dec. 2026 : rien n est exige)', TRACE_PUR, "  if (famille === 'momo') return true;\n", "  if (famille === 'momo') return !!t?.momo?.ref;\n"],
   ['traceAEcrire efface la trace momo', TRACE_PUR, '  if (t.momo) o.momo = t.momo;\n', ''],
   ['hors ligne, une reference se croit prouvee', PUR, '  if (ref && !marque && !o.horsLigne) return', '  if (ref && !marque) return'],
   ['plus de pre-controle avant de reserver', PUR, '    const prise = referenceDejaPrise(b.ref, o.pieces, { sauf: o.sauf, branchId: o.branchId });', '    const prise = null as DejaPrise | null;'],
@@ -85,7 +85,8 @@ const PANNES = [
   ['la Caisse oublie les autres parts', CAISSE, 'pieces: [pieceDuPaiement, ...invoices],', 'pieces: [...invoices],'],
   ['une part tire un identifiant a chaque tentative', CAISSE, 'const idPart = idDeLaPart.current || (idDeLaPart.current = `ip-${uid()}`);', 'const idPart = `ip-${uid()}`;'],
   ['la vente abandonnee garde ses references', CAISSE, '    for (const id of reservees.current) void libereLaReference(id);\n', ''],
-  ['les references ecrites se liberent encore', CAISSE, '    reservees.current.clear();\n    /* LE POURBOIRE', '    /* LE POURBOIRE'],
+  /* Recalee le 27 decembre 2026 : le texte « LE POURBOIRE » avait quitte la vente ; l ancre est la piece posee. */
+  ['les references ecrites se liberent encore', CAISSE, '    setInvoices((prev) => verseSurLaPiece<Invoice>(prev, inv));\n    /* Les références MTN réservées sont écrites : plus rien à libérer. */\n    reservees.current.clear();\n', '    setInvoices((prev) => verseSurLaPiece<Invoice>(prev, inv));\n    /* Les références MTN réservées sont écrites : plus rien à libérer. */\n'],
   ['le champ oublie les autres parts', TRACE_UI, 'referenceDejaPrise(ref, [...(autres ? [autres] : []), ...pieces])', 'referenceDejaPrise(ref, pieces)'],
   ['le refus KkiaPay ne nomme plus la piece', TRACE_UI, 'règle déjà ${ou} :', 'règle déjà une autre pièce :'],
   /* IV. Le bloc dans la vente */

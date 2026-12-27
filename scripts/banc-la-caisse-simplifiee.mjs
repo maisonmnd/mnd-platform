@@ -253,9 +253,9 @@ dit('Mobile money : rien d office ; Payer par MTN, Elle l a deja envoye, KkiaPay
   && JSON.stringify(await evalue(`[...document.querySelectorAll('.trv-paiement__option')].map((b) => b.dataset.option)`)) === JSON.stringify(['mtn', 'momopay', 'kkiapay', 'kkiapayRecu'])
   && (await evalue(`document.querySelectorAll('.trv-paiement__option.is-active').length`)) === 0 && (await evalue(`[...document.querySelectorAll('.trv-ticket__pied button')].every((b) => b.disabled)`)),
   JSON.stringify(await textes('.trv-paiement__choix')));
-dit('Elle l a deja envoye : les deux comptes, la reference ou un mot ; le compte perso va dans MoMo Prive', await option('momopay')
+dit('Elle l a deja envoye : les deux comptes, rien a taper (27 dec. 2026 : la ligne se pointe ce soir) ; le compte perso va dans MoMo Prive', await option('momopay')
   && JSON.stringify(await textes('[data-trace="momo"] [data-compte-mtn]')) === JSON.stringify(['MoMoPay Maison', 'Compte MTN perso'])
-  && (await evalue(`!!document.querySelector('[data-trace="momo"] input[aria-label^="Référence MTN"]') && !!document.querySelector('[data-trace="momo"] input[aria-label^="Un mot"]')`))
+  && (await evalue(`!document.querySelector('[data-trace="momo"] input') && /se pointe ce soir/.test(document.querySelector('[data-trace="momo"] [data-momo-dit="info"]')?.textContent || '')`))
   && (await evalue(`(() => { const b = document.querySelector('[data-compte-mtn="perso"]'); if (b) b.click(); return !!b; })()`)) && (await attend(500), true)
   && (await evalue(`document.querySelector('[data-caisse="caisse-dite"] select')?.value`)) === 'MoMo Privé',
   JSON.stringify([await textes('[data-trace="momo"]'), await evalue(`document.querySelector('[data-caisse="caisse-dite"] select')?.value`)]));

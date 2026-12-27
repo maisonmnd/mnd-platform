@@ -8,6 +8,7 @@ import type { MarqueDeLaFin, MarqueDeLHonneur } from './terminer-et-regler-pur';
 import type { MarqueDuCaissier } from './le-caissier-pur';
 import type { PropositionsNotees } from './la-gamme-au-bon-moment-pur';
 import type { OffreDuDevis } from './devis-en-direct';
+import type { LigneLibre } from './ligne-libre-pur';
 
 /* Le Carnet — rendez-vous multi-services, 08:00–18:00.
    Les semences sont générées autour d'aujourd'hui : le carnet vit toujours. */
@@ -109,6 +110,14 @@ export type Appointment = {
 
       Vide ou absent sur une ligne = pas de remise. */
   remisesLignes?: ({ pct?: number; xof?: number } | null)[];
+  /** LA LIGNE EXCEPTIONNELLE — 27 décembre 2026 (Yéman : « Rajoute-moi une
+      ligne exceptionnelle sur le RDV avec le prix que je définis »). Un
+      libellé et un prix posés à la main dans la fenêtre du rendez-vous, hors
+      catalogue : elle entre dans le prix du rituel (`brutDuRituel`,
+      `apptTotalXof`), sur sa pièce (une ligne à son nom) et au ticket de la
+      Caisse (clef « x:<i> »). Ni remise de ligne, ni main, ni durée. La règle
+      et ce qui s'enregistre : `shared/ligne-libre-pur`. */
+  lignesLibres?: LigneLibre[];
   /** LE CODE TAPÉ SUR LE SITE, tel que `demande-submit` l'écrit sur le
       rendez-vous (ROSE15, un code de marraine) ; ses remises sont dans
       `remisesLignes`. Lu depuis le 23 octobre 2026 pour l'arrondi du code

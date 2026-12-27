@@ -150,7 +150,9 @@ export function FactureDepliee({
     /* PAS ENCORE DE FACTURE : sa note, au calcul de la fenêtre. */
     const note = lignesDeLaNote(a, byId);
     const totalRituel = apptTotalXof(a, byId);
-    const sommeDesLignes = note.reduce((n, l) => n + l.net, 0);
+    /* Les lignes exceptionnelles (27 décembre 2026) comptent avec les gestes. */
+    const libres = (a.lignesLibres ?? []).map((l) => ({ libelle: l.libelle, prixXof: Math.max(0, Math.round(l.prixXof)) }));
+    const sommeDesLignes = note.reduce((n, l) => n + l.net, 0) + libres.reduce((n, l) => n + l.prixXof, 0);
     /* Les prix ligne à ligne seulement s'ils tombent sur le total : sinon
        (forfait, prix figé, arrondi), les noms seuls et le prix du rituel. */
     const parLigne = !a.forfait && sommeDesLignes === totalRituel;
@@ -163,7 +165,8 @@ export function FactureDepliee({
         montant: parLigne ? l.net : undefined,
       };
     });
-    if (!note.length && a.forfait?.nom) lignes.push({ cle: 'nom-du-forfait', nom: a.forfait.nom.trim() });
+    libres.forEach((l, i) => lignes.push({ cle: `x-${i}`, nom: l.libelle, montant: parLigne ? l.prixXof : undefined }));
+    if (!note.length && !libres.length && a.forfait?.nom) lignes.push({ cle: 'nom-du-forfait', nom: a.forfait.nom.trim() });
     const prixDuRituel = a.forfait ? Math.max(0, Math.round(a.forfait.totalXof)) : totalRituel;
     if (!parLigne) lignes.push({ cle: 'prix', nom: a.forfait ? 'Forfait' : 'Prix du rituel', montant: prixDuRituel });
     const nomDuProduit = new Map(produits.map((x) => [x.id, x.name]));

@@ -110,16 +110,19 @@ dit('le versement qu on écrit ne se refuse pas lui-même ; une pièce annulée 
 dit('d où vient la référence : la capture lue (la même, normalisée), sinon tapée',
   ['capture', 'tapee', 'capture', 'tapee'],
   [lueDe('55 66 77 88', '55667788'), lueDe('55667789', '55667788'), lueDe('', '55667788'), lueDe('', '')]);
-dit('la trace : réservée, elle prouve ; refusée, sans mot rien ne s écrit, avec un mot la référence reste à côté, marquée, sans rien prouver ; hors ligne, le mot porte la ligne (la référence à côté) ; sans mot ni réserve, rien',
+/* 27 décembre 2026 (Yéman : « supprime-moi les références MTN avant validation ») :
+   plus rien n'est exigé avant d'encaisser. Sans mot, la ligne s'écrit quand même,
+   à pointer ce soir ; une référence refusée reste à côté, marquée. */
+dit('la trace : réservée, elle prouve ; refusée, elle reste à côté, marquée, sans rien prouver, avec ou sans mot ; hors ligne, la ligne part à pointer (la référence à côté) ; sans mot ni réserve, à pointer quand même',
   [
     { ref: '55667788', lue: 'capture', aPointer: false },
     { ref: '55667788', lue: 'tapee', mot: 'Ama', aPointer: true, refusee: 'prise' },
-    null,
+    { ref: '55667788', lue: 'tapee', aPointer: true, refusee: 'prise' },
     { ref: '55667788', lue: 'capture', mot: 'Ama', aPointer: true, refusee: 'collecte' },
     { ref: '55667788', lue: 'tapee', mot: 'Ama', aPointer: true },
-    null,
+    { ref: '55667788', lue: 'tapee', aPointer: true },
     { lue: 'tapee', mot: 'Envoi de sa soeur', aPointer: true },
-    null,
+    { lue: 'tapee', aPointer: true },
     { lue: 'tapee', mot: 'Ama', aPointer: true },
   ],
   [
@@ -133,7 +136,7 @@ dit('la trace : réservée, elle prouve ; refusée, sans mot rien ne s écrit, a
     traceMomoAEcrire({ lue: 'tapee', mot: '12' }),
     traceMomoAEcrire({ ref: '1234', reservee: true, lue: 'tapee', mot: 'Ama' }),
   ]);
-dit('la trace suffit : une référence réservée, ou un mot ; une référence refusée ne suffit jamais seule',
+dit('la trace prouve (référence réservée) ou porte un mot ; une référence refusée ne prouve jamais seule — depuis le 27 déc. 2026 la Caisse n exige rien (traceSuffit), ceci ne dit que l état',
   [true, true, false, false, false, true],
   [momoSuffit({ ref: '55667788', lue: 'capture', aPointer: false }), momoSuffit({ mot: 'Ama', lue: 'tapee', aPointer: true }),
     momoSuffit({ mot: 'A1', lue: 'tapee', aPointer: true }), momoSuffit(null),

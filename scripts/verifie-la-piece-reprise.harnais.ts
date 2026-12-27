@@ -650,7 +650,7 @@ dit('la fenetre est retiree : actions.tsx n ecrit plus de piece de rituel', [fal
   [actions.includes('function PayAppointmentModal'), /lignesDuRituel\(/.test(actions), /remiseDuRituelSurLaPiece\(/.test(actions), /inscritAuCarnet\(/.test(actions)]);
 dit('la vente ecrit les lignes du rituel par la regle partagee, la garde de l acompte, le carnet par le geste pur, et garde la Gamme d avant', [true, true, true, true, true],
   [/const lignes = pieceSoldee \|\| \(a\.seriesIndex \?\? 1\) > 1 \? null : lignesDuRituel\(\{/.test(laVente),
-    /const remise = lignes \? remiseDuRituelSurLaPiece\(lignes, services\.length > 0, net\) : 0;/.test(laVente),
+    /const remise = lignes \? remiseDuRituelSurLaPiece\(lignes, services\.length > 0 \|\| \(a\.lignesLibres\?\.length \?\? 0\) > 0, net\) : 0;/.test(laVente),
     /!acompteDejaSurLaPiece\(pieceReprise\)/.test(laVente),
     /appointmentsStore\.set\(\(prev\) => prev\.map\(\(a\) => \(a\.id === apptToSettle \? \(inscritAuCarnet\(a, piece\)\?\.rdv \?\? a\) : a\)\)\);/.test(laVente),
     laVente.includes('        estDeLaGamme, lignesEnPlus, fraisEnPlus: lignesDesFrais, versements: versementsDuPassage,')]);

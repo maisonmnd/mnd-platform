@@ -494,6 +494,14 @@ export default function Caisse() {
           : { qty: 1, disc: 0, unitXof: prix };
         if (!dedans) poses.push(cle);
       });
+      /* LES LIGNES EXCEPTIONNELLES (27 décembre 2026) : une ligne chacune, à
+         son prix ; leur clef entre dans `flat` avec ce rendez-vous. */
+      if (!fige) (a.lignesLibres ?? []).forEach((l, i) => {
+        const cle = `x:${i}`;
+        if (next[cle]) return;
+        next[cle] = { qty: 1, disc: 0, unitXof: Math.max(0, Math.round(l.prixXof)) };
+        poses.push(cle);
+      });
       /* ── CE QU'ELLE EMPORTE ARRIVE AUSSI — 5 septembre 2026 ──────
          La Gamme posee a la reservation ne servait a rien si le comptoir
          l'ignorait : c'etait toute la raison de l'ecrire sur le rendez-vous.
@@ -858,8 +866,12 @@ export default function Caisse() {
   const flat = useMemo(() => {
     const map: Record<string, { n: string; priceXof: number; kind: 'service' | 'product' | 'formation'; mode: PriceMode }> = {};
     groups.forEach((g) => g.items.forEach((it) => { map[it.key] = it; }));
+    /* LES LIGNES EXCEPTIONNELLES du rendez-vous encaissé (27 décembre 2026) :
+       au ticket sous la clef « x:<i> », à leur prix, comme une prestation. */
+    const rdv = apptToSettle ? carnet.find((a) => a.id === apptToSettle) : undefined;
+    (rdv?.lignesLibres ?? []).forEach((l, i) => { map[`x:${i}`] = { n: l.libelle, priceXof: Math.max(0, Math.round(l.prixXof)), kind: 'service', mode: 'fixe' }; });
     return map;
-  }, [groups]);
+  }, [groups, apptToSettle, carnet]);
 
   /* LES GESTES DE LA MAISON — les prestations les plus travaillées ces 90
      derniers jours, épinglées en tête de l'offre : le quotidien à UN tap
@@ -930,6 +942,9 @@ export default function Caisse() {
      derrière une clé « s:<id> », vides pour un produit. Le nom de l'article,
      qui devient le libellé de la ligne de facture, reste nu. */
   const clairDe = (key: string): string => (key.startsWith('s:') ? enClairDe(svcById.get(key.slice(2))) : '');
+  /* La clef d'une ligne de rituel au ticket : l'identifiant de la prestation
+     (« s:<id> »), ou la clef même d'une ligne exceptionnelle (« x:<i> »). */
+  const cleAuTicket = (key: string): string => (key.startsWith('s:') ? key.slice(2) : key);
   const ligneSansRemise = (key: string): boolean => key.startsWith('s:') && gesteSansRemise(svcById.get(key.slice(2)));
   const setLineDisc = (key: string, pct: number) =>
     setCart((c) => (c[key] && !ligneSansRemise(key) && !verrou ? { ...c, [key]: { ...c[key], disc: c[key].disc === pct ? 0 : pct } } : c));
@@ -984,7 +999,7 @@ export default function Caisse() {
      pas par une promotion de rituel. */
   /* Le Rituel Sówà™ n'est la base d'aucun code (4 novembre 2026). */
   const lignesRemisables = lines
-    .filter((l) => l.kind === 'service')
+    .filter((l) => l.kind === 'service' && l.key.startsWith('s:'))
     .filter((l) => !l.sansRemise)
     .map((l) => ({ serviceId: l.key.slice(2), montantXof: Math.round(l.netXof) }));
   /* LE CODE D'UNE OFFRE VAUT AUSSI ICI — 1er octobre 2026. « Les codes de réductions
@@ -1179,8 +1194,9 @@ export default function Caisse() {
       services, serviceIds: a.serviceIds, pleinsXof: services.map((sv) => personalPriceXof(sv, pricingDuRituel)),
       remiseDe: (i) => remiseDeLigne(a, i), moment: !!m, nomForfait, libelle: apptLabel(a, svcById), netXof: net,
       detailDe: (sv, unitXof) => detailDuForfait(sv, svcById, (x) => fmtMoney(x, currency), unitXof, pricingDuRituel.lockCount),
+      libres: a.lignesLibres,
     });
-    const remise = lignes ? remiseDuRituelSurLaPiece(lignes, services.length > 0, net) : 0;
+    const remise = lignes ? remiseDuRituelSurLaPiece(lignes, services.length > 0 || (a.lignesLibres?.length ?? 0) > 0, net) : 0;
     /* L'argent déjà reçu : sur la pièce reprise, il y est, sauf ce qu'elle ne
        porte pas encore (l'acompte vérifié, le carnet d'avant elle :
        `lArgentAMonterSurLaPiece`) ; un Moment sans pièce le monte sur la neuve. */
@@ -2670,7 +2686,7 @@ export default function Caisse() {
        le ticket encaisse pour chaque prestation, `prixFigeParLArgent`. */
     const auTicket = new Map<string, number>();
     for (const l of lines) {
-      if (l.kind === 'service') auTicket.set(l.key.slice(2), (auTicket.get(l.key.slice(2)) ?? 0) + l.unit * l.qty);
+      if (l.kind === 'service') auTicket.set(cleAuTicket(l.key), (auTicket.get(cleAuTicket(l.key)) ?? 0) + l.unit * l.qty);
     }
     appointmentsStore.set((prev) => prev.map((a) => {
       if (a.id !== rituelChoisi.id) return a;
@@ -3694,7 +3710,7 @@ export default function Caisse() {
          prix figé est celui que le ticket encaisse (`prixAFigerAuTicket`). */
       const auTicket = new Map<string, number>();
       for (const l of lines) {
-        if (l.kind === 'service') auTicket.set(l.key.slice(2), (auTicket.get(l.key.slice(2)) ?? 0) + l.unit * l.qty);
+        if (l.kind === 'service') auTicket.set(cleAuTicket(l.key), (auTicket.get(cleAuTicket(l.key)) ?? 0) + l.unit * l.qty);
       }
       /* LA GAMME DU RENDEZ-VOUS, PAYÉE AU TICKET, SE GRAVE — 24 octobre 2026.
          « Elle a payé 76 000 F hier ; quand j'ouvre son rendez-vous, il reste
@@ -3923,7 +3939,7 @@ export default function Caisse() {
         ]).filter(Boolean).join(' · '),
       invoiceId: inv.id,
       clientId: client?.id ?? '',
-      serviceIds: lines.filter((l) => l.kind === 'service').map((l) => l.key.slice(2)),
+      serviceIds: lines.filter((l) => l.kind === 'service' && l.key.startsWith('s:')).map((l) => l.key.slice(2)),
       /* Le rendez-vous soldé : sa suite (un seul prochain) et, après une création, La Retouche comprise. */
       rituelId: apptToSettle || undefined,
       nonPaye: venteNonPayee,
@@ -5238,6 +5254,8 @@ export default function Caisse() {
                       refDeLaCapture={refDeLaCapture || undefined}
                       autres={pieceDuPaiement}
                       refusServeur={refusMtn ?? undefined}
+                      /* Un crédit (vague C) garde la référence exigée ; la vente ordinaire ne demande plus rien (27 décembre 2026). */
+                      pourUnCredit={!!fournisseurDuCredit}
                     />
                   ) : (
                     <ChampsDeLaTrace famille={famPay} valeur={traceCaisse} onChange={setTraceCaisse} branchId={branch.id} montantXof={resteApresParts}

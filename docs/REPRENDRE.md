@@ -2,6 +2,26 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LA LIGNE EXCEPTIONNELLE DU RENDEZ-VOUS — 27 décembre 2026, À METTRE EN LIGNE (le Trône seul ; aucun SQL, aucune fonction, aucun secret, aucune migration : le rendez-vous est rangé en JSON entier, le garde-fou 0296 ne retire des clés qu'aux écritures des clientes)
+
+Ses mots, avec la capture du panier d'un rendez-vous (« Prestation sur mesure · MND · sur devis », 35 000 F) : « Rajoute moi ligne exceptionnelle sur le RDV avec le prix que je definit. »
+
+- **Ce qui change.** Dans la fenêtre du rendez-vous, sous le panier, un bouton **« + Ligne exceptionnelle »** pose une ligne à deux champs : son libellé et son prix, au franc, tel qu'elle le définit (`LigneLibre`, `Appointment.lignesLibres`, `shared/ligne-libre-pur.ts`). Plusieurs lignes possibles, chacune s'ôte d'une croix. Sans libellé, la ligne se nomme « Ligne exceptionnelle » ; vide et à zéro, elle tombe à l'enregistrement (`lignesLibresPropres`). Pas de maquette : l'écran reste en place, sur une demande précise.
+- **Le prix.** Elle entre dans le brut du rituel (`brutDuRituel`), donc dans le total lu, l'arrondi du code et le prix figé (`priceXof`). Les parts par prestation (`partsDuRituelXof`) se tirent du prix figé **moins** les lignes exceptionnelles : une ligne libre ne se ventile jamais sur les prestations et ne porte aucune remise, ni de ligne ni de code (`lignesRemisables` et les `serviceIds` de la vente ne gardent que les clés « s:<id> »).
+- **Partout où le rendez-vous se lit.** Le libellé du rendez-vous (`apptLabel`, `apptLabelDit`) la nomme après les prestations ; la Caisse la pose au ticket avec le rendez-vous (clé « x:<i> », genre service, prix fixe ; `cleAuTicket` traduit la clé pour le prix à figer) et l'écrit sur la pièce à son nom (`lignesDuRituel`, champ `libres`) ; « Terminer la séance » aussi (`factureNeuveDuRituel`, un geste sans remise) ; les pièces reconstruites (`alignerFacturesDuRituel`) et la facture dépliée la montrent à son nom, au prix d'époque sur une pièce émise.
+- **Bancs** : `verifie-la-ligne-exceptionnelle` (neuf : 24 contrôles, règle pure, prix et parts, lignes de la pièce, câblage ; `--prouve` 14/14), `verifie-la-piece-reprise` 77/77 et `verifie-l-arrondi-du-code` 25/25 (`--prouve`) recalés sur le nouveau filtre, `verifie-terminer-et-regler`, `verifie-la-facture-depliee`, `verifie-arrondi-des-remises`, `verifie-la-remise-suit-sa-prestation` verts, typecheck 0. `verifie-facturation` a quatre échecs (CA du mois, hors bilan, borne du jour, projeté) déjà présents au tronc avant ce lot : laissés tels quels.
+- **À voir avec elle** : la ligne à 390 px dans la fenêtre du rendez-vous ; rien joué sur un vrai rendez-vous.
+
+## LE MOMO SANS RÉFÉRENCE AVANT D'ENCAISSER — 27 décembre 2026, À METTRE EN LIGNE (le Trône seul ; aucun SQL, aucune fonction, aucun secret ; les fonctions de réservation du serveur restent, moins sollicitées)
+
+Ses mots, avec la capture du bloc « Elle l'a déjà envoyé » (« Référence MTN », « Un mot : le nom de l'expéditrice », Encaisser grisé) : « pour le Momo supprime moi les reference MTN avant validaton trop compliqué ».
+
+- **Ce qui change.** Pour la famille momo (MoMoPay Maison, compte MTN perso), rien n'est plus exigé avant « Encaisser » (`traceSuffit` rend vrai pour `momo`, `trace-du-moyen-pur.ts`). Les deux champs disparaissent : le bloc garde ses deux pastilles et une seule ligne d'information, « Sans référence : la ligne se pointe ce soir, sur le relevé MTN. » ou, si une capture a été lue, « Référence lue sur sa capture : … » (`ChampsDuMtnNote`, `data-momo-dit="info"`).
+- **Ce qui s'écrit.** `traceMomoAEcrire` ne rend plus jamais nul : la trace porte `aPointer: true`, la référence si une capture l'a donnée, le mot s'il a été tapé, et `refusee` si le serveur la connaissait déjà. `avantDeReserver` et `apresLaReservation` ne retiennent plus la vente : une référence déjà prise s'écrit à côté, marquée ; l'issue `refus` n'est plus produite (le type la garde). Une référence lue sur une capture se réserve toujours, en silence. Le pointage du soir (L14, `lesMtnNotesAPointer`) ramasse toutes les lignes `aPointer`.
+- **Ce qui ne change PAS, et c'est voulu.** Un crédit (échéance, carte cadeau, avoir : `pourUnCredit`, `fournisseurDuCredit`) exige toujours sa référence (`laReferenceDuCreditSuffit`, vague C) et garde ses anciens champs. Le flux WhatsApp de l'équipe (`encaissement-de-l-equipe-pur`, `momoSuffitEnc`) demande encore référence ou mot. Chèque et carte gardent leur trace.
+- **Bancs** : `verifie-le-paiement` 98/98, `--prouve` 109/109 (deux pannes recalées : « une autre part du paiement anonyme » n'avait pas de témoin, III.7b le lui donne ; « les références écrites se libèrent encore » cherchait un texte « LE POURBOIRE » parti du tronc avant ce jour, l'ancre est la pièce posée), `verifie-elle-l-a-deja-envoye`, `verifie-la-reference-d-un-credit`, `verifie-la-trace-du-moyen`, `verifie-l-encaissement-de-l-equipe` 199/199 verts ; `banc-la-caisse-simplifiee` (Chrome) attend l'absence de champ et la ligne « se pointe ce soir » ; typecheck 0.
+- **Leçon du jour.** Un banc `--prouve` qui écrit ses pannes dans les vrais fichiers puis les restaure (`verifie-le-paiement`) ne se lance JAMAIS pendant qu'on édite l'arbre : il a remis en place des copies d'avant et effacé un lot d'édits. Un seul écrivain à la fois.
+
 ## UN POSTE QUI A PERDU SA LISTE NE RÉÉCRIT PLUS LES FICHES — 27 décembre 2026, À METTRE EN LIGNE (le Trône seul ; aucune fonction, aucun secret)
 
 Sur son « Oui, publie la correction puis répare les fiches ».
@@ -11,7 +31,7 @@ Sur son « Oui, publie la correction puis répare les fiches ».
 - **Banc** : `verifie-la-liste-perdue` rejoue la scène avec la vraie synchronisation ; `--prouve` retire les garde-fous dans la construction et la panne revient.
 - **La réparation des données** se fait à part, une fois ce Trône servi et les postes rechargés. Elle ne passe pas par une migration du dépôt.
 
-## « SON SUIVI » FERMÉ SUR UNE CONSULTATION ROUVERTE — 26 décembre 2026, corrigé sur le tronc, À METTRE EN LIGNE (le Trône seul ; aucun SQL, aucune fonction, aucun secret)
+## « SON SUIVI » FERMÉ SUR UNE CONSULTATION ROUVERTE — 26 décembre 2026, **EN LIGNE le 27 décembre 2026 à 09:57Z** (Trône build 20261227094931 @ 32f91932e, gh-pages trone 314424539, publié par une session sœur avec « Elle refuse » et la liste perdue ; commit ab1fa9ab9 ; le Trône seul, aucun SQL, aucune fonction, aucun secret)
 
 Vu dans le Chrome de Yéman, à 390 px, en allant lui montrer le calendrier dans la ligne du bilan (« Montre-moi le calendrier sur le Trône à 390 px ») : la consultation du 23 décembre rouverte depuis l'archive s'ouvre au temps 4 « Le bilan », et le pas « 5 · Son suivi » ne répond pas, ni au doigt ni au clic. Le calendrier dans la ligne, qui vit sous « Ses venues, ses versements » au temps 5, n'a donc pas pu être montré.
 
@@ -19,7 +39,7 @@ Vu dans le Chrome de Yéman, à 390 px, en allant lui montrer le calendrier dans
 - **La correction** : `suivable` regarde `placeAuCarnet`, et la ligne « Rendez-vous · Séance le … » du suivi aussi (elle lisait encore `place` : le banc l'a fait tomber sur `jourMois(null)` dès que le suivi s'est ouvert sans index). Deux mots ; rien d'autre ne change.
 - **Bancs** : `verifie-rubis` deux contrôles de plus (rouverte sans index mais la séance au Carnet : « Son suivi » s'ouvre et a ses lignes ; sans Carnet ni index il reste fermé), typecheck 0.
 - **Comment on l'a vu.** La fenêtre de Chrome ne descend pas sous 500 px ; le Trône a été ouvert dans un cadre de 390 × 844 posé sur une page de la même origine (`/trone/version.json`), ce qui rend le vrai Trône à 390 px avec sa session. Les captures d'écran de l'extension échouent souvent pendant que le Trône travaille (« Script injection timed out ») ; lire la page par JavaScript marche toujours.
-- **Reste à voir** : le calendrier lui-même à 390 px, une fois ce Trône servi.
+- **Reste à voir** : le calendrier lui-même à 390 px, sur le Trône servi (rien montré à ce jour).
 
 ## LA FÊTE DE COURONNE ET LES RAPPELS D'ÉCHÉANCE : LE CHOIX D'OUVRIR VIT AU TRÔNE — 26 décembre 2026, **EN LIGNE** (SQL 0306 PASSÉE ; fete-de-couronne v3 et rappels-d-echeance v3 en 2026-12-26-a ; trois modèles Meta APPROUVÉS, trois secrets posés ; Trône build 20261226074342 @ f68e4ee30 publié à 07:49Z par l'agent de mise en ligne, gh-pages trone f87b14b3d, 667/667 identiques au servi, version.json relu ; la session « Encaissements autonomes d'Opale » repasse derrière à la tête 57efb7325, qui contient ce commit : son build remplacera celui-ci, c'est voulu). Commit f68e4ee30, sur son « Construis l'activation de la carte chez KkiaPay, et le choix d'ouvrir ou non la fête de couronne et les rappels d'échéance ».
 

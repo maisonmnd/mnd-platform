@@ -233,11 +233,15 @@ export function traceMomoAEcrire(o: {
   const ref = referencePlausible(o.ref) ? normaliseLaReference(o.ref) : '';
   const mot = motValide(o.mot) ? motPropre(o.mot) : '';
   if (ref && o.reservee && !o.refusee) return { ref, lue: o.lue, ...(mot ? { mot } : {}), aPointer: false };
-  if (!mot) return null;
-  return { ...(ref ? { ref } : {}), lue: o.lue, mot, aPointer: true, ...(ref && o.refusee ? { refusee: o.refusee } : {}) };
+  /* 27 décembre 2026 : sans mot, la ligne s'écrit quand même, à pointer ce
+     soir — la Caisse ne demande plus rien avant d'encaisser (`traceSuffit`). */
+  return { ...(ref ? { ref } : {}), lue: o.lue, ...(mot ? { mot } : {}), aPointer: true, ...(ref && o.refusee ? { refusee: o.refusee } : {}) };
 }
 
-/** La trace suffit-elle à encaisser ? Une référence réservée, ou un mot. */
+/** La trace prouve-t-elle l'envoi (référence réservée), ou le porte-t-elle au
+    pointage avec un mot ? Jusqu'au 27 décembre 2026, c'était la condition pour
+    encaisser ; depuis, la Caisse n'exige rien (`traceSuffit`, famille « momo »)
+    et ceci ne dit plus que l'état. Le pointage du soir, lui, lit `etatDuMtnNote`. */
 export function momoSuffit(t: MomoDeLaTrace | null | undefined): boolean {
   if (!t) return false;
   if (!t.aPointer) return !t.refusee && referencePlausible(t.ref);

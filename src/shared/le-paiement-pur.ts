@@ -606,38 +606,39 @@ export type IssueDuMtnNote =
 export function avantDeReserver(b: MomoDeLaTrace | undefined, o: {
   pieces: readonly PieceVue[]; sauf: string; branchId?: string; horsLigne: boolean; nomDe: (p: DejaPrise) => string;
 }): IssueDuMtnNote {
-  if (!b) return { k: 'refus', message: ditCeQuiManqueAuMtnNote(o.horsLigne) };
+  /* 27 DÉCEMBRE 2026 : RIEN N'EST EXIGÉ AVANT D'ENCAISSER (Yéman : « pour le
+     MoMo, supprime-moi les références MTN avant validation, trop compliqué »).
+     Sans trace, la ligne s'écrit à pointer ce soir ; une référence lue sur la
+     capture se réserve en silence ; déjà prise, elle reste à côté, marquée, et
+     le pointage du soir la montre (`etatDuMtnNote` : « refusee »). Plus aucun
+     refus ne retient la vente ; `o.nomDe` et le message restent pour le crédit. */
+  if (!b) return { k: 'ecrire', trace: { lue: 'tapee', aPointer: true } };
   if (!b.aPointer && b.ref) {
     const prise = referenceDejaPrise(b.ref, o.pieces, { sauf: o.sauf, branchId: o.branchId });
     if (prise) {
       const raison = prise.ou === 'collecte' ? 'collecte' : 'prise';
-      return { k: 'refus', message: ditLeRefus(raison, o.nomDe(prise)), refusee: raison };
+      return { k: 'ecrire', trace: traceMomoAEcrire({ ref: b.ref, reservee: false, refusee: raison, lue: b.lue, mot: b.mot })! };
     }
-    if (o.horsLigne) return motValide(b.mot)
-      ? { k: 'ecrire', trace: traceMomoAEcrire({ ref: b.ref, reservee: false, lue: b.lue, mot: b.mot })! }
-      : { k: 'refus', message: ditLeRefus('hors-ligne') };
+    if (o.horsLigne) return { k: 'ecrire', trace: traceMomoAEcrire({ ref: b.ref, reservee: false, lue: b.lue, mot: b.mot })! };
     return { k: 'reserver', ref: b.ref, lue: b.lue };
   }
-  const trace = traceMomoAEcrire({ ref: b.ref, reservee: false, refusee: b.refusee ?? null, lue: b.lue, mot: b.mot });
-  return trace ? { k: 'ecrire', trace } : { k: 'refus', message: ditCeQuiManqueAuMtnNote(o.horsLigne) };
+  return { k: 'ecrire', trace: traceMomoAEcrire({ ref: b.ref, reservee: false, refusee: b.refusee ?? null, lue: b.lue, mot: b.mot })! };
 }
 
 /** APRÈS LA RÉSERVATION : la réponse du serveur, lue. `nomDe` nomme une
     pièce par son identifiant (le serveur ne rend que lui). */
 export function apresLaReservation(b: MomoDeLaTrace, v: VerdictDuServeur | { ok: false; raison: 'hors-ligne' | 'absente' | 'serveur'; erreur?: string }, nomDe: (pieceId?: string) => string | undefined): IssueDuMtnNote {
   if (v.ok) return { k: 'ecrire', trace: traceMomoAEcrire({ ref: b.ref, reservee: true, lue: b.lue, mot: b.mot })! };
+  /* 27 décembre 2026 : un refus du serveur ne retient plus la vente. La
+     référence reste à côté, marquée « refusée » (prise, collecte) : le pointage
+     du soir la montre, avec la pièce qui la porte. Sans réponse (hors ligne,
+     base d'avant 0281, serveur muet) ou pour toute autre raison, elle reste à
+     côté, à pointer. `nomDe` reste dans la signature : le crédit a sa propre
+     relecture (`apresLaReservationDuCredit`). */
   if (v.raison === 'prise' || v.raison === 'collecte') {
-    const pieceId = 'pieceId' in v ? v.pieceId : undefined;
-    const enCours = 'enCours' in v ? !!v.enCours : false;
-    const parUnCredit = 'parUnCredit' in v ? !!v.parUnCredit : false;
-    return { k: 'refus', message: ditLeRefus(v.raison, nomDe(pieceId), { enCours, parUnCredit }), refusee: v.raison };
+    return { k: 'ecrire', trace: traceMomoAEcrire({ ref: b.ref, reservee: false, refusee: v.raison, lue: b.lue, mot: b.mot })! };
   }
-  /* Le serveur ne peut rien trancher : le mot seul, la référence gardée pour le pointage. */
-  if (v.raison === 'hors-ligne' || v.raison === 'absente' || v.raison === 'serveur') {
-    if (motValide(b.mot)) return { k: 'ecrire', trace: traceMomoAEcrire({ ref: b.ref, reservee: false, lue: b.lue, mot: b.mot })! };
-    return { k: 'refus', message: ditLeRefus(v.raison) };
-  }
-  return { k: 'refus', message: ditLeRefus(v.raison) };
+  return { k: 'ecrire', trace: traceMomoAEcrire({ ref: b.ref, reservee: false, lue: b.lue, mot: b.mot })! };
 }
 
 /** LA PIÈCE QUI PORTE DÉJÀ LA RÉFÉRENCE, nommée pour le refus (M07) :

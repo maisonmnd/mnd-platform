@@ -21,6 +21,7 @@ import { apptPaidXof,
   appointmentsStore, useAppointments, useRemindersSent, markReminderSent, reminderKey, venuesHonorees,
   attacheSeance, detacheSeance,
 } from '../../../../shared/agenda';
+import { lignesLibresDifferent, lignesLibresPropres, lignesLibresXof, prixDeLaLigneLibre, type LigneLibre } from '../../../../shared/ligne-libre-pur';
 import { fermerLeSalonPour, rouvrirLeSalonDe, useBlocages, plagesBloquees } from '../../../../shared/blocages';
 import {
   type Appointment, type ReminderKind,
@@ -378,7 +379,7 @@ const totalLuXof = (a: Appointment, byId: Map<string, Service>): number => {
   return a.serviceIds.reduce((sum, id, i) => {
     const s = byId.get(id);
     return s ? sum + svcNetForAppt(a, s, i) : sum;
-  }, 0);
+  }, 0) + lignesLibresXof(a);
 };
 
 /** L'ARRONDI DU CODE AU RENDEZ-VOUS — 23 octobre 2026. « Quand les codes
@@ -729,13 +730,14 @@ export function lignesAuTarif(
 }
 
 /** LE BRUT DU RITUEL : remises de ligne et geste déduits, avant la remise
-    globale. LA fenêtre et `apptTotalXof` passent toutes deux par ici. */
+    globale. LA fenêtre et `apptTotalXof` passent toutes deux par ici. Les
+    lignes exceptionnelles (27 décembre 2026) s'y ajoutent à leur prix. */
 export function brutDuRituel(
-  rituel: Pick<Appointment, 'serviceIds' | 'remisesLignes'>,
+  rituel: Pick<Appointment, 'serviceIds' | 'remisesLignes'> & { lignesLibres?: readonly LigneLibre[] },
   byId: Map<string, Service>,
   tarifs: TarifsDeLigne,
 ): number {
-  return lignesAuTarif(rituel, byId, tarifs).reduce((n, l) => n + l.net, 0);
+  return lignesAuTarif(rituel, byId, tarifs).reduce((n, l) => n + l.net, 0) + lignesLibresXof(rituel);
 }
 
 /* LA MÉMOIRE DU TARIF. La Synthèse repasse sur tous les rendez-vous à chaque
@@ -939,6 +941,11 @@ export function prixAFigerAuTicket(
     const auComptoir = auTicket.get(id);
     total += auComptoir === undefined ? part : Math.max(0, Math.round(auComptoir));
   }
+  /* Les lignes exceptionnelles (27 décembre 2026) : ce que le ticket en dit (clef « x:<i> »), sinon leur prix. */
+  (a.lignesLibres ?? []).forEach((l, i) => {
+    const auComptoir = auTicket.get(`x:${i}`);
+    total += auComptoir === undefined ? prixDeLaLigneLibre(l) : Math.max(0, Math.round(auComptoir));
+  });
   return { priceXof: total };
 }
 
@@ -1009,9 +1016,12 @@ export function partsDuRituelXof(a: Appointment, byId: Map<string, Service>): nu
     poids.fill(0);
     for (const l of lignesAuTarif(a, byId, tarifs)) poids[l.i] = l.net;
   }
-  if (typeof a.priceXof === 'number') return splitByWeights(a.priceXof, poids);
-  /* L'arrondi du code se répartit comme un prix figé : la somme des parts reste `apptTotalXof`. */
-  return arrondiDuCodeAuRdv(a, byId) > 0 ? splitByWeights(apptTotalXof(a, byId), poids) : poids;
+  /* LA LIGNE EXCEPTIONNELLE (27 décembre 2026) a son prix à elle : elle sort
+     du prix à répartir entre les prestations. */
+  const libresXof = lignesLibresXof(a);
+  if (typeof a.priceXof === 'number') return splitByWeights(Math.max(0, a.priceXof - libresXof), poids);
+  /* L'arrondi du code se répartit comme un prix figé : la somme des parts reste `apptTotalXof` (moins les lignes exceptionnelles). */
+  return arrondiDuCodeAuRdv(a, byId) > 0 ? splitByWeights(Math.max(0, apptTotalXof(a, byId) - libresXof), poids) : poids;
 }
 
 /** CE QUE DIT LA COLONNE MONTANT DU CARNET — le chiffre du bandeau de la
@@ -1090,11 +1100,16 @@ export function alignerFacturesDuRituel(
   for (const p of appt.payments ?? []) if (p.invoiceId) ids.add(p.invoiceId);
   const liee = (inv: Invoice): boolean => ids.has(inv.id) || inv.apptId === appt.id;
   const services = apptServices(appt, byId);
-  if (services.length === 0) return [];
+  /* LES LIGNES EXCEPTIONNELLES (27 décembre 2026) suivent le rituel comme
+     ses gestes : une ligne à leur nom, à leur prix (celui d'époque sur une
+     pièce émise). */
+  const libres = lignesLibresPropres(appt.lignesLibres);
+  if (services.length === 0 && libres.length === 0) return [];
   /* Tous les noms de prestations du catalogue — pour reconnaître ce qui, sur
      la pièce, est une ligne de RITUEL (même d'une composition passée). */
   const nomsPrestations = new Set<string>();
   for (const s of byId.values()) nomsPrestations.add(s.name);
+  for (const l of libres) nomsPrestations.add(l.libelle);
   const nomsProduits = new Set(produits.map((p) => p.name));
 
   const conformerLeRituel = (inv: Invoice): Invoice => {
@@ -1226,7 +1241,12 @@ export function alignerFacturesDuRituel(
     /* `gross` est ce que les lignes valent VRAIMENT — geste déduit. C'est lui
        qu'on compare au total payé, sinon le geste serait compté deux fois :
        une fois sur la ligne, une fois dans la remise globale. */
-    const gross = pleins.reduce((a, p, i) => a + Math.max(0, Math.round(p * (1 - gestes[i] / 100)) - francs[i]), 0);
+    const prixDesLibres = libres.map((l) => {
+      const tenu = emise ? prixDEpoque.get(l.libelle) : undefined;
+      return tenu !== undefined && tenu > 0 ? tenu : prixDeLaLigneLibre(l);
+    });
+    const gross = pleins.reduce((a, p, i) => a + Math.max(0, Math.round(p * (1 - gestes[i] / 100)) - francs[i]), 0)
+      + prixDesLibres.reduce((a, p) => a + p, 0);
     /* LE CONTENU DÉJÀ ÉCRIT L'EMPORTE, comme le prix d'époque : une pièce
        remise à quelqu'un est une trace, pas une vue. Une ligne qui n'en porte
        aucun, pièce d'avant ou prestation ajoutée après coup, prend celui
@@ -1245,6 +1265,9 @@ export function alignerFacturesDuRituel(
         ...(francs[i] > 0 ? { discountXof: francs[i] } : {}),
         ...(dedans.length > 0 ? { detail: dedans } : {}),
       };
+    });
+    libres.forEach((l, i) => {
+      lines.push({ id: `il-${inv.id}-x${i}`, label: l.libelle, qty: 1, unitXof: prixDesLibres[i], discountPct: 0 });
     });
     let remiseXof: number | undefined;
     if (!payee) {
@@ -1349,7 +1372,7 @@ export const apptLabel = (a: Appointment, byId: Map<string, Service>) =>
      cahier papier rattrapé) : un rituel lu « retwist » sur un cahier et que
      le catalogue ne reconnaît pas garde ses mots, au Carnet comme sur sa
      pièce, au lieu d'un tiret. */
-  apptServices(a, byId).map((s) => s.name).join(' + ') || a.forfait?.nom?.trim() || '—';
+  [...apptServices(a, byId).map((s) => s.name), ...lignesLibresPropres(a.lignesLibres).map((l) => l.libelle)].join(' + ') || a.forfait?.nom?.trim() || '—';
 
 /** LE RITUEL DIT À L'ÉCRAN, AVEC SES MOTS EN CLAIR — 1er décembre 2026.
     « Sur la fiche d'une cliente, je ne vois pas que Rituel Sówà™ est le traitement
@@ -1365,8 +1388,9 @@ const nomEtMotsEnClair = (sv: Service): string => `${sv.name} ${enClairDe(sv)}`.
    bout de la ligne, « · chez elle » ; c'est le seul endroit où toutes les
    lignes du Trône (Calendrier, Carnet, Aujourd'hui, la fiche, la file du
    jour) le lisent. L'adresse va au survol là où l'écran la pose (ditLeLieu). */
-export const apptLabelDit = (a: Pick<Appointment, 'serviceIds' | 'forfait'> & { domicile?: Appointment['domicile'] }, byId: Map<string, Service>) => {
-  const soins = apptServices(a, byId).filter((s) => s.id !== SERVICE_DEPLACEMENT_ID).map(nomDuSoinDit).join(' + ') || a.forfait?.nom?.trim() || '';
+export const apptLabelDit = (a: Pick<Appointment, 'serviceIds' | 'forfait'> & { domicile?: Appointment['domicile']; lignesLibres?: Appointment['lignesLibres'] }, byId: Map<string, Service>) => {
+  const soins = [...apptServices(a, byId).filter((s) => s.id !== SERVICE_DEPLACEMENT_ID).map(nomDuSoinDit), ...lignesLibresPropres(a.lignesLibres).map((l) => l.libelle)].join(' + ')
+    || a.forfait?.nom?.trim() || '';
   if (!estADomicile(a)) return soins || '—';
   return soins ? `${soins} · chez elle` : 'chez elle';
 };
@@ -2163,6 +2187,9 @@ function RdvModalCorps({
   const [numeroAPrevenir, setNumeroAPrevenir] = useState(appt?.numeroAPrevenir ?? '');
   const [autre, setAutre] = useState<{ appt?: Appointment; initial?: RdvInitial } | null>(null);
   const [serviceIds, setServiceIds] = useState<string[]>(appt?.serviceIds ?? initial?.serviceIds ?? []);
+  /* LES LIGNES EXCEPTIONNELLES (27 décembre 2026) : un libellé et un prix, hors
+     catalogue, à la main. Ce qui s'enregistre passe par `lignesLibresPropres`. */
+  const [lignesLibres, setLignesLibres] = useState<LigneLibre[]>(appt?.lignesLibres ?? []);
   /* LES MAINS, prestation par prestation. Un tableau parallele a `serviceIds` :
      le rituel peut porter deux fois le meme geste, et pas forcement par les
      memes personnes. Vide sur une ligne = on retombe sur le maitre assigne. */
@@ -2957,8 +2984,11 @@ function RdvModalCorps({
      mercredi quand il se pose. C'est ce tableau que tout lit ensuite : le
      prix de chaque ligne, le total, le gel, l'enregistrement. */
   const remisesL = poseDuMercredi?.remisesLignes ?? remisesALaMain;
-  const grossBase = brutDuRituel({ serviceIds, remisesLignes: remisesL }, byId, tarifs);
-  const servicesChanged = !!appt && [...appt.serviceIds].sort().join('|') !== [...serviceIds].sort().join('|');
+  /* Les lignes exceptionnelles telles qu'elles s'enregistrent : dans le brut, et dégelant le prix quand elles changent. */
+  const libresPropres = lignesLibresPropres(lignesLibres);
+  const grossBase = brutDuRituel({ serviceIds, remisesLignes: remisesL, lignesLibres: libresPropres }, byId, tarifs);
+  const servicesChanged = (!!appt && [...appt.serviceIds].sort().join('|') !== [...serviceIds].sort().join('|'))
+    || (!!appt && lignesLibresDifferent(appt.lignesLibres, libresPropres));
   /* Prestation à prix variable ou sur devis : le montant se fixe au fauteuil. Le
      montant convenu (saisi dans la modale) prime alors sur la somme de référence ;
      à défaut, on retient le prix de départ. */
@@ -3008,7 +3038,7 @@ function RdvModalCorps({
      un prix libre à saisir non plus, son net n'est pas encore connu. */
   const codeRetenu = poseDuMercredi?.codeOffre ?? codeDuRdv;
   const arrondiDuCode = codeRetenu && !needsAmount && !(appt && (appt.status === 'honoré' || apptPaidXof(appt) > 0))
-    ? arrondiDuNet(grossBase, brutDuRituel({ serviceIds, remisesLignes: [] }, byId, tarifs) - grossBase, PALIER_DU_CODE_XOF)
+    ? arrondiDuNet(grossBase, brutDuRituel({ serviceIds, remisesLignes: [], lignesLibres: libresPropres }, byId, tarifs) - grossBase, PALIER_DU_CODE_XOF)
     : 0;
   const grossXof = keepFrozen ? (frozenXof as number) : grossBase + arrondiDuCode;
   /* CE QUE L'OFFRE DU JOUR RETIRE, l'arrondi au millier repris : le panier le
@@ -4011,6 +4041,8 @@ function RdvModalCorps({
                    prestations ou aux remises le recalcule, et c'est bien ce
                    qu'on veut alors. */
                 priceXof: effCovered ? 0 : needsAmount ? effGross : keepFrozen ? frozenXof : grossBase + arrondiDuCode,
+                /* Les lignes exceptionnelles (27 décembre 2026), telles qu'elles s'enregistrent ; aucune : le champ tombe. */
+                lignesLibres: libresPropres.length > 0 ? libresPropres : undefined,
                 depositServiceIds: effCovered ? [] : depositServiceIds,
                 depositXof: effCovered ? 0 : depositXof }
             : x,
@@ -4133,6 +4165,7 @@ function RdvModalCorps({
         /* MÊME RÈGLE SUR LE CHEMIN DES SÉRIES : un rituel est un fait, il
            porte son prix. Voir la note du chemin principal. */
         priceXof: effCovered ? 0 : needsAmount ? effGross : grossBase + arrondiDuCode,
+        ...(libresPropres.length > 0 ? { lignesLibres: libresPropres } : {}),
         /* UNE VENUE D'APRÈS D'UN DEVIS (Rubis, lot 3b) ne demande pas d'acompte :
            celui du devis est déjà réglé, et chaque venue se règle le jour même.
            La part de l'acompte qui dépasse la séance s'y pose ensuite (L37). */
@@ -5507,6 +5540,41 @@ function RdvModalCorps({
                 </button>
               </div>
             )}
+            {/* ══ LA LIGNE EXCEPTIONNELLE — 27 décembre 2026 (Yéman : « Rajoute-moi
+                une ligne exceptionnelle sur le RDV avec le prix que je définis »).
+                Un libellé et un prix, hors catalogue ; elle entre dans le prix du
+                rituel, sur sa pièce et au ticket de la Caisse (`lignesLibres`).
+                Ni remise de ligne, ni main, ni durée. Cachée quand les prix le sont. */}
+            {!sansPrix && lignesLibres.map((l, i) => (
+              <div key={`libre-${i}`} className="mnd-bande" data-ligne-libre={i} style={{ padding: '11px 14px', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input
+                  className="mnd-input"
+                  value={l.libelle}
+                  placeholder="Ligne exceptionnelle : son libellé"
+                  aria-label={`Libellé de la ligne exceptionnelle ${i + 1}`}
+                  style={{ flex: 1, minWidth: 0 }}
+                  onChange={(e) => setLignesLibres((prev) => prev.map((x, k) => (k === i ? { ...x, libelle: e.target.value } : x)))}
+                />
+                <input
+                  className="mnd-input"
+                  type="number"
+                  min={0}
+                  value={l.prixXof}
+                  aria-label={`Prix de la ligne exceptionnelle ${i + 1}`}
+                  title="Le prix que vous définissez, en francs"
+                  style={{ width: 118, textAlign: 'right', padding: '5px 8px', fontSize: 13 }}
+                  onChange={(e) => setLignesLibres((prev) => prev.map((x, k) => (k === i ? { ...x, prixXof: Math.max(0, Math.round(Number(e.target.value) || 0)) } : x)))}
+                />
+                <button
+                  type="button"
+                  onClick={() => setLignesLibres((prev) => prev.filter((_, k) => k !== i))}
+                  aria-label="Retirer la ligne exceptionnelle"
+                  style={{ cursor: 'pointer', background: 'none', border: 'none', color: 'var(--ink-soft)', fontSize: 13 }}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
             <div
               className="trc-clientpick trc-svmenu"
               ref={svWrapRef}
@@ -5600,6 +5668,17 @@ function RdvModalCorps({
                 </div>
               )}
             </div>
+            {!sansPrix && (
+              <button
+                type="button"
+                className="trv-minibtn"
+                data-ligne-libre-ajout
+                style={{ alignSelf: 'flex-start' }}
+                onClick={() => setLignesLibres((prev) => [...prev, { libelle: '', prixXof: 0 }])}
+              >
+                + Ligne exceptionnelle
+              </button>
+            )}
           </div>
           {/* LES CHAMPS DE SAISIE AUSSI. Masquer les montants FORMATÉS ne suffisait
               pas : le montant du rituel et les remises sont des nombres bruts,

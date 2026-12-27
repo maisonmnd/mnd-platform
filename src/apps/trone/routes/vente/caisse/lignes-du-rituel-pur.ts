@@ -43,12 +43,15 @@ export type LeRituelDesLignes<S extends { id: string; name: string; includes?: r
   netXof: number;
   /** Ce que contient un forfait, gravé sur sa ligne (`detailDuForfait`). */
   detailDe: (sv: S, unitXof: number) => string[];
+  /** LES LIGNES EXCEPTIONNELLES du rendez-vous (27 décembre 2026) : une ligne chacune, à son prix, après les gestes. */
+  libres?: readonly { libelle: string; prixXof: number }[];
 };
 
 /** LES LIGNES DU RITUEL, comme la fenêtre les écrit depuis le 17 août 2026. */
 export function lignesDuRituel<S extends { id: string; name: string; includes?: readonly unknown[] }>(o: LeRituelDesLignes<S>): InvoiceLine[] {
   const { services, nomForfait, libelle, netXof: net } = o;
-  if (services.length === 0) return [ligneFacture(nomForfait || libelle, net)];
+  const libres = (o.libres ?? []).map((l) => ({ libelle: l.libelle, prixXof: Math.max(0, Math.round(l.prixXof)) }));
+  if (services.length === 0 && libres.length === 0) return [ligneFacture(nomForfait || libelle, net)];
   /* LE TIERS DU MOMENT SE FACTURE EN UNE LIGNE (7 novembre 2026) : « Le
      Moment se paie en 3 fois ». Ventilé sur les prix pleins des gestes,
      il se lirait comme un Moment remisé des deux tiers : or le tiers est
@@ -63,7 +66,7 @@ export function lignesDuRituel<S extends { id: string; name: string; includes?: 
      dans `alignerFacturesDuRituel` : les deux divergent dès qu'une fiche
      a quitté le catalogue, et la remise irait au geste voisin. */
   const posRituel = services.map((sv) => o.serviceIds.indexOf(sv.id));
-  const grossSum = o.pleinsXof.reduce((s, w) => s + w, 0);
+  const grossSum = o.pleinsXof.reduce((s, w) => s + w, 0) + libres.reduce((s, l) => s + l.prixXof, 0);
   const l = services.map((sv, idx) => {
     const ligne = ligneFacture(sv.name, o.pleinsXof[idx]);
     const r = o.remiseDe(posRituel[idx] >= 0 ? posRituel[idx] : idx);
@@ -76,6 +79,8 @@ export function lignesDuRituel<S extends { id: string; name: string; includes?: 
     if (dedans.length > 0) ligne.detail = dedans;
     return ligne;
   });
+  /* La ligne exceptionnelle (27 décembre 2026) : son libellé, son prix, telle que la fenêtre l'a posée. */
+  for (const x of libres) l.push(ligneFacture(x.libelle, x.prixXof));
   /* Cas rare : le net dépasse la somme des prix pleins (montant convenu
      au-dessus du barème). On l'ajoute en clair plutôt que de gonfler les
      lignes — même geste que `alignerFacturesDuRituel`. */

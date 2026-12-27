@@ -311,8 +311,16 @@ export function VoirLaPhoto({ chemin }: { chemin: string }) {
    (le nom de l'expéditrice) : la ligne attend le pointage du soir. Hors
    ligne, le mot seul. La règle est dans `reference-mtn-pur` et
    `le-paiement-pur` ; le champ ne fait que l'appliquer. La réservation au
-   serveur se fait à l'encaissement (la vente), jamais ici. */
-export function ChampsDuMtnNote({ valeur, onChange, branchId, etiquette, compte, onCompte, refDeLaCapture, autres, refusServeur }: {
+   serveur se fait à l'encaissement (la vente), jamais ici.
+
+   27 DÉCEMBRE 2026 — Yéman : « pour le MoMo, supprime-moi les références MTN
+   avant validation, trop compliqué ». Plus rien à taper : le compte touché,
+   et une phrase. Une référence lue sur la capture se garde en silence (elle
+   se réserve à l'encaissement) ; sans elle, la ligne attend le pointage du
+   soir, qui prend tout MTN noté à la main. Seul un CRÉDIT (échéance, carte
+   cadeau, avoir : vague C) garde les champs d'avant, parce qu'une référence y
+   est exigée (`laReferenceDuCreditSuffit`). */
+export function ChampsDuMtnNote({ valeur, onChange, branchId, etiquette, compte, onCompte, refDeLaCapture, autres, refusServeur, pourUnCredit }: {
   valeur: MomoDeLaTrace | undefined;
   onChange: (m: MomoDeLaTrace) => void;
   branchId: string;
@@ -326,6 +334,8 @@ export function ChampsDuMtnNote({ valeur, onChange, branchId, etiquette, compte,
   autres?: PieceVue;
   /** Le refus du serveur, pour CETTE référence : la pièce nommée. */
   refusServeur?: { ref: string; raison: 'prise' | 'collecte'; message: string };
+  /** Un crédit (échéance, carte cadeau, avoir) : la référence reste exigée, les champs d'avant le 27 décembre 2026. */
+  pourUnCredit?: boolean;
 }) {
   const [pieces] = useInvoices();
   const [ref, setRef] = useState(valeur?.ref ?? refDeLaCapture ?? '');
@@ -345,9 +355,38 @@ export function ChampsDuMtnNote({ valeur, onChange, branchId, etiquette, compte,
     if (JSON.stringify(valeur ?? null) !== cle) onChange(brouillon);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle]);
-  const suffit = momoSuffit(brouillon);
+  const suffit = pourUnCredit ? momoSuffit(brouillon) : true;
   const id = (k: string) => `momo-${etiquette ? etiquette.replace(/\W+/g, '-') : 'x'}-${k}`;
   const nom = prise ? nomDeLaPieceQuiPorte(prise, autres?.id ?? '') : undefined;
+  const titre = (
+    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 9.5, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--copper-700)' }}>{NOM_DU_MTN_NOTE}</span>
+  );
+  const radios = onCompte && (
+    <div role="radiogroup" aria-label="Le compte MTN qui a reçu l’argent" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      {COMPTES_MTN.map((c) => (
+        <button key={c.id} type="button" role="radio" aria-checked={compte === c.id} data-compte-mtn={c.id}
+          className={`trv-palier-chip ${compte === c.id ? 'is-active' : ''}`} onClick={() => onCompte(c.id)}>
+          {c.nom}
+        </button>
+      ))}
+    </div>
+  );
+  if (!pourUnCredit) {
+    /* LA CAISSE NE DEMANDE PLUS RIEN (27 décembre 2026) : le compte, une phrase. */
+    const lue = !!refDeLaCapture && referencePlausible(refDeLaCapture);
+    return (
+      <div data-trace="momo" data-trace-ok="1" data-momo-a-pointer={brouillon.aPointer ? '1' : '0'}
+        style={{ display: 'grid', gap: 8, background: '#FFFFFF', border: '1px solid var(--hairline)', borderRadius: 4, padding: 10 }}>
+        {titre}
+        {radios}
+        <span role="status" data-momo-dit="info" style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--ink-soft)' }}>
+          {lue
+            ? `Référence lue sur sa capture : ${normaliseLaReference(refDeLaCapture)}${prise || refus ? ' · déjà vue sur une autre pièce, le pointage du soir le dira' : ''}.`
+            : 'Sans référence : la ligne se pointe ce soir, sur le relevé MTN.'}
+        </span>
+      </div>
+    );
+  }
   const dit = refus
     ? { alerte: true, texte: refus.message }
     : prise
@@ -362,17 +401,8 @@ export function ChampsDuMtnNote({ valeur, onChange, branchId, etiquette, compte,
   return (
     <div data-trace="momo" data-trace-ok={suffit ? '1' : '0'} data-momo-a-pointer={brouillon.aPointer ? '1' : '0'}
       style={{ display: 'grid', gap: 8, background: '#FFFFFF', border: `1px solid ${suffit ? 'var(--hairline)' : 'var(--copper-300)'}`, borderRadius: 4, padding: 10 }}>
-      <span style={{ fontFamily: 'var(--font-sans)', fontSize: 9.5, letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--copper-700)' }}>{NOM_DU_MTN_NOTE}</span>
-      {onCompte && (
-        <div role="radiogroup" aria-label="Le compte MTN qui a reçu l’argent" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {COMPTES_MTN.map((c) => (
-            <button key={c.id} type="button" role="radio" aria-checked={compte === c.id} data-compte-mtn={c.id}
-              className={`trv-palier-chip ${compte === c.id ? 'is-active' : ''}`} onClick={() => onCompte(c.id)}>
-              {c.nom}
-            </button>
-          ))}
-        </div>
-      )}
+      {titre}
+      {radios}
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 6 }}>
         <Input id={id('ref')} autoComplete="off" placeholder="Référence MTN" aria-label={`Référence MTN${etiquette ? ` · ${etiquette}` : ''}`}
           value={ref} style={cuivreSi(!!refDeLaCapture && normaliseLaReference(refDeLaCapture) === refNette && !!refNette)}

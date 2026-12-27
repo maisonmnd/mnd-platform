@@ -900,7 +900,10 @@ export function factureNeuveDuRituel(
       if (fr > 0) return { nom: sv.name, pleinXof: prixPlein(sv), remisePct: 0, remiseXof: fr };
       const g = Math.max(0, Math.min(100, Math.round(gesteOf(sv))));
       return { nom: sv.name, pleinXof: prixPlein(sv), remisePct: g > 0 ? g : r.pct, remiseXof: g > 0 ? 0 : r.xof };
-    }),
+    }).concat(
+      /* LES LIGNES EXCEPTIONNELLES (27 décembre 2026) : une ligne chacune, à son prix, sans remise. */
+      (appt.lignesLibres ?? []).map((l) => ({ nom: l.libelle, pleinXof: Math.max(0, Math.round(l.prixXof)), remisePct: 0, remiseXof: 0 })),
+    ),
     netXof: net,
     libelleNu: apptLabel(appt, byId),
   });

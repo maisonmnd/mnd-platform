@@ -23,7 +23,7 @@
    (`familleDeTraceDuGeste`, reference-mtn-pur.ts). La règle de ce qui
    suffit et de ce qui s'écrit est celle de L12 (`momoSuffit`,
    `traceMomoAEcrire`) : on l'appelle, on ne la recopie pas. */
-import { ditCeQuiManqueAuMtnNote, momoSuffit } from './reference-mtn-pur';
+import { ditCeQuiManqueAuMtnNote } from './reference-mtn-pur';
 
 export type TraceDuMoyen = {
   /** Chèque : sa banque, son numéro, et le nom porté s'il n'est pas celui de la cliente. */
@@ -124,8 +124,14 @@ const propre = (s: string | undefined): string => (s ?? '').replace(/\s+/g, ' ')
     celle qu'il dit inconnue ou échouée. */
 export function traceSuffit(famille: FamilleDeTrace | null, t: TraceDuMoyen | undefined, montantXof?: number): boolean {
   if (!famille) return true;
-  /* Le MTN noté : sa référence, ou un mot ; une photo de la capture ne le prouve pas. */
-  if (famille === 'momo') return momoSuffit(t?.momo);
+  /* LE MTN NOTÉ NE DEMANDE PLUS RIEN AVANT D'ENCAISSER — 27 décembre 2026
+     (Yéman : « pour le MoMo, supprime-moi les références MTN avant validation,
+     trop compliqué »). Une référence lue sur une capture se garde en silence ;
+     sans elle, la ligne attend le pointage du soir, qui prend TOUT MTN noté à
+     la main (`lesMtnNotesAPointer`). `momoSuffit` ne dit plus que l'état de la
+     trace (prouvée, ou portée au pointage avec un mot). Un crédit (échéance,
+     carte cadeau, avoir) garde son exigence à part (`laReferenceDuCreditSuffit`). */
+  if (famille === 'momo') return true;
   if (t?.photo?.chemin) return true;
   if (famille === 'kkiapay') {
     const k = t?.kkiapay;

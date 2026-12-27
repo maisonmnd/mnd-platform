@@ -309,7 +309,9 @@ dit('II.27 Offrir les frais du terminal : la direction seule, dans la vente', tr
 
 const momoProuve = { ref: '84712203', lue: 'capture' as const, aPointer: false };
 const momoAuMot = { lue: 'tapee' as const, mot: 'Ama sa soeur', aPointer: true };
-dit('III.1 la famille momo existe, ne se tire jamais du texte du moyen, et la regle de L12 dit ce qui suffit', [null, null, true, true, false, false],
+/* 27 décembre 2026 : la famille momo n'exige plus rien avant d'encaisser (Yéman : « supprime-moi les références MTN avant validation ») ;
+   le pointage du soir prend tout MTN noté à la main. */
+dit('III.1 la famille momo existe, ne se tire jamais du texte du moyen, et n exige rien avant d encaisser (27 dec. 2026)', [null, null, true, true, true, true],
   [familleDeTrace('MTN MoMo'), familleDeTrace('MoMo Privé'), traceSuffit('momo', { momo: momoProuve }), traceSuffit('momo', { momo: momoAuMot }),
     traceSuffit('momo', { momo: { lue: 'tapee', aPointer: true } }), traceSuffit('momo', { photo: { chemin: 'b/c/p.jpg', le: '2026-12-03' } })]);
 dit('III.2 traceAEcrire n efface plus la trace momo (1.7), quelle que soit la famille', [momoProuve, momoAuMot, true],
@@ -343,46 +345,47 @@ const nomDe = (p: DejaPrise) => nomDeLaPieceQuiPorte(p, TICKET) ?? '';
 const parts = pieceDesParts(TICKET, [{ id: 'ip-p1', trace: { momo: { ref: '99887766', lue: 'tapee', aPointer: false } } }, { id: 'ip-p2' }]);
 const avant = (b: Parameters<typeof avantDeReserver>[0], o: Partial<Parameters<typeof avantDeReserver>[1]> = {}) =>
   avantDeReserver(b, { pieces: [parts, ...PIECES], sauf: 'ip-reste', horsLigne: false, nomDe, ...o });
+dit('III.7b la piece qui porte deja la reference : la meme piece se dit « une autre part de ce paiement », une autre par son numero, annulee dite', ['une autre part de ce paiement', 'la facture F-0001, annulée', 'une autre pièce'],
+  [nomDe({ pieceId: TICKET }), nomDe({ pieceId: 'ip-x', numero: 'F-0001', annulee: true }), nomDe({ pieceId: 'ip-y' })]);
 dit('III.8 une reference libre se reserve, pour son versement', { k: 'reserver', ref: '12345678', lue: 'tapee' }, avant(brouillonDuMtnNote({ ref: '1234 5678', mot: '' })));
-dit('III.9 deja sur une piece : refusee tout de suite, la piece nommee (M07), sans passe-droit', [
-  'refus', true, 'prise', 'refus', true, 'collecte',
-], [
-  avant({ ref: '84709130', lue: 'tapee', aPointer: false }).k, /déjà encaissée \(la facture F-2026-1187\)/.test((avant({ ref: '84709130', lue: 'tapee', aPointer: false }) as { message: string }).message),
-  (avant({ ref: '84709130', lue: 'tapee', aPointer: false }) as { refusee?: string }).refusee,
-  avant({ ref: 'TX777888', lue: 'tapee', aPointer: false }).k, /règlement par MTN déjà posé \(la facture MND-2026-0042\)/.test((avant({ ref: 'TX777888', lue: 'tapee', aPointer: false }) as { message: string }).message),
-  (avant({ ref: 'TX777888', lue: 'tapee', aPointer: false }) as { refusee?: string }).refusee,
-]);
-dit('III.10 ... une capture deja encaissee sur une piece annulee aussi, nommee annulee', true,
-  /\(la facture F-2026-1190, annulée\)/.test((avant({ ref: '55667788', lue: 'capture', aPointer: false }) as { message: string }).message));
-dit('III.11 ... et une autre part du meme paiement : deux parts ne portent pas un meme envoi', true,
-  /\(une autre part de ce paiement\)/.test((avant({ ref: '99887766', lue: 'tapee', aPointer: false }) as { message: string }).message));
+/* 27 décembre 2026 : une référence déjà prise ne retient plus la vente ; elle s'écrit à côté, marquée, et le pointage du soir la montre. */
+const traceDe = (i: ReturnType<typeof avant>) => (i.k === 'ecrire' ? i.trace : null);
+dit('III.9 deja sur une piece : la ligne s ecrit quand meme, la reference a cote, marquee (prise, collecte), a pointer ce soir (27 dec. 2026)', [
+  { ref: '84709130', lue: 'tapee', aPointer: true, refusee: 'prise' }, { ref: 'TX777888', lue: 'tapee', aPointer: true, refusee: 'collecte' },
+], [traceDe(avant({ ref: '84709130', lue: 'tapee', aPointer: false })), traceDe(avant({ ref: 'TX777888', lue: 'tapee', aPointer: false }))]);
+dit('III.10 ... une capture deja encaissee sur une piece annulee aussi : marquee prise', 'prise',
+  traceDe(avant({ ref: '55667788', lue: 'capture', aPointer: false }))?.refusee);
+dit('III.11 ... et une autre part du meme paiement : deux parts ne portent pas un meme envoi, la seconde est marquee', 'prise',
+  traceDe(avant({ ref: '99887766', lue: 'tapee', aPointer: false }))?.refusee);
 dit('III.12 ... sauf le versement qu on ecrit lui-meme (une relecture ne se refuse pas)', 'reserver',
   avant({ ref: '99887766', lue: 'tapee', aPointer: false }, { sauf: 'ip-p1' }).k);
-dit('III.13 le mot seul : la ligne a pointer ce soir ; sans mot ni reference, refus', [
-  { k: 'ecrire', trace: { lue: 'tapee', mot: 'Ama sa soeur', aPointer: true } }, 'refus',
-], [avant(momoAuMot), avant({ lue: 'tapee', aPointer: true }).k]);
+dit('III.13 le mot seul : la ligne a pointer ce soir ; sans mot ni reference, elle part aussi a pointer ; sans brouillon du tout, de meme (27 dec. 2026)', [
+  { k: 'ecrire', trace: { lue: 'tapee', mot: 'Ama sa soeur', aPointer: true } }, { k: 'ecrire', trace: { lue: 'tapee', aPointer: true } }, { k: 'ecrire', trace: { lue: 'tapee', aPointer: true } },
+], [avant(momoAuMot), avant({ lue: 'tapee', aPointer: true }), avant(undefined)]);
 dit('III.14 la reference refusee puis un mot : elle reste ecrite, marquee, pour le pointage', { k: 'ecrire', trace: { ref: '84709130', lue: 'tapee', mot: 'Ama', aPointer: true, refusee: 'prise' } },
   avant(brouillonDuMtnNote({ ref: '84709130', mot: 'Ama', prise })));
-dit('III.15 hors ligne : le mot seul ; sans mot, on le dit', [
-  { k: 'ecrire', trace: { ref: '12345678', lue: 'tapee', mot: 'Ama', aPointer: true } }, 'refus',
-], [avant({ ref: '12345678', lue: 'tapee', mot: 'Ama', aPointer: false }, { horsLigne: true }), avant({ ref: '12345678', lue: 'tapee', aPointer: false }, { horsLigne: true }).k]);
+dit('III.15 hors ligne : la ligne part a pointer, la reference a cote, avec ou sans mot', [
+  { k: 'ecrire', trace: { ref: '12345678', lue: 'tapee', mot: 'Ama', aPointer: true } }, { k: 'ecrire', trace: { ref: '12345678', lue: 'tapee', aPointer: true } },
+], [avant({ ref: '12345678', lue: 'tapee', mot: 'Ama', aPointer: false }, { horsLigne: true }), avant({ ref: '12345678', lue: 'tapee', aPointer: false }, { horsLigne: true })]);
 
 /* Après la réservation. */
 const b8 = { ref: '12345678', lue: 'tapee' as const, aPointer: false };
 const nomId = (id?: string) => (id ? nomDeLaPieceQuiPorte({ pieceId: id, numero: PIECES.find((p) => p.id === id)?.number }, TICKET) : undefined);
-dit('III.16 reservee : la trace est prouvee ; prise par une piece : le refus la nomme ; en cours : il le dit', [
-  { k: 'ecrire', trace: { ref: '12345678', lue: 'tapee', aPointer: false } }, true, 'prise', true,
+dit('III.16 reservee : la trace est prouvee ; prise par une piece, en cours ou non : la ligne s ecrit, la reference marquee prise (27 dec. 2026)', [
+  { k: 'ecrire', trace: { ref: '12345678', lue: 'tapee', aPointer: false } },
+  { k: 'ecrire', trace: { ref: '12345678', lue: 'tapee', aPointer: true, refusee: 'prise' } },
+  { k: 'ecrire', trace: { ref: '12345678', lue: 'tapee', aPointer: true, refusee: 'prise' } },
 ], [
   apresLaReservation(b8, { ok: true, deja: false, ref: '12345678' }, nomId),
-  /déjà encaissée \(la facture F-2026-1187\)/.test((apresLaReservation(b8, { ok: false, raison: 'prise', pieceId: 'inv-a' }, nomId) as { message: string }).message),
-  (apresLaReservation(b8, { ok: false, raison: 'prise', pieceId: 'inv-a' }, nomId) as { refusee?: string }).refusee,
-  /pas encore écrit \(une autre part de ce paiement\)/.test((apresLaReservation(b8, { ok: false, raison: 'prise', pieceId: TICKET, enCours: true }, nomId) as { message: string }).message),
+  apresLaReservation(b8, { ok: false, raison: 'prise', pieceId: 'inv-a' }, nomId),
+  apresLaReservation(b8, { ok: false, raison: 'prise', pieceId: TICKET, enCours: true }, nomId),
 ]);
-dit('III.17 hors ligne, la base d avant 0281, une erreur : le mot seul, la reference gardee ; sans mot, refus', [
-  { k: 'ecrire', trace: { ref: '12345678', lue: 'tapee', mot: 'Ama', aPointer: true } }, 'refus', 'refus',
+dit('III.17 hors ligne, la base d avant 0281, une erreur : la ligne s ecrit, la reference gardee a cote, a pointer, avec ou sans mot', [
+  { k: 'ecrire', trace: { ref: '12345678', lue: 'tapee', mot: 'Ama', aPointer: true } }, { k: 'ecrire', trace: { ref: '12345678', lue: 'tapee', aPointer: true } },
+  { k: 'ecrire', trace: { ref: '12345678', lue: 'tapee', aPointer: true } },
 ], [
-  apresLaReservation({ ...b8, mot: 'Ama' }, { ok: false, raison: 'hors-ligne' }, nomId), apresLaReservation(b8, { ok: false, raison: 'absente' }, nomId).k,
-  apresLaReservation(b8, { ok: false, raison: 'equipe' }, nomId).k,
+  apresLaReservation({ ...b8, mot: 'Ama' }, { ok: false, raison: 'hors-ligne' }, nomId), apresLaReservation(b8, { ok: false, raison: 'absente' }, nomId),
+  apresLaReservation(b8, { ok: false, raison: 'equipe' }, nomId),
 ]);
 dit('III.18 le versement qui ferme le ticket prend l identifiant tire d avance', ['ip-reste', 'Acompte'],
   ((v) => [v.find((x) => x.method === 'MTN MoMo')?.id, v[0]?.method])(versementsDuTicket({
@@ -686,8 +689,8 @@ if (!PGlite) {
     dit('P2 ... rejouee (le reseau a coupe) pour le meme versement : la meme reponse, jamais un refus', p1, await encaisse(capture, 'ip-reste-1', 'inv-ticket-1'));
     await comme(CAISSIERE_2);
     const p3 = await encaisse(brouillonDuMtnNote({ ref: '847-122-03', mot: '' }), 'ip-reste-2', 'inv-ticket-2');
-    dit('P3 la meme capture a une autre vente : refusee, en cours (pas encore ecrite), et le refus ne passe qu avec un mot', ['refus', 'prise', true],
-      [p3.k, (p3 as Any).refusee, /réservée pour un encaissement pas encore écrit/.test((p3 as Any).message)]);
+    dit('P3 la meme capture a une autre vente : ecrite quand meme, la reference a cote, marquee prise, a pointer ce soir (27 dec. 2026)', ['ecrire', 'prise', true],
+      [p3.k, (p3 as Any).trace?.refusee, (p3 as Any).trace?.aPointer === true]);
     await comme(CAISSIERE_1);
     const lib = (await q('select public.libere_la_reference_mtn($1) as r', ['ip-reste-1']))[0].r;
     dit('P4 la vente de la premiere caissiere abandonnee : sa reference se libere', true, verdictDuServeur(lib).ok);

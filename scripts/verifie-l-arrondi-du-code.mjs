@@ -54,11 +54,11 @@ const FAUTES = [
   /* La remise gamme se remet à zéro deux fois (la vente quittée, la vente remise à neuf) : une faute par endroit, ancrée par la ligne qui suit. */
   { n: 6, fichier: C, avant: "    setRemiseGamme(0);\n    setCodeTape('');", apres: "    setCodeTape('');" },
   { n: 6, fichier: C, avant: "    setRemiseGamme(0);\n    setAvoirStr('0');", apres: "    setAvoirStr('0');" },
-  { n: 6, fichier: C, avant: "  const lignesRemisables = lines\n    .filter((l) => l.kind === 'service')", apres: "  const lignesRemisables = lines\n    .filter((l) => l.kind !== 'formation')" },
+  { n: 6, fichier: C, avant: "  const lignesRemisables = lines\n    .filter((l) => l.kind === 'service' && l.key.startsWith('s:'))", apres: "  const lignesRemisables = lines\n    .filter((l) => l.kind !== 'formation' && l.key.startsWith('s:'))" },
   /* #7 : le rendez-vous reserve avec un code ne s'arrondit pas, ou le passe bouge. */
   { n: 7, fichier: S, avant: '  const lu = totalLuXof(a, byId);\n  return lu + arrondiDuCodeAuRdv(a, byId, lu);', apres: '  return totalLuXof(a, byId);' },
   { n: 7, fichier: S, avant: "  if (a.status === 'honoré' || apptPaidXof(a) > 0) return 0;\n", apres: '' },
-  { n: 7, fichier: S, avant: 'return arrondiDuCodeAuRdv(a, byId) > 0 ? splitByWeights(apptTotalXof(a, byId), poids) : poids;', apres: 'return poids;' },
+  { n: 7, fichier: S, avant: 'return arrondiDuCodeAuRdv(a, byId) > 0 ? splitByWeights(Math.max(0, apptTotalXof(a, byId) - libresXof), poids) : poids;', apres: 'return poids;' },
   { n: 7, fichier: S, avant: 'return Math.min(remise, reste === 0 ? 0 : PALIER_DU_CODE_XOF - reste);', apres: 'return reste === 0 ? 0 : PALIER_DU_CODE_XOF - reste;' },
   /* #8 : le libelle ne dit plus « hors gamme », ou le papier melange les remises. */
   { n: 8, fichier: P, avant: "% hors gamme` : 'sur les prestations, hors gamme'}", apres: "%` : ''}" },
