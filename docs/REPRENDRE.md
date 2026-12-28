@@ -2,6 +2,16 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## UN CONTRÔLE SÓWÀ EFFACÉ NE REVIENT PAS — 28 décembre 2026, À PASSER (0307 et `supabase/annule_controles_sowa_20261228.sql`)
+
+« Annule les RDV de [deux sœurs] aujourd'hui. Quand j'annule ça revient dans le système. Annule » (Yéman, le matin). Les deux rendez-vous du jour étaient les Contrôles Sówà à J+7 de leurs rituels du 21 décembre (13:00, Team, offerts), posés par la tâche `pose-les-controles-sowa` (0245). Elle les avait SUPPRIMÉS au Trône (menu ⋯ › Supprimer le rendez-vous) trois fois : le 27 à 10:44Z et 10:57Z, le 28 à 06:09Z ; la tâche les a reposés à 10:50Z, 11:00Z et 06:10Z (traces `efface` par son poste, puis `pose` par « La base »). La règle de 0245 respecte un contrôle ANNULÉ (la ligne reste), pas une ligne qui n'existe plus. Entre-temps, le rappel de la veille (`rappel_rdv`) était parti à la maman le 27 à 17:11Z pour les deux.
+
+- **Le geste du jour** : `supabase/annule_controles_sowa_20261228.sql` passe les deux contrôles (`ctl-i4gg2fee0t`, `ctl-ni8vhz0g87`) en « annulé », `annuleePar: maison`, sans les effacer. Identifiants seulement, aucun nom.
+- **La règle** : 0307 reprend la fonction de 0245 mot pour mot et ajoute une garde : un contrôle dont `traces` porte un `efface` (`piece_id = 'ctl-' || rituel`) n'est jamais reposé. Supprimer vaut désormais annuler. Un contrôle posé à la main reste possible.
+- **Banc** `verifie-le-controle-sowa` lit 0307 : 17 épreuves, `--prouve` 12/12.
+- **Pas touché** : le Trône (la suppression garde son sens), la confirmation et la veille.
+
+
 ## LA SAUVEGARDE DE NUIT REPASSE CHAQUE HEURE — 27 décembre 2026, INSTALLÉE sur le poste de Yéman
 
 Aucune archive du 8 au 25 décembre. La tâche partait pendant un bref réveil du PC en veille, se faisait couper, puis attendait le lendemain. Elle ouvrait aussi une fenêtre noire, qu'un clic ferme avec la sauvegarde.

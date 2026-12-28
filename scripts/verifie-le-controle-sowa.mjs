@@ -5,12 +5,15 @@
    son suivi » (Yéman). La règle vit en base (migration 0245, pg_cron) ; le
    banc lit son texte et vérifie chacune de ses gardes. `--prouve` casse
    chaque garde, en mémoire seulement (aucun fichier n'est réécrit), et
-   exige que le banc le voie. */
+   exige que le banc le voie.
+
+   28 décembre 2026 (0307) : un contrôle EFFACÉ au Trône ne revient pas ; le
+   banc lit le texte de 0307, qui reprend 0245 mot pour mot avec cette garde. */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const racine = path.resolve(import.meta.dirname ?? '.', '..');
-const FICHIER = 'supabase/migrations/0245_le_controle_sowa_a_j7.sql';
+const FICHIER = 'supabase/migrations/0307_un_controle_sowa_efface_ne_revient_pas.sql';
 const propre = readFileSync(path.join(racine, FICHIER), 'utf8').replace(/\r\n/g, '\n');
 
 const epreuves = (sql) => {
@@ -22,6 +25,7 @@ const epreuves = (sql) => {
   vaut('sept jours plus tard, à la même heure, chez Team', sql.includes('cible := (r.data->>\'date\')::date + 7;') && sql.includes("'time', r.data->>'time',") && sql.includes("'master', 'Team',"));
   vaut('offert, 45 minutes, la prestation du contrôle', sql.includes("'priceXof', 0,") && sql.includes("'dureeMin', 45,") && sql.includes("'serviceIds', jsonb_build_array(le_controle),"));
   vaut('jamais deux : un rituel qui a déjà son contrôle (même annulé)', sql.includes("and not exists (select 1 from public.appointments k where k.data->>'controleDe' = a.id)"));
+  vaut('un contrôle effacé au Trône ne revient pas (la trace de l effacement)', sql.includes("where t.table_name = 'appointments' and t.piece_id = 'ctl-' || a.id and t.operation = 'efface')"));
   vaut('jamais deux : un contrôle vivant de la cliente dans les trois semaines', sql.includes('between (a.data->>\'date\')::date + 1 and (a.data->>\'date\')::date + 21)') && sql.includes("and coalesce(k.data->>'status', '') <> 'annulé'"));
   vaut('jamais pour une fiche d essai', sql.includes("and coalesce(a.data->>'essai', '') <> 'true'") && sql.includes("and coalesce(cl.data->>'essai', '') = 'true')"));
   vaut('jamais dans le passé', sql.includes("and (a.data->>'date')::date + 7 >= aujourdhui"));
@@ -39,6 +43,7 @@ const PANNES = [
   ['un rituel en attente pose son contrôle', "and not (a.data ? 'attenduJusquAu'", 'and not (false'],
   ['le contrôle tombe à J+6', "cible := (r.data->>'date')::date + 7;", "cible := (r.data->>'date')::date + 6;"],
   ['le contrôle n est plus offert', "'priceXof', 0,", "'priceXof', 5000,"],
+  ['un contrôle effacé au Trône se repose', "and t.operation = 'efface')", 'and false)'],
   ['un contrôle annulé se repose', "and not exists (select 1 from public.appointments k where k.data->>'controleDe' = a.id)", ''],
   ['un contrôle posé à la main ne compte plus', 'between (a.data->>\'date\')::date + 1 and (a.data->>\'date\')::date + 21)', 'between (a.data->>\'date\')::date + 1 and (a.data->>\'date\')::date + 2)'],
   ['une fiche d essai a son contrôle', "and coalesce(a.data->>'essai', '') <> 'true'", ''],
