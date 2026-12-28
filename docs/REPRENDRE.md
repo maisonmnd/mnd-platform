@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## UN CONTRÔLE SÓWÀ EFFACÉ NE REVIENT PAS — 28 décembre 2026, À PASSER (0307 et `supabase/annule_controles_sowa_20261228.sql`)
+## UN CONTRÔLE SÓWÀ EFFACÉ NE REVIENT PAS — 28 décembre 2026, **PASSÉE** (commit 8dc835103 : `annule_controles_sowa_20261228.sql` vers 08:33Z, les deux contrôles « annulé · maison » ; 0307 juste après, garde relue dans la fonction en base ; 7 contrôles effacés dans `traces`, 1 contrôle vivant)
 
 « Annule les RDV de [deux sœurs] aujourd'hui. Quand j'annule ça revient dans le système. Annule » (Yéman, le matin). Les deux rendez-vous du jour étaient les Contrôles Sówà à J+7 de leurs rituels du 21 décembre (13:00, Team, offerts), posés par la tâche `pose-les-controles-sowa` (0245). Elle les avait SUPPRIMÉS au Trône (menu ⋯ › Supprimer le rendez-vous) trois fois : le 27 à 10:44Z et 10:57Z, le 28 à 06:09Z ; la tâche les a reposés à 10:50Z, 11:00Z et 06:10Z (traces `efface` par son poste, puis `pose` par « La base »). La règle de 0245 respecte un contrôle ANNULÉ (la ligne reste), pas une ligne qui n'existe plus. Entre-temps, le rappel de la veille (`rappel_rdv`) était parti à la maman le 27 à 17:11Z pour les deux.
 
