@@ -105,9 +105,9 @@ export function reglesDuDevis(s: SourcesDesRegles): SectionDesRegles[] {
           : { quoi: `Cheveux naturels, le paquet de ${LOCKS_PAR_PAQUET} locks`, prix: 'absent de la Gamme', source: 'absent' },
         leCheveu('NAT·FOR', 'Cheveux naturels, moins d’un paquet'),
         laTige('OPT·UNI', 'Uniformisation d’une tige qu’elle apporte, fixation offerte'),
-        laTige('OPT·TIG·C', 'Création d’une tige par la Maison, court'),
-        laTige('OPT·TIG·M', 'Création d’une tige par la Maison, mi-long'),
-        laTige('OPT·TIG·L', 'Création d’une tige par la Maison, long'),
+        laTige('OPT·TIG·C', 'Création d’une tige par la Maison, court, fixation offerte'),
+        laTige('OPT·TIG·M', 'Création d’une tige par la Maison, mi-long, fixation offerte'),
+        laTige('OPT·TIG·L', 'Création d’une tige par la Maison, long, fixation offerte'),
       ],
     },
     {

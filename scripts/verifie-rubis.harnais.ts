@@ -884,7 +884,7 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     ['Cheveux volumineux', '17 000 F', 'fiche'], ['Cheveux fins', 'de 8 000 F à 12 000 F', 'fiche'],
     ['Cheveux naturels, le paquet de 75 locks', '25 000 F', 'gamme'], ['Cheveux naturels, moins d’un paquet', '13 500 F', 'propre'],
     ['Uniformisation d’une tige qu’elle apporte, fixation offerte', 'prix à poser', 'absent'],
-    ...['court', 'mi-long', 'long'].map((t) => [`Création d’une tige par la Maison, ${t}`, 'prix à poser', 'absent']),
+    ...['court', 'mi-long', 'long'].map((t) => [`Création d’une tige par la Maison, ${t}, fixation offerte`, 'prix à poser', 'absent']),
   ], (par('cheveu')?.prix ?? []).map((p) => [p.quoi, p.prix, p.source]));
   dit('6a3 une fiche archivée se dit retirée', 'retiré du Catalogue',
     reglesDuDevis({ fiches: [{ ...vol, archived: true }], produits: [paquet], frais, argent }).find((x) => x.id === 'cheveu')?.prix?.[0].prix);
@@ -1096,11 +1096,11 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
       const prixTige: EtatRubis = {};
       const h = faitsDe(apporte({}, prixTige), DVT);
       const tiges = (p: any) => p.lignes.filter((l: any) => /^OPT·(UNI|TIG·[CML]|FIX)$/.test(l.id)).map((l: any) => [l.id, l.n, l.xof, l.w]);
-      dit('8f1 dans le nouveau départ seul : 100 tiges, fixation à 0 F, le jour de la création', [[], [], [], [['OPT·UNI', 100, 70000, 1], ['OPT·FIX', 1, 0, 1]]], h.propositions.map(tiges));
+      dit('8f1 dans le nouveau départ seul : 100 tiges, une seule ligne, le jour de la création', [[], [], [], [['OPT·UNI', 100, 70000, 1]]], h.propositions.map(tiges));
       dit('8f2 … le total monte d autant, les réparations ne bougent pas', [0, 0, 0, 70000], h.propositions.map((p, i) => p.total - f.propositions[i].total));
-      dit('8f3 … dans l ordre : création, uniformisation, fixation, reprise', ['ATL·I·MED', 'OPT·UNI', 'OPT·FIX', 'ATL·II·L'], h.propositions[3].lignes.filter((l) => l.w === 1).map((l) => l.id).slice(0, 4));
+      dit('8f3 … dans l ordre : création, uniformisation, reprise', ['ATL·I·MED', 'OPT·UNI', 'ATL·II·L'], h.propositions[3].lignes.filter((l) => l.w === 1).map((l) => l.id).slice(0, 3));
       const lus = lignesDuDevis(h.propositions[3], { cible, id: () => 'l' });
-      dit('8f4 … la pièce : 100 × 700, et la fixation dite offerte', [[100, 700], [1, 0, true]], [lus.filter((l) => /tiges/i.test(l.label) && l.unitXof > 0).map((l) => [l.qty, l.unitXof])[0], lus.filter((l) => /offerte/.test(l.enClair ?? '')).map((l) => [l.qty, l.unitXof, true])[0]]);
+      dit('8f4 … la pièce : 100 × 700, la fixation dite offerte sur la même ligne', [[100, 700], [100, 700, true]], [lus.filter((l) => /tiges/i.test(l.label) && l.unitXof > 0).map((l) => [l.qty, l.unitXof])[0], lus.filter((l) => /fixation offerte/.test(l.enClair ?? '')).map((l) => [l.qty, l.unitXof, true])[0]]);
       dit('8f5 le nombre se change', 28000, faitsDe(apporte({ f1_tiges: 40 }, prixTige), DVT).propositions[3].lignes.find((l) => l.id === 'OPT·UNI')?.xof);
       const creees = (taille?: string): EtatRubis => ({ ...scene, ...prixTige, bilan: 0, locks: 100, choix: 0, rep: { f1_deja: 'Jamais', f1_apporte: 'La Maison les crée', ...(taille ? { f1_tige_taille: taille } : {}) } });
       const c = faitsDe(creees('Mi-long'), DVT);
@@ -1108,6 +1108,31 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
         const ps = faitsDe(creees(t), DVT).propositions.map(tiges);
         return ps.length > 1 && ps.every((x) => x.length === 1 && x[0][1] === 100 && x[0][3] === 0) ? ps[0][0][2] : ps;
       }));
+      /* 8f17 · LA FIXATION SUIT SA LIGNE (Yéman, 30 décembre 2026) : jamais seule, offerte dans les deux cas. */
+      {
+        const PORTE: EtatRubis = { ...scene, bilan: 0, locks: 100, temps: 2, ajuste: true, rep: { f1_deja: 'Jamais', f1_apporte: 'Elle les apporte' } };
+        let e4: EtatRubis = PORTE;
+        const c4 = contexte({ pose: (m) => { e4 = { ...e4, ...m }; } });
+        const lignes4 = (i: number) => (rend(e4, DVT, c4) as any).marches[i].groupes.flatMap((g: any) => g.lignes);
+        const desTiges4 = (i: number) => lignes4(i).filter((l: any) => /tiges|fixation/i.test(l.t + ' ' + l.pq)).map((l: any) => [l.t.split(' · ')[0], /fixation offerte/.test(l.pq)]);
+        dit('8f17 elle les apporte : l uniformisation seule, fixation offerte dessus', [['Uniformisation des tiges', true]], desTiges4(0));
+        lignes4(0).find((l: any) => /^Uniformisation/.test(l.t)).ret();
+        dit('8f18 … retirée, aucune fixation ne reste derrière ; les autres propositions la gardent', [[], [['Uniformisation des tiges', true]]], [desTiges4(0), desTiges4(1)]);
+        const remettre = (rend(e4, DVT, c4) as any).marches[0].ajouts.filter((a: any) => /tiges/i.test(a.t));
+        dit('8f19 … « Remettre » ne propose qu elle', ['Remettre · Uniformisation des tiges'], remettre.map((a: any) => a.t));
+        const retiree = e4;
+        remettre[0].on();
+        dit('8f20 … et la rend entière', [['Uniformisation des tiges', true]], desTiges4(0));
+        const blocE = (rend({ ...retiree, temps: 1 }, DVT) as any).blocs.findIndex((b: any) => b.titre === 'Les extensions');
+        const touche4 = (champ: string, o: string) => (rend({ ...e4, temps: 1, bloc: blocE }, DVT, c4) as any).champs.find((x: any) => x.label === champ).options.find((x: any) => x.t === o).on();
+        e4 = retiree;
+        touche4('Ses extensions', 'La Maison les crée'); touche4('Taille des tiges', 'Mi-long');
+        dit('8f21 la Maison les crée : leur création seule, fixation offerte, jamais d uniformisation', [['Création des tiges mi-longues', true]], desTiges4(0));
+        touche4('Ses extensions', 'Elle les apporte');
+        dit('8f22 … de retour à « Elle les apporte » : l uniformisation revient, sans création', [['Uniformisation des tiges', true]], desTiges4(0));
+        touche4('Ses extensions', 'Aucune');
+        dit('8f23 … « Aucune » : plus rien sur les tiges', [], desTiges4(0));
+      }
       dit('8f11 … sans taille choisie, la consultation s arrête', 'Il manque la taille ou le nombre de tiges.', (rend({ ...creees(), temps: 1, bloc: 9 }, DV) as any).suiteDit);
       const bloque = rend(apporte({}, { temps: 1, bloc: 9 }), DV) as any;
       dit('8f7 sans prix par tige, la consultation s arrête et le dit', ['Il manque le prix par tige, au Catalogue.', false], [bloque.suiteDit, rend(apporte({}, { temps: 1, bloc: 9 }), DVT).suiteDit === 'Il manque le prix par tige, au Catalogue.']);

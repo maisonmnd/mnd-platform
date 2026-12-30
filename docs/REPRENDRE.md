@@ -2,6 +2,15 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LES TIGES : UNE SEULE LIGNE PAR CAS — 30 décembre 2026 (le Trône seul ; aucun SQL, aucune fonction, aucun secret)
+
+« Fixation des tiges et uniformisation des tiges sont complètement mélangées et incohérentes. La maison les crée, elle les apporte. » (Yéman, avec une capture : la fixation « offerte avec l'uniformisation » sur une proposition sans uniformisation.)
+
+- **La cause** : la fixation (`OPT·FIX`) était une ligne à part, qu'un retrait à la main de l'uniformisation laissait seule ; et « La Maison les crée » n'en portait aucune.
+- **La règle** : « Elle les apporte » = Uniformisation des tiges ; « La Maison les crée » = Création des tiges, à sa taille ; jamais les deux. La fixation n'est plus une ligne : « fixation offerte » se dit sur la ligne payée, à l'écran, sur la pièce et sur son téléphone. Elle part et revient avec elle. Changer « Ses extensions » efface un retrait fait sur l'autre réponse. Offerte aussi quand la Maison crée les tiges : choix de la session, à confirmer par Yéman.
+- `OPT·FIX` et sa fiche `sv-opt-fix` restent au Catalogue ; le moteur ne les pose plus.
+- **Bancs** : `verifie-rubis` (8f1, 8f3, 8f4, 6a2 recalés ; 8f17 à 8f23 neufs), `banc-rubis`, typecheck 0.
+
 ## UN CONTRÔLE SÓWÀ EFFACÉ NE REVIENT PAS — 28 décembre 2026, **PASSÉE** (commit 8dc835103 : `annule_controles_sowa_20261228.sql` vers 08:33Z, les deux contrôles « annulé · maison » ; 0307 juste après, garde relue dans la fonction en base ; 7 contrôles effacés dans `traces`, 1 contrôle vivant)
 
 « Annule les RDV de [deux sœurs] aujourd'hui. Quand j'annule ça revient dans le système. Annule » (Yéman, le matin). Les deux rendez-vous du jour étaient les Contrôles Sówà à J+7 de leurs rituels du 21 décembre (13:00, Team, offerts), posés par la tâche `pose-les-controles-sowa` (0245). Elle les avait SUPPRIMÉS au Trône (menu ⋯ › Supprimer le rendez-vous) trois fois : le 27 à 10:44Z et 10:57Z, le 28 à 06:09Z ; la tâche les a reposés à 10:50Z, 11:00Z et 06:10Z (traces `efface` par son poste, puis `pose` par « La base »). La règle de 0245 respecte un contrôle ANNULÉ (la ligne reste), pas une ligne qui n'existe plus. Entre-temps, le rappel de la veille (`rappel_rdv`) était parti à la maman le 27 à 17:11Z pour les deux.

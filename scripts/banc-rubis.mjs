@@ -1047,7 +1047,7 @@ dit('… enregistrée, elle ramène à la consultation', (await clique('Enregist
 await attendQue(`/Catalogue/.test(document.querySelector('.rubis')?.parentElement?.innerText ?? '')`, 6000);
 const ficheUni = ((await lu('mnd_catalog_services')) ?? []).find((s) => s.id === 'sv-opt-uni');
 dit('… la fiche porte le prix par tige, au lock', ficheUni?.ratePerLock === 700 && ficheUni?.tarifMode === 'lock', JSON.stringify([ficheUni?.ratePerLock, ficheUni?.tarifMode]));
-dit('… la consultation le prend : 100 × 700 F = 70 000 F, fixation offerte', new RegExp(`100 × ${montant(700)} = ${montant(70000)}`).test(plat(await ecran())) && /Fixation/.test(await ecran()) && /Offerte/.test(await ecran()));
+dit('… la consultation le prend : 100 × 700 F = 70 000 F, fixation offerte', new RegExp(`100 × ${montant(700)} = ${montant(70000)}`).test(plat(await ecran())) && /fixation offerte/.test(await ecran()) && !/Fixation des tiges/.test(await ecran()));
 dit('… et le dit : « Catalogue · 700 F la tige », à changer au Catalogue', new RegExp(`Catalogue · ${montant(700)} la tige`).test(plat(await ecran())) && /Changer au Catalogue/.test(await ecran()));
 await photo('rubis-31-les-extensions-chiffrees');
 await photo('rubis-32-les-extensions-telephone', 390, 844, true);

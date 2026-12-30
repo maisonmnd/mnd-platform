@@ -349,6 +349,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       const o = LG[id]; const w = x.w || 0; const n = x.n || 1; const u = prix(id);
       return { id, e: o.e, k: o.e + '@' + w, nom: o.n, cl: o.cl, u, n, xof: o.ded ? 0 : u * n, ded: !!o.ded, w, g: x.g || 's', r: x.r || 'C', gr: x.gr || GRAV[x.r] || 1, p: x.p || '', src: x.src || '', th: o.th, cy: !!o.cy, inc: o.inc || null, ex: !!o.ex, pdt: o.t === 'p', st: o.st, m: (Array.isArray(o.m) ? o.m[lgi] : o.m) || 0, se: o.se || 0 };
     };
+    const FIXATION_OFFERTE = 'fixation offerte';
     const cands: any[] = [];
     if (fam && pret) tous.forEach((ch: any) => {
       if (!visible(ch) || vide(R[ch.id])) return;
@@ -362,9 +363,11 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         const c: any = ligne(d.l, { w: d.w, g: d.g, r: d.r, p: d.p, src: ch.id, n });
         if (d.l === 'pr-cheveux-naturels') { c.nst = n; c.qd = n + ' paquet' + (n > 1 ? 's' : ''); c.p = c.qd; }
         if (d.l === 'NAT·FOR') { c.nst = 1; c.qd = 'Forfait'; c.p = 'Forfait · moins d’un paquet'; }
-        /* La tige : comptée une à une ; la fixation, offerte avec l'uniformisation (Yéman, 23 décembre 2026). */
-        if (PRIX_PAR_TIGE.indexOf(d.l) >= 0) { c.qd = n + ' tige' + (n > 1 ? 's' : ''); c.p = c.u ? fmt(c.u) + ' la tige' : 'Offerte'; }
-        if (d.l === 'OPT·FIX') { c.u = 0; c.xof = 0; c.n = 1; c.qd = 'offerte'; c.p = 'Avec l’uniformisation de ses tiges'; }
+        /* La tige : comptée une à une. LA FIXATION N'EST JAMAIS UNE LIGNE (Yéman, 30 décembre 2026 : « Fixation et
+           uniformisation sont mélangées. La Maison les crée, elle les apporte ») : elle les apporte, on les uniformise ; la
+           Maison les crée, on paie leur création. Dans les deux cas la fixation est offerte et se dit SUR la ligne payée :
+           retirée ou remise avec elle, elle ne reste jamais seule. */
+        if (PRIX_PAR_TIGE.indexOf(d.l) >= 0) { c.qd = n + ' tige' + (n > 1 ? 's' : ''); c.p = (c.u ? fmt(c.u) + ' la tige' : 'Offerte') + ' · ' + FIXATION_OFFERTE; c.fix = true; }
         c.socle = d.r === 'A' && !c.cy && (c.w === 0 || c.g === 'm') && (SOCLE.indexOf(ch.id) >= 0 || c.th === 'poux');
         if (!c.socle && c.th === 'acte') c.th = 'suite';
         cands.push(c);
@@ -407,7 +410,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
        seront défaits » : le nouveau départ n'en porte pas. Une remise s'accorde sur le devis. */
     const sansDetox = (c: any) => ({ ids: c.ids.filter((x: any) => x[0] !== 'PLT·20·C'), dit: c.dit.map((t: any) => (t === 'WÈWÈ™ puis GBÌGBÌ™' ? 'GBÌGBÌ™' : t)), prog: c.prog });
     /* Entre des voies, ce qui est compris dépend de la voie : la réparation ou la création qu'elle porte */
-    const DES_TIGES = ['Uniformisation', 'Tiges', 'Fixation'];
+    const DES_TIGES = ['Uniformisation', 'Tiges'];
     const estLaVoie = (l: any) => l.e === 'Réparation' || l.e === 'Création';
     const cpsDe = (ls: any) => { if (!echelle) return cps; const a = ls.find(estLaVoie); return a ? sansDetox(COMPRIS[a.id] || RIEN_COMPRIS) : RIEN_COMPRIS; };
     const comprisDans = (ls: any, c: any) => echelle && cpsDe(ls).ids.some((x: any) => x[0] === c.id && (x[1] < 0 || x[1] === c.w));
@@ -599,7 +602,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
        `k` et `w0` gardent la place d'origine : « Ajuster » retrouve ses lignes. */
     /* L'ORDRE DES GESTES (Yéman, 23 décembre 2026) : « c'est toujours le shampoing d'abord, réparation et ensuite la reprise de
        racine ». Une nouvelle création : défaisage, shampoing, création, reprise. Le reste suit, à sa place. */
-    const ORDRE_DES_GESTES = ['Défaisage', 'Lavage', 'Détox', 'Détox et hydratation', 'Épure', 'Réparation', 'Création', 'Uniformisation', 'Tiges', 'Fixation', 'Reprise'];
+    const ORDRE_DES_GESTES = ['Défaisage', 'Lavage', 'Détox', 'Détox et hydratation', 'Épure', 'Réparation', 'Création', 'Uniformisation', 'Tiges', 'Reprise'];
     const dansLOrdre = (ls: any[]) => {
       if (!ls.some((l) => l.e === 'Réparation' || l.e === 'Défaisage')) return ls;
       const rang = (l: any) => { const n = ORDRE_DES_GESTES.indexOf(l.e); return n < 0 || l.g === 'm' || (l.w > 0 && !l.autreJour) ? 99 : n; };
@@ -774,7 +777,9 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
 
     /* ── Écrire dans l'état ── */
     const RAZ = { issue: null, choix: null, date: null, motif: null, envoye: false };
-    const repondre = (id: any, v: any) => ctx.pose(Object.assign({}, RAZ, { rep: Object.assign({}, rep, { [id]: v }), dernier: id, avant: aDevis ? E.map((p) => p.t) : null }));
+    /* Changer l'origine de ses tiges repart d'une ligne entière : un retrait fait sur l'autre réponse ne la cache plus. */
+    const sansRetraitDeTiges = () => Object.fromEntries(Object.entries(edits).map(([i, e]: [string, any]) => [i, Object.assign({}, e, { ret: ((e && e.ret) || []).filter((k: any) => DES_TIGES.indexOf(String(k).split('@')[0]) < 0) })]));
+    const repondre = (id: any, v: any) => ctx.pose(Object.assign({}, RAZ, id === 'f1_apporte' ? { edits: sansRetraitDeTiges() } : {}, { rep: Object.assign({}, rep, { [id]: v }), dernier: id, avant: aDevis ? E.map((p) => p.t) : null }));
     const poseLocks = (n: any) => ctx.pose(Object.assign({}, RAZ, { locks: Math.max(0, Math.min(900, Math.round(n) || 0)) || null, recompte: true, dernier: 'locks', avant: aDevis ? E.map((p) => p.t) : null }));
     const poseEdit = (i: any, f: any, plus?: any) => { const e = edits[i] || {}; const nx = f({ ret: (e.ret || []).slice(), aj: (e.aj || []).slice(), libres: (e.libres || []).slice() }); ctx.pose(Object.assign({}, RAZ, { edits: Object.assign({}, edits, { [i]: nx }), dernier: null, avant: null }, plus || {})); };
     const NUL = ['Aucun', 'Aucune', 'Rien'];
@@ -1479,7 +1484,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         pret, locks, longueur: aLg ? lgi : null, recompte: !!S.recompte, calibre: calDit, cm: R.meche_cm || 0, rythme: ry, rythmeConseille: conseille,
         reponses: tous.filter((ch: any) => visible(ch) && !vide(R[ch.id])).map((ch: any) => ({ id: ch.id, q: ch.l || ch.id, v: R[ch.id] })),
         aDevis, conseillee: cons,
-        propositions: aDevis ? E.map((p) => ({ nom: p.nom, total: p.t, remise: p.rem, net: p.net, consultationDeduite: deduitPour(p), lignes: p.ls.map((l: any) => ({ id: l.id, nom: l.nom, clair: l.cl, n: l.n, u: l.u, xof: l.xof, w: l.w, ...(l.autreJour ? { autreJour: true } : {}), ...(l.rl ? { brut: l.brut, remise: l.rl, remiseDit: l.remDit } : {}), ven: !!l.ven, ws: l.ws || null, deduit: !!l.ded, produit: !!l.pdt, chezElle: l.g === 'm', forfait: !!l.inc, minutes: l.m || 0, dit: l.qd || '', contient: l.inc ? l.inc.filter((x: any) => !x[2] || true).map((x: any) => (LG[x[0]] ? LG[x[0]].n : eDe(x[0])) + (x[1] ? ' · semaine ' + x[1] : '') + (x[2] ? ' · offert' : '')) : null })) })) : [],
+        propositions: aDevis ? E.map((p) => ({ nom: p.nom, total: p.t, remise: p.rem, net: p.net, consultationDeduite: deduitPour(p), lignes: p.ls.map((l: any) => ({ id: l.id, nom: l.nom, clair: l.cl, n: l.n, u: l.u, xof: l.xof, w: l.w, ...(l.autreJour ? { autreJour: true } : {}), ...(l.rl ? { brut: l.brut, remise: l.rl, remiseDit: l.remDit } : {}), ven: !!l.ven, ws: l.ws || null, deduit: !!l.ded, produit: !!l.pdt, chezElle: l.g === 'm', forfait: !!l.inc, minutes: l.m || 0, dit: l.fix ? l.qd + ' · ' + FIXATION_OFFERTE : l.qd || '', contient: l.inc ? l.inc.filter((x: any) => !x[2] || true).map((x: any) => (LG[x[0]] ? LG[x[0]].n : eDe(x[0])) + (x[1] ? ' · semaine ' + x[1] : '') + (x[2] ? ' · offert' : '')) : null })) })) : [],
         remise: rem ? { nom: rem.nom, code: rem.code || '', pct: rem.pct || 0, xof: rem.xof || 0 } : null,
         faite: issueFaite, issue: fid === 'f3' ? (verdict ? 'verdict' : null) : issue, choix, motif: motifI != null ? MOTIFS[motifI][0] : '',
         place: place ? Object.assign({}, LIBRES[dateI]) : null,

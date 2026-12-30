@@ -76,7 +76,7 @@ export const FICHES_RUBIS: any[] = [
     ] },
     /* LES EXTENSIONS (23 décembre 2026) : ses tiges à uniformiser (fixation offerte), ou créées par la Maison. */
     { id: "f1_extensions", t: "Les extensions", ch: [
-      {"id":"f1_apporte","l":"Ses extensions","y":"c","o":["Aucune","Elle les apporte","La Maison les crée"],"so":{"Elle les apporte":"tiges à uniformiser","La Maison les crée":"création de la tige"},"pxDit":"par tige · ","px":{"Elle les apporte":"OPT·UNI"},"d":[{"s":["in",["Elle les apporte"]],"l":"OPT·UNI","g":"s","r":"A","p":"","q":"f1_tiges"},{"s":["in",["Elle les apporte"]],"l":"OPT·FIX","g":"s","r":"A","p":"","q":"f1_tiges"}]},
+      {"id":"f1_apporte","l":"Ses extensions","y":"c","o":["Aucune","Elle les apporte","La Maison les crée"],"so":{"Elle les apporte":"uniformisation des tiges","La Maison les crée":"création des tiges, selon la taille"},"pxDit":"uniformisation, par tige · ","px":{"Elle les apporte":"OPT·UNI"},"d":[{"s":["in",["Elle les apporte"]],"l":"OPT·UNI","g":"s","r":"A","p":"","q":"f1_tiges"}]},
       {"id":"f1_tige_taille","l":"Taille des tiges","y":"c","o":["Court","Mi-long","Long"],"so":{"Court":"prix à poser","Mi-long":"prix à poser","Long":"prix à poser"},"pxDit":"par tige · ","px":{"Court":"OPT·TIG·C","Mi-long":"OPT·TIG·M","Long":"OPT·TIG·L"},"d":[{"s":["in",["Court"]],"l":"OPT·TIG·C","g":"s","r":"A","p":"","q":"f1_tiges"},{"s":["in",["Mi-long"]],"l":"OPT·TIG·M","g":"s","r":"A","p":"","q":"f1_tiges"},{"s":["in",["Long"]],"l":"OPT·TIG·L","g":"s","r":"A","p":"","q":"f1_tiges"}]},
       {"id":"f1_tiges","l":"Nombre de tiges","y":"n","u":"tiges"},
     ] },
@@ -129,7 +129,7 @@ export const FICHES_RUBIS: any[] = [
       {"id":"f4_trace","l":"Tracé voulu","y":"c","o":["Écailles","Carrés","Triangles","Libre"],"b":"Tracé voulu : {valeur}"},
       {"id":"f4_chemin","l":"Le chemin","y":"c","o":["Réparer","Comparer","Recommencer"],"so":{"Réparer":"garder ses locks","Comparer":"réparer ou recommencer","Recommencer":"ouvre la Création, rien à ressaisir"}},
       /* Les mêmes questions que la Création : « Recommencer » les emporte. */
-      {"id":"f1_apporte","l":"Ses extensions","y":"c","o":["Aucune","Elle les apporte","La Maison les crée"],"so":{"Elle les apporte":"tiges à uniformiser","La Maison les crée":"création de la tige"},"pxDit":"par tige · ","px":{"Elle les apporte":"OPT·UNI"},"d":[{"s":["in",["Elle les apporte"]],"l":"OPT·UNI","g":"s","r":"A","p":"","q":"f1_tiges"},{"s":["in",["Elle les apporte"]],"l":"OPT·FIX","g":"s","r":"A","p":"","q":"f1_tiges"}]},
+      {"id":"f1_apporte","l":"Ses extensions","y":"c","o":["Aucune","Elle les apporte","La Maison les crée"],"so":{"Elle les apporte":"uniformisation des tiges","La Maison les crée":"création des tiges, selon la taille"},"pxDit":"uniformisation, par tige · ","px":{"Elle les apporte":"OPT·UNI"},"d":[{"s":["in",["Elle les apporte"]],"l":"OPT·UNI","g":"s","r":"A","p":"","q":"f1_tiges"}]},
       {"id":"f1_tige_taille","l":"Taille des tiges","y":"c","o":["Court","Mi-long","Long"],"so":{"Court":"prix à poser","Mi-long":"prix à poser","Long":"prix à poser"},"pxDit":"par tige · ","px":{"Court":"OPT·TIG·C","Mi-long":"OPT·TIG·M","Long":"OPT·TIG·L"},"d":[{"s":["in",["Court"]],"l":"OPT·TIG·C","g":"s","r":"A","p":"","q":"f1_tiges"},{"s":["in",["Mi-long"]],"l":"OPT·TIG·M","g":"s","r":"A","p":"","q":"f1_tiges"},{"s":["in",["Long"]],"l":"OPT·TIG·L","g":"s","r":"A","p":"","q":"f1_tiges"}]},
       {"id":"f1_tiges","l":"Nombre de tiges","y":"n","u":"tiges"},
     ] },
