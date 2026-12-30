@@ -1117,13 +1117,14 @@ dit('trois propositions : 180 000, 243 000 et 306 000 F', c17.length === 3 && [1
 dit('… le Confort barre 258 000 F et dit « Économiser 15 000 F »', c17[1]?.includes(montant(258000)) && c17[1]?.includes(`Économiser ${montant(15000)}`) && /− 20 %/.test(c17[1]), (c17[1] ?? '').slice(0, 400));
 dit('… la Signature dit « Économiser 75 000 F » et son soin « Offert »', c17[2]?.includes(`Économiser ${montant(75000)}`) && /Offert/.test(c17[2]), (c17[2] ?? '').slice(0, 500));
 await photo('rubis-37-une-creation', 1360, 1700);
-await photo('rubis-38-une-creation-telephone', 390, 844, true);
-await photo('rubis-39-une-creation-360', 360, 800, true);
 for (const l of [390, 360]) {
   await cdp('Emulation.setDeviceMetricsOverride', { width: l, height: 844, deviceScaleFactor: 2, mobile: true });
   await attend(900);
   const hors = await evalue(`(() => { const L = document.documentElement.clientWidth; return [...document.querySelectorAll('[data-rubis-marche], [data-rubis-marche] *, [data-rubis-remise-globale] *')].filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.right > L + 1 || r.left < -1); }).map((x) => x.textContent.slice(0, 40)).slice(0, 5); })()`);
   dit(`a ${l} px, les cartes et la remise globale tiennent dans l ecran`, Array.isArray(hors) && hors.length === 0, JSON.stringify(hors));
+  await evalue(`document.querySelector('[data-rubis-marche="Signature"]')?.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70); true`);
+  await attend(400);
+  if (captures) { const img = await cdp('Page.captureScreenshot', { format: 'png' }); writeFileSync(path.join(captures, `rubis-${l === 390 ? '38-une-creation-telephone' : '39-une-creation-360'}.png`), Buffer.from(img.result.data, 'base64')); }
 }
 await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
 await attend(500);
