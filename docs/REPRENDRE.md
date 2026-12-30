@@ -2,6 +2,17 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## AUCUNE HAUSSE AU 1er JANVIER 2027 : LA BASCULE EST ANNULÉE — 30 décembre 2026 (le Trône et Ma Couronne ; aucun SQL, aucune fonction, aucun secret)
+
+« Je ne veux plus ce changement. Annule tout augmentation de prix. On continue comme avant » (Yéman).
+
+- **Ce qui devait tomber tout seul** (décidé le 10 octobre, la genèse des prix) : au premier Trône ouvert le 1er janvier, les hausses de création, de Couleur, de Transformation et de FÍNFÍN™, les Kids à 150 locks, treize formules fermées, les nouveautés montrées dans Ma Couronne. Rien n'avait encore été posé en base.
+- **Ce qui change** : `phaseDeLaGrille` répond « maintenant » tous les jours ; le lanceur `shell/bascule-de-janvier.ts` n'existe plus ; la carte « Votre prochaine marche » reste muette ; la Mini garde son SÍNSIN™ offert à 6 semaines (elle le perdait ce jour-là).
+- **Un poste resté sur une vieille copie** a encore l'ancien lanceur et peut écrire le catalogue. `shell/bascule-annulee.ts` le défait au premier Trône à jour (carte, formules, masques de la vitrine), jusqu'au 31 mars 2027. Il exige une preuve : une des deux fiches nées de la bascule, ou une création par tranches. Un prix changé à la main ne se touche jamais. **Donc ne pas recréer à la main une création « par tranches » (`auDelaDesLocks` au-delà de 250) avant avril sans retirer ce geste.**
+- **Reste écrit, sans effet** : les lignes « janvier » de `nouvelle-grille-pur` (elles servent à défaire), la lecture d'un prix tenu, la reprise d'une ancienne formule, la création par tranches du moteur.
+- **Essayé sur une copie du catalogue vivant** (128 fiches) : la bascule posée puis défaite rend chaque fiche à l'identique ; seules les deux fiches nées de la bascule restent, archivées.
+- **Bancs** : `verifie-la-bascule-de-janvier` réécrit autour de l'annulation, `verifie-la-nouvelle-grille` et `verifie-les-corrections-de-la-grille` recalés. `verifie-prix` (2), `verifie-le-parrainage` (1) et `verifie-entre-deux-seances` (1) échouaient déjà, sur des fichiers non touchés ici.
+
 ## LES TIGES : UNE SEULE LIGNE PAR CAS — 30 décembre 2026 (le Trône seul ; aucun SQL, aucune fonction, aucun secret)
 
 « Fixation des tiges et uniformisation des tiges sont complètement mélangées et incohérentes. La maison les crée, elle les apporte. » (Yéman, avec une capture : la fixation « offerte avec l'uniformisation » sur une proposition sans uniformisation.)

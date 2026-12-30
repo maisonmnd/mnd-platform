@@ -18,15 +18,21 @@
    Ma Couronne. Les nouveautés sont donc MASQUÉES du site et de Ma Couronne
    jusqu'en janvier (`masquesDeLaGrille`).
 
+   LA PHASE « JANVIER » EST ANNULÉE — 30 décembre 2026 (« Je ne veux plus ce
+   changement. Annule toute augmentation de prix. On continue comme avant »,
+   Yéman). `phaseDeLaGrille` répond « maintenant » quel que soit le jour, et
+   plus rien ne lance la bascule. Les lignes « janvier » restent écrites ici
+   pour une seule raison : DÉFAIRE ce qu'un poste resté sur l'ancienne version
+   poserait encore (`defaitLaCarteDeJanvier`, lancé par
+   `shell/bascule-annulee`).
+
    Pur : aucun magasin, aucun réseau. Le Trône l'applique au démarrage
    (`migreLaNouvelleGrille`, shared/nouvelle-grille.ts), le harnais l'éprouve. */
 
 export type Temps = 'maintenant' | 'janvier';
-/** Le jour de la bascule : les hausses, la création par tranches, Ma Couronne. */
-export const BASCULE_DE_JANVIER = '2027-01-01';
-/** La phase de la grille en vigueur ce jour-là (jour local, AAAA-MM-JJ). */
-export const phaseDeLaGrille = (jour: string): Temps => (jour.slice(0, 10) >= BASCULE_DE_JANVIER ? 'janvier' : 'maintenant');
-export const JOUR_DE_JANVIER = BASCULE_DE_JANVIER;
+/** La phase de la grille en vigueur : « maintenant », tous les jours. La phase
+    « janvier » est annulée (30 décembre 2026) ; aucun jour ne la rouvre. */
+export const phaseDeLaGrille = (_jour?: string): Temps => 'maintenant';
 
 type Champs = Record<string, unknown>;
 type Fiche = Champs & { id: string };
@@ -411,6 +417,62 @@ export function appliqueLaGrille(
     faits.push(`${p.id} : ${p.pourquoi}`);
   }
   return faits.length ? { services, categories, faits } : null;
+}
+
+/* ══ LA BASCULE ANNULÉE : DÉFAIRE CE QU'UN VIEUX POSTE POSERAIT ════════════
+   Un téléphone resté sur une version d'avant le 30 décembre 2026 garde le
+   lanceur de janvier dans sa copie, et tout compte de l'équipe écrit le
+   catalogue. S'il le joue, le premier poste à jour le défait.
+
+   IL FAUT UNE PREUVE, jamais une ressemblance : un prix de janvier peut avoir
+   été posé à la main. Deux traces qu'aucun écran ne sait écrire : une des deux
+   fiches nées de la bascule, encore vivante ; ou une création « par tranches »
+   (`auDelaDesLocks`, que le Catalogue lit sans jamais l'écrire). Sans preuve,
+   rien ne bouge. Avec elle, chaque ligne qui porte exactement ce que janvier
+   posait reprend exactement ce qu'elle portait. */
+const NEES_EN_JANVIER: readonly string[] = NAISSANCES.filter((n) => n.quoi === 'service' && n.temps === 'janvier').map((n) => n.fiche.id);
+
+export const carteDeJanvierPosee = (services: readonly Fiche[]): boolean =>
+  services.some((s) => (NEES_EN_JANVIER.includes(s.id) && s.archived !== true) || egaux(s.auDelaDesLocks, AU_DELA_DE_250));
+
+/** DÉFAIT la carte de janvier. `null` : elle n'est pas posée, rien à faire.
+    Les deux fiches nées de la bascule s'archivent, elles ne s'effacent pas. */
+export function defaitLaCarteDeJanvier(services: readonly Fiche[], jour: string): { services: Fiche[]; faits: string[] } | null {
+  if (!carteDeJanvierPosee(services)) return null;
+  const faits: string[] = [];
+  const rendus = services.map((s) => {
+    let f: Fiche = { ...s };
+    if (NEES_EN_JANVIER.includes(f.id) && f.archived !== true) {
+      faits.push(`archive ${f.id}`);
+      return { ...f, archived: true, archivedLe: jour };
+    }
+    for (const r of RETOUCHES) {
+      if (r.temps !== 'janvier' || r.id !== f.id || !deja(f, r.pose)) continue;
+      f = posee(f, r.si, jour);
+      if (r.pose.archived === true) delete f.archivedLe;
+      faits.push(`défait ${r.id}`);
+    }
+    for (const p of PHRASES) {
+      if (p.temps !== 'janvier' || p.id !== f.id || typeof f.description !== 'string') continue;
+      if (!f.description.includes(p.apres) || f.description.includes(p.avant)) continue;
+      f = { ...f, description: f.description.replace(p.apres, p.avant) };
+      faits.push(`texte rendu ${p.id}`);
+    }
+    return f;
+  });
+  return faits.length ? { services: rendus, faits } : null;
+}
+
+/** LES MASQUES RENDUS : ce que la bascule montrait se cache de nouveau, du
+    site et de Ma Couronne. `null` si rien ne manque. */
+export function remasqueLaGrille<C extends { hiddenServices?: string[]; siteMasques?: { services?: string[]; categories?: string[] } }>(cfg: C): C | null {
+  const ids = [...MASQUEES_JUSQUEN_JANVIER, ...DEMASQUEES_EN_JANVIER];
+  const caches = cfg.hiddenServices ?? [];
+  const site = cfg.siteMasques?.services ?? [];
+  const nCaches = [...caches, ...ids.filter((i) => !caches.includes(i))];
+  const nSite = [...site, ...ids.filter((i) => !site.includes(i))];
+  if (nCaches.length === caches.length && nSite.length === site.length) return null;
+  return { ...cfg, hiddenServices: nCaches, siteMasques: { ...(cfg.siteMasques ?? {}), services: nSite } };
 }
 
 /** LES MASQUES DE LA PHASE. Maintenant : les nouveautés sont cachées du site

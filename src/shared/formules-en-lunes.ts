@@ -1,8 +1,8 @@
 /* ══ LES FORMULES EN LUNES, POSÉES DEPUIS LE TRÔNE — 10 octobre 2026 ═══════
    La genèse des prix, lot 2. Les dix fiches et leurs règles vivent dans
    `formules-en-lunes-pur.ts`. Ici, le seul geste : les faire naître une fois,
-   depuis le Trône seul, masquées de Ma Couronne jusqu'en janvier (le pilote
-   est au comptoir, question 12).
+   depuis le Trône seul, masquées de Ma Couronne (le pilote est au
+   comptoir ; leur entrée de janvier est annulée).
 
    QUATRE VERROUS, ceux de la carte (`nouvelle-grille.ts`) et un de plus :
    ① une session ; ② les formules de la Maison reconnues dans le magasin ;

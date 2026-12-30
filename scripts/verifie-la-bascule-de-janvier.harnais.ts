@@ -1,19 +1,23 @@
-/* LA BASCULE DU 1er JANVIER 2027, ÉPROUVÉE — 11 octobre 2026 (la genèse des prix, lot 5).
+/* LA BASCULE DU 1er JANVIER 2027, ANNULÉE ET ÉPROUVÉE — 30 décembre 2026.
 
-   La RÈGLE (question 12, décidée au sélecteur le 10 octobre 2026) :
-   - le 1er janvier 2027, les hausses, la création par tranches et Ma Couronne ;
-   - les rendez-vous déjà pris gardent leur prix ;
-   - les abonnées gardent leur contrat, et leur premier renouvellement à
-     l'ancien prix ;
-   - une cliente dont la visite monte de plus de 10 % garde son prix trois mois.
+   La RÈGLE (« Je ne veux plus ce changement. Annule toute augmentation de
+   prix. On continue comme avant », Yéman) :
+   - le 1er janvier 2027, et tous les jours d'après, rien ne change de prix ;
+   - plus rien ne lance la bascule ;
+   - un poste resté sur l'ancienne version la jouerait encore : le premier
+     Trône à jour la défait, avec une preuve, jamais sur une ressemblance ;
+   - la Mini garde son SÍNSIN™ offert à 6 semaines
+     (`verifie-les-corrections-de-la-grille`).
+   Restent éprouvées, parce que des écrans les lisent encore : la reprise d'une
+   formule fermée par la bascule, un prix tenu, la création par tranches.
    Attendus écrits à la main. `node scripts/verifie-la-bascule-de-janvier.mjs` ;
    `--prouve` remet chaque faute une à une et exige que le banc crie. */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { BASCULE, peutReprendreSonAncienne, prixTenusActifs, avecLesPrixTenus, rouvreLesFormules } from '../src/shared/bascule-de-janvier-pur';
 import {
-  BASCULE, ANCIENNES_FORMULES, fermeLesAnciennesFormules, peutReprendreSonAncienne, doitSeFiger, figeLesRendezVous,
-  visiteDeReference, prixTenusDeLaTete, prixTenusActifs, avecLesPrixTenus, PRIX_TENUS_JUSQUAU, INSTANT_DE_LA_BASCULE,
-} from '../src/shared/bascule-de-janvier-pur';
-import { appliqueLaGrille, masquesDeLaGrille, BASCULE_DE_JANVIER, phaseDeLaGrille } from '../src/shared/nouvelle-grille-pur';
+  RETOUCHES, PHRASES, appliqueLaGrille, carteDeJanvierPosee, defaitLaCarteDeJanvier, masquesDeLaGrille, phaseDeLaGrille, remasqueLaGrille,
+} from '../src/shared/nouvelle-grille-pur';
+import { masquesDesFormules, IDS_DES_FORMULES_EN_LUNES } from '../src/shared/formules-en-lunes-pur';
 import { MODEL_BANDS_SEED, pricingOf, personalPriceXof, locksAuTarif } from '../src/shared/pricing';
 import { TOUT_KIDS, kidsVoulus } from '../src/shared/kids';
 import { CHAMPS_DE_LA_VISITE } from '../src/shared/reprise-nue';
@@ -28,21 +32,54 @@ const dit = (nom: string, attendu: unknown, obtenu: unknown) => {
   if (!ok) console.log(ascii(`       attendu ${JSON.stringify(attendu)}`));
 };
 
-/* ── 0. Un seul jour ── */
-dit('la bascule de la grille et celle du juge sont le meme jour', ['2027-01-01', '2027-01-01'], [BASCULE, BASCULE_DE_JANVIER]);
-dit('l instant est minuit a Cotonou', '2026-12-31T23:00:00.000Z', new Date(INSTANT_DE_LA_BASCULE).toISOString());
+/* ── 0. Rien ne bascule ── */
+const JOURS = ['2026-12-31', '2027-01-01', '2027-01-02', '2027-06-15', '2028-01-01'];
+dit('la phase reste « maintenant », tous les jours', ['maintenant'], [...new Set(JOURS.map((j) => phaseDeLaGrille(j)))]);
 
-/* ── 1. Les treize anciennes formules ── */
-dit('treize anciennes formules', 13, ANCIENNES_FORMULES.length);
-const plans = [
-  { id: 'pl-mkt-juste-cadence' }, { id: 'pl-mkt-carnet', fermee: false }, { id: 'pl-mkt-suite', fermee: true, fermeeLe: '2026-11-02' },
-  { id: 'pl-lune-quatre' }, { id: 'pl-mkt-lavage' },
+/* ── 1. Un vieux poste pose la carte de janvier : elle se defait ── */
+type F = { id: string; [k: string]: unknown };
+/* Un catalogue d'aujourd'hui : chaque fiche porte ce que janvier attend de trouver. */
+const parId = new Map<string, F>();
+for (const r of RETOUCHES) if (r.quoi === 'service' && r.temps === 'janvier') parId.set(r.id, { id: r.id, name: r.id, ...(parId.get(r.id) ?? {}), ...JSON.parse(JSON.stringify(r.si)) });
+for (const p of PHRASES) if (p.temps === 'janvier') parId.set(p.id, { ...(parId.get(p.id) ?? { id: p.id, name: p.id }), description: `Debut. ${p.avant} Fin.` });
+parId.set('sv-temoin', { id: 'sv-temoin', name: 'Temoin', priceXof: 12345 });
+const aujourdhui = appliqueLaGrille({ services: [...parId.values()], categories: [] }, 'maintenant', '2026-12-30')?.services ?? [...parId.values()];
+const basculee = appliqueLaGrille({ services: aujourdhui, categories: [] }, 'janvier', '2027-01-01')!.services as F[];
+const range = (l: readonly F[]) => JSON.stringify([...l].sort((a, b) => a.id.localeCompare(b.id)).map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined).sort(([a], [b]) => a.localeCompare(b)))));
+const NEES = ['sv-yekpe-cure-lumiere', 'sv-stu-transition'];
+const rendue = defaitLaCarteDeJanvier(basculee, '2027-01-01');
+dit('la carte de janvier change des fiches (le banc n est pas vide)', true, range(basculee) !== range(aujourdhui) && RETOUCHES.filter((r) => r.temps === 'janvier').length >= 20);
+dit('defaite : chaque fiche retrouve exactement ce qu elle portait', true, range(rendue!.services.filter((x) => !NEES.includes(x.id)) as F[]) === range(aujourdhui.filter((x) => !NEES.includes(x.id)) as F[]));
+dit('les deux fiches nees de la bascule s archivent, sans s effacer', [[NEES[0], true, '2027-01-01'], [NEES[1], true, '2027-01-01']],
+  NEES.map((id) => rendue!.services.find((x) => x.id === id)).map((x) => [x?.id, x?.archived, x?.archivedLe]));
+dit('la preuve : posee, puis plus rien a defaire', [false, true, false, null], [
+  carteDeJanvierPosee(aujourdhui), carteDeJanvierPosee(basculee), carteDeJanvierPosee(rendue!.services), defaitLaCarteDeJanvier(rendue!.services, '2027-01-02')]);
+const janvierALaMain = basculee.filter((x) => !NEES.includes(x.id)).map((x) => { const y = { ...x }; delete y.auDelaDesLocks; return y; });
+dit('un prix de janvier pose a la main, sans preuve, ne se touche pas', null, defaitLaCarteDeJanvier(janvierALaMain, '2027-01-02'));
+const avecUnGeste = basculee.map((x) => (x.id === 'sv-kids-sinsin' ? { ...x, paliersDeLocks: [{ auDela: 150, prixXof: 18000 }] } : x));
+dit('une fiche retouchee par la Maison apres la bascule garde son prix', [{ auDela: 150, prixXof: 18000 }],
+  defaitLaCarteDeJanvier(avecUnGeste, '2027-01-02')!.services.find((x) => x.id === 'sv-kids-sinsin')?.paliersDeLocks);
+
+/* Les formules : celles de la bascule se rouvrent, celles de la main restent. */
+const formules = [
+  { id: 'pl-mkt-juste-cadence', nom: 'A', fermee: true, fermeeLe: '2027-01-01', fermeeParLaBascule: true },
+  { id: 'pl-mkt-suite', nom: 'B', fermee: true, fermeeLe: '2026-11-02' }, { id: 'pl-lune-quatre', nom: 'C' },
 ];
-const f = fermeLesAnciennesFormules(plans, '2027-01-01');
-dit('fermees : les jamais touchees seulement', ['pl-mkt-juste-cadence', 'pl-mkt-lavage'], f?.fermees);
-dit('… marquees par la bascule, datees', { id: 'pl-mkt-juste-cadence', fermee: true, fermeeLe: '2027-01-01', fermeeParLaBascule: true }, f?.plans[0]);
-dit('… une rouverte reste ouverte, une fermee a la main garde sa date, une neuve ne bouge pas', [plans[1], plans[2], plans[3]], [f?.plans[1], f?.plans[2], f?.plans[3]]);
-dit('rejouee : rien', null, fermeLesAnciennesFormules(f!.plans, '2027-01-02'));
+const rouvertes = rouvreLesFormules(formules);
+dit('fermee par la bascule : rouverte, sans trace ; a la main : fermee', [['pl-mkt-juste-cadence'], [{ id: 'pl-mkt-juste-cadence', nom: 'A' }, formules[1], formules[2]]],
+  [rouvertes?.rouvertes, rouvertes?.plans]);
+dit('rejouee : rien', null, rouvreLesFormules(rouvertes!.plans));
+
+/* Les masques : ce que janvier montrait se recache, ceux de la Maison restent. */
+const vitrineDuJour = { hiddenServices: ['sv-dds-dec', 'sv-venue-gbeji-ess', 'sv-plt-30-cur'], siteMasques: { services: ['sv-retouches-post-reprise'], categories: ['sup'] }, hiddenPlans: ['pl-a-elle'] };
+const montree = masquesDesFormules(masquesDeLaGrille(remasqueLaGrille(vitrineDuJour)!, 'janvier')!, 'janvier') ?? masquesDeLaGrille(remasqueLaGrille(vitrineDuJour)!, 'janvier')!;
+dit('janvier avait tout montre', [false, false], [montree.hiddenServices!.includes('sv-venue-gbeji-ess'), montree.siteMasques!.services!.includes('sv-plt-30-cur')]);
+const recachee = masquesDesFormules(remasqueLaGrille(montree)!, 'maintenant')!;
+dit('recachees : la venue nommee, la Cure VIVIVO, les formules en lunes ; les masques de la Maison gardes', [true, true, true, true, true, true, ['sup']], [
+  recachee.hiddenServices!.includes('sv-venue-gbeji-ess'), recachee.hiddenServices!.includes('sv-plt-30-cur'), recachee.siteMasques!.services!.includes('sv-plt-30-cur'),
+  IDS_DES_FORMULES_EN_LUNES.every((i) => recachee.hiddenPlans!.includes(i)), recachee.hiddenPlans!.includes('pl-a-elle'),
+  recachee.hiddenServices!.includes('sv-dds-dec') && recachee.siteMasques!.services!.includes('sv-retouches-post-reprise'), recachee.siteMasques!.categories]);
+dit('rejouee : rien', null, remasqueLaGrille(recachee));
 
 /* ── 2. Le premier renouvellement, a l ancien prix ── */
 const fermeeBascule = { id: 'pl-mkt-juste-cadence', fermee: true, fermeeParLaBascule: true };
@@ -57,49 +94,11 @@ dit('une autre tete : non ; une formule fermee a la main : non ; ouverte : rien 
 dit('le debut se lit au jour de la vente quand la premiere venue manque', true,
   peutReprendreSonAncienne(fermeeBascule, 'c1', [{ clientId: 'c1', planId: 'pl-mkt-juste-cadence', sinceIso: '2026-12-20' }]));
 
-/* ── 3. Les rendez-vous deja pris gardent leur prix ── */
-const rdv = (id: string, extra: Record<string, unknown> = {}) => ({ id, date: '2027-01-05', status: 'confirmé', serviceIds: ['sv-x'], creeLe: '2026-12-10T10:00:00.000Z', ...extra });
-const lot = [
-  rdv('a'), rdv('veille', { date: '2026-12-31' }), rdv('honore', { status: 'honoré' }), rdv('annule', { status: 'annulé' }),
-  rdv('prix', { priceXof: 9000 }), rdv('serie', { seriesIndex: 2 }), rdv('couvert', { coveredBySub: true }),
-  rdv('forfait', { forfait: { totalXof: 1 } }), rdv('apres', { creeLe: '2027-01-01T08:00:00.000Z' }), rdv('sans-date-de-pose', { creeLe: undefined }),
-  rdv('attente', { status: 'en attente' }), rdv('vide', { serviceIds: [] }),
-];
-dit('se figent : a venir, pris avant, sans prix', ['a', 'sans-date-de-pose', 'attente'], lot.filter((a) => doitSeFiger(a)).map((a) => a.id));
-dit('le rendez-vous pose a 23 h 30 le 31 decembre se fige, celui de 0 h 30 non', [true, false], [
-  doitSeFiger(rdv('x', { creeLe: '2026-12-31T22:30:00.000Z' })), doitSeFiger(rdv('y', { creeLe: '2026-12-31T23:30:00.000Z' })),
-]);
-const fg = figeLesRendezVous(lot, (a) => (a.id === 'attente' ? undefined : 30000));
-dit('fige au prix lu, la raison ecrite ; un prix illisible ne fige rien', [['a', 'sans-date-de-pose'], 30000, 30000],
-  [fg?.figes, fg?.rdvs[0].priceXof, (fg?.rdvs[0] as { prixFigeParLaBascule?: number }).prixFigeParLaBascule]);
-dit('rejoue : les figes ne se refigent pas', null, figeLesRendezVous(fg!.rdvs.filter((a) => a.id !== 'attente'), () => 1));
+dit('la reprise se borne toujours au 1er janvier 2027', '2027-01-01', BASCULE);
 dit('une reprise ne recopie pas le prix de la bascule', true, CHAMPS_DE_LA_VISITE.includes('prixFigeParLaBascule' as never));
 
-/* ── 4. Sa visite de reference ── */
-const passees = [
-  { clientId: 'c1', date: '2026-12-20', status: 'honoré', serviceIds: ['sv-atl-i-med'] },
-  { clientId: 'c1', date: '2026-11-02', status: 'honoré', serviceIds: ['sv-atl-ii-e', 'sv-plt-05-ess-c'], longueur: 'court' },
-  { clientId: 'c1', date: '2026-06-10', status: 'honoré', serviceIds: ['sv-atl-ii-l'], longueur: 'long' },
-  { clientId: 'c1', date: '2026-12-28', status: 'honoré', serviceIds: ['sv-plt-30-c'], seriesIndex: 2 },
-  { clientId: 'c1', date: '2026-12-29', status: 'confirmé', serviceIds: ['sv-plt-20-c'] },
-  { clientId: 'c2', date: '2025-12-31', status: 'honoré', serviceIds: ['sv-atl-ii-e'] },
-];
-const creation = (id: string) => id.startsWith('sv-atl-i-');
-dit('la derniere visite honoree, hors creation et hors seance de suite', { serviceIds: ['sv-atl-ii-e', 'sv-plt-05-ess-c'], longueur: 'court' },
-  visiteDeReference(passees, 'c1', creation));
-dit('plus de douze mois : pas de visite', null, visiteDeReference(passees, 'c2', creation));
-
-/* ── 5. Plus de 10 % : ses prix tenus trois mois ── */
-const avant: Record<string, number> = { 'sv-kids-sinsin': 15000, 'sv-kids-kloklo': 5000, 'sv-atl-iii-cou-l': 15000, 'sv-plt-10-m': 25000 };
-const apres: Record<string, number> = { 'sv-kids-sinsin': 20000, 'sv-kids-kloklo': 5000, 'sv-atl-iii-cou-c': 20000, 'sv-plt-10-m': 25000 };
-dit('20 000 + 5 000 contre 15 000 + 5 000 (+25 %) : le SINSIN Kids tenu a 15 000', { 'sv-kids-sinsin': 15000 },
-  prixTenusDeLaTete({ visite: ['sv-kids-sinsin', 'sv-kids-kloklo'], avant: (id) => avant[id], apres: (id) => apres[id] }));
-dit('+10 % pile : rien', null, prixTenusDeLaTete({ visite: ['a'], avant: () => 10000, apres: () => 11000 }));
-dit('+10,1 % : tenu', { a: 10000 }, prixTenusDeLaTete({ visite: ['a'], avant: () => 10000, apres: () => 11010 }));
-dit('une Couleur archivee se lit sous son successeur', { 'sv-atl-iii-cou-c': 15000 },
-  prixTenusDeLaTete({ visite: ['sv-atl-iii-cou-l', 'sv-plt-10-m'], avant: (id) => avant[id], apres: (id) => apres[id] }));
-dit('un prix illisible : rien de tenu', null, prixTenusDeLaTete({ visite: ['sv-kids-sinsin', 'inconnue'], avant: (id) => avant[id], apres: (id) => apres[id] }));
-const tenus = { jusquau: PRIX_TENUS_JUSQUAU, services: { 'sv-kids-sinsin': 15000 } };
+/* ── 3. Un prix tenu se lit encore, s il y en a un ── */
+const tenus = { jusquau: '2027-03-31', services: { 'sv-kids-sinsin': 15000 } };
 dit('tenus jusqu au 31 mars 2027 inclus', [{ 'sv-kids-sinsin': 15000 }, { 'sv-kids-sinsin': 15000 }, undefined],
   [prixTenusActifs(tenus, '2027-01-02'), prixTenusActifs(tenus, '2027-03-31'), prixTenusActifs(tenus, '2027-04-01')]);
 dit('un prix ferme pose a la main l emporte', { 'sv-kids-sinsin': 12000, x: 1 }, avecLesPrixTenus({ 'sv-kids-sinsin': 12000, x: 1 }, tenus, '2027-02-01'));
@@ -108,7 +107,7 @@ dit('pricingOf lit les prix tenus au jour du rendez-vous', [15000, undefined], [
   pricingOf({ prixTenus: tenus } as never, MODEL_BANDS_SEED, undefined, undefined, '2027-04-01').prixFixes?.['sv-kids-sinsin'],
 ]);
 
-/* ── 6. La creation par tranches ── */
+/* ── 4. La creation par tranches : le moteur la compte encore, aucune fiche ne la porte ── */
 const creations: Record<string, unknown>[] = [
   { id: 'sv-atl-i-jum', bandIds: ['cal-jumbo'], tarifMode: 'lock', priceXof: 0, categoryId: 'atl-i-vekpe', tarifLockParLongueur: { long: 1500, court: 1100, 'mi-long': 1300 }, prixParLongueur: { long: 120000, court: 80000, 'mi-long': 100000 } },
   { id: 'sv-atl-i-med', bandIds: ['cal-medium'], tarifMode: 'lock', priceXof: 0, categoryId: 'atl-i-vekpe', tarifLockParLongueur: { long: 1500, court: 1100, 'mi-long': 1300 } },
@@ -139,37 +138,28 @@ dit('le des de chaque calibre ne depasse jamais son premier lock compte', true, 
   (enJanvier.find((s) => s.id === id)!.prixParLongueur?.[l] ?? 0) <= locksAuTarif(enJanvier.find((s) => s.id === id)!, n as number, l, enJanvier.find((s) => s.id === id)!.tarifLockParLongueur![l]!))));
 dit('sans tranche : le comptage d avant', 1100 * 300, locksAuTarif({}, 300, 'court', 1100));
 
-/* ── 7. La grille de janvier sur les Kids, et les masques ── */
-const kidsJanvier = appliqueLaGrille({ services: TOUT_KIDS as never, categories: [] }, 'janvier', '2027-01-01')!.services as unknown as Service[];
-const k = (id: string) => kidsJanvier.find((s) => s.id === id)!;
-dit('Kids : la marche a 150 locks, la naissance a la composition moins 10 %', [[{ auDela: 150, prixXof: 20000 }], [{ auDela: 150, prixXof: 30000 }], 0, 10], [
-  k('sv-kids-sinsin').paliersDeLocks, k('sv-kids-rituel').paliersDeLocks, k('sv-kids-naissance').priceXof, k('sv-kids-naissance').forfaitRemisePct,
-]);
-dit('le bouton Kids suit la grille de janvier apres la bascule', [[{ auDela: 250, prixXof: 20000 }], [{ auDela: 150, prixXof: 20000 }]], [
-  kidsVoulus('2026-12-31').find((s) => s.id === 'sv-kids-sinsin')?.paliersDeLocks, kidsVoulus('2027-01-01').find((s) => s.id === 'sv-kids-sinsin')?.paliersDeLocks,
-]);
-dit('la phase du jour', ['maintenant', 'janvier'], [phaseDeLaGrille('2026-12-31'), phaseDeLaGrille('2027-01-01')]);
-const vitrine = { hiddenServices: ['sv-venue-gbeji-ess', 'sv-plt-30-cur', 'sv-dds-dec'], siteMasques: { services: ['sv-plt-30-cur', 'sv-retouches-post-reprise'], categories: ['sup'] } };
-dit('janvier montre les nouveautes et la Cure VIVIVO, garde les masques de la Maison', [['sv-dds-dec'], ['sv-retouches-post-reprise'], ['sup']], [
-  masquesDeLaGrille(vitrine, 'janvier')?.hiddenServices, masquesDeLaGrille(vitrine, 'janvier')?.siteMasques?.services, masquesDeLaGrille(vitrine, 'janvier')?.siteMasques?.categories,
-]);
+/* ── 5. Les Kids ne changent pas ── */
+const kids = (jour: string) => JSON.stringify(kidsVoulus(jour));
+dit('le bouton Kids veut les memes fiches avant et apres le 1er janvier', [true, true], [kids('2026-12-31') === kids('2027-01-01'), kids('2026-12-31') === kids('2027-06-15')]);
+dit('le SINSIN Kids : 20 000 F au-dela de 250 locks, pas de 150', [{ auDela: 250, prixXof: 20000 }], kidsVoulus('2027-01-01').find((x) => x.id === 'sv-kids-sinsin')?.paliersDeLocks);
 
-/* ── 8. Le lanceur et les ecrans (commentaires effaces) ── */
+/* ── 6. Le lanceur et les ecrans (commentaires effaces) ── */
 const sansCom = (fichier: string) => readFileSync(fichier, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-const lanceur = sansCom('src/apps/trone/shell/bascule-de-janvier.ts');
-dit('rien avant le 1er janvier 2027', true, /if \(isoDuJour\(new Date\(\)\) < BASCULE \|\|/.test(lanceur));
-dit('l ordre : figer, tenir, poser la carte, fermer, demasquer ; figer et tenir seulement sur l ancienne carte', true,
-  /if \(carte\) \{\s*await figeLesRendezVousPris\(\);[\s\S]*?poseLesPrixTenus\(carte\.services[\s\S]*?servicesStore\.set\(carte\.services[\s\S]*?\}\s*const formules = fermeLesAnciennesFormules\([\s\S]*?plansStore\.set\([\s\S]*?if \(!\(await demasquee\(\)\)\) return;[^\n]*\s*marque\(\);/.test(lanceur));
-dit('la session, et les cinq tables attendues', [true, true], [
-  /if \(!\(await sb\.auth\.getSession\(\)\)\.data\.session\) return;/.test(lanceur),
-  /catalog_services: false, catalog_categories: false, plans: false, appointments: false, clients: false/.test(lanceur),
-]);
+const principal = sansCom('src/apps/trone/main.tsx');
+const lanceur = sansCom('src/apps/trone/shell/bascule-annulee.ts');
+dit('l ancien lanceur n existe plus, le Trone lance l annulation', [false, false, true], [
+  existsSync('src/apps/trone/shell/bascule-de-janvier.ts'), /migreLaBasculeDeJanvier/.test(principal), /\nannuleLaBasculeDeJanvier\(\);/.test(principal)]);
+dit('l annulation ne pose rien de janvier', false, /'janvier'|appliqueLaGrille|prixTenus|priceXof/.test(lanceur));
+dit('la marque de l ancien lanceur se pose avant tout, sans attendre le serveur', true,
+  /export function annuleLaBasculeDeJanvier\(\): void \{\s*try \{ localStorage\.setItem\(MARQUE_DE_L_ANCIEN/.test(lanceur)
+  && /MARQUE_DE_L_ANCIEN = 'mnd_bascule_de_janvier_2027_v1'/.test(lanceur));
+dit('sans session, rien ne s ecrit', true, /if \(!\(await sb\.auth\.getSession\(\)\)\.data\.session\) return;\s*if \(carte\) servicesStore\.set/.test(lanceur));
+dit('les deux tables sont attendues', true, /pretes = \{ catalog_services: false, plans: false \}/.test(lanceur));
 dit('la vitrine relue au serveur avant les masques', true, /from\('documents'\)\.select\('data'\)\.eq\('key', 'mnd_vitrine_config'\)/.test(lanceur));
-dit('le Trone lance la bascule au demarrage', true, /\nmigreLaBasculeDeJanvier\(\);/.test(sansCom('src/apps/trone/main.tsx')));
 dit('le tarif de la tete lit le jour du rendez-vous', true,
   /pricingOf\(ctx\.client, ctx\.bands, ctx\.sets, ctx\.cats, appt\.date\?\.slice\(0, 10\)\)/.test(sansCom('src/apps/trone/routes/clients/_shared.tsx')));
 dit('la vente propose son renouvellement a l ancien prix', true,
   /\|\| peutReprendreSonAncienne\(p, subForm\.clientId, subs\)\)\.map\(/.test(sansCom('src/apps/trone/routes/equipe/Abonnements.tsx')));
 dit('le juge est pur', false, /^\s*import\s/m.test(sansCom('src/shared/bascule-de-janvier-pur.ts')));
 
-console.log(ko === 0 ? '\nLa bascule de janvier tient.' : `\n${ko} epreuve(s) en echec.`);
+console.log(ko === 0 ? '\nLa bascule de janvier est bien annulee.' : `\n${ko} epreuve(s) en echec.`);

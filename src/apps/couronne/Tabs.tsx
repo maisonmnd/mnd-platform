@@ -1018,7 +1018,7 @@ export function HomeTab({
         {lesGestes}
         {LE_TABLEAU_DE_BORD}
 
-        {/* VOTRE PROCHAINE MARCHE (1er janvier 2027, la genèse des prix) :
+        {/* VOTRE PROCHAINE MARCHE (la genèse des prix ; muette depuis le 30 décembre 2026) :
             une seule carte, la première marche qui s'applique à sa couronne. */}
         <ProchaineMarche appts={clientAppts} onOpenBooking={onOpenBooking} goFormule={goFormule} />
 

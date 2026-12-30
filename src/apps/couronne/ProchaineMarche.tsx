@@ -1,11 +1,12 @@
-/* ══ VOTRE PROCHAINE MARCHE — 1er janvier 2027 (la genèse des prix) ═══════
+/* ══ VOTRE PROCHAINE MARCHE — 11 octobre 2026 (la genèse des prix) ════════
    Une seule carte sur l'accueil, la première marche qui s'applique à SA
    couronne (juge : `shared/prochaine-marche-pur`). Les formules s'y disent
    avec leur prix pour SA tête, par le même calcul que « Ma formule » ; le
    site, lui, n'en dit jamais un franc.
 
-   Elle se tait avant le 1er janvier 2027 (les formules en lunes sont encore
-   au comptoir, pour le pilote) ; `?janvier=1` la montre pour l'essayer. */
+   ELLE SE TAIT. Elle devait parler le 1er janvier 2027, avec la bascule des
+   prix ; la bascule est annulée (30 décembre 2026), les formules en lunes
+   restent au comptoir. `?janvier=1` la montre encore pour l'essayer. */
 import { useMemo } from 'react';
 import { useBranch } from '../../shared/branches';
 import { useServices, fondeLaCouronne } from '../../shared/catalog';

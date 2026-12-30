@@ -18,7 +18,7 @@ import { registerSW } from '../../shared/push';
 import { migreLesFormulesAZero } from '../../shared/abonnements';
 import { migreLaNouvelleGrille } from '../../shared/nouvelle-grille';
 import { migreLesFormulesEnLunes } from '../../shared/formules-en-lunes';
-import { migreLaBasculeDeJanvier } from './shell/bascule-de-janvier';
+import { annuleLaBasculeDeJanvier } from './shell/bascule-annulee';
 import { ongletEnPause, prendsLaMain } from '../../shared/onglet-actif';
 import { OngletEnPause } from './shell/OngletEnPause';
 
@@ -75,10 +75,12 @@ migreLesFormulesAZero();
    comptoir), une fois, depuis le Trône seul. Voir shared/nouvelle-grille. */
 migreLaNouvelleGrille();
 /* LES SEPT FORMULES EN LUNES — 10 octobre 2026 (lot 2) : nées une fois,
-   au comptoir pour le pilote, masquées de Ma Couronne jusqu'en janvier. */
+   au comptoir pour le pilote, masquées de Ma Couronne. */
 migreLesFormulesEnLunes();
-/* LA BASCULE DU 1er JANVIER 2027 (la genèse des prix) : ne fait rien avant ce jour-là. */
-migreLaBasculeDeJanvier();
+/* LA BASCULE DU 1er JANVIER 2027 EST ANNULÉE (30 décembre 2026, « annule toute
+   augmentation de prix ») : plus rien ne la lance, et ce qu'un poste resté sur
+   l'ancienne version poserait se défait ici. */
+annuleLaBasculeDeJanvier();
 
 // « Remplacer la Maison » : après le redémarrage à blanc, appliquer le fichier en
 // attente sur les magasins vides AVANT le premier rendu (la synchro poussera au serveur).

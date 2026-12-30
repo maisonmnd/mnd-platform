@@ -5,15 +5,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-/* LA BASCULE DU 1er JANVIER 2027, ÉPROUVÉE (lot 5) — 11 octobre 2026.
+/* LA BASCULE DU 1er JANVIER 2027, ANNULÉE ET ÉPROUVÉE — 30 décembre 2026.
    `node scripts/verifie-la-bascule-de-janvier.mjs` : le banc, dans un processus fils
    (le dossier temporaire s'efface dans un finally).
    `--prouve` : chaque faute est remise une à une dans le vrai fichier (copie
    gardée, restauration dans un finally, empreintes comparées), et le banc
    doit crier à chacune.
-   La genèse des prix, lot 5 : le gel des rendez-vous pris, les prix tenus
-   trois mois, le premier renouvellement à l'ancien prix, la création par
-   tranches, la carte et les masques de janvier, l'ordre du lanceur. */
+   Rien ne bascule, et ce qu'un poste resté sur l'ancienne version poserait se
+   défait : la carte, les formules, les masques. */
 
 const racine = path.resolve(import.meta.dirname, '..');
 const prouve = process.argv.includes('--prouve');
@@ -42,31 +41,21 @@ globalThis.CustomEvent = class { constructor(t, o) { this.type = t; Object.assig
   }
 }
 const PANNES = [
-  /* Les formules */
-  ['une formule rouverte se referme', 'src/shared/bascule-de-janvier-pur.ts', '!ANCIENNES_FORMULES.includes(p.id) || p.fermee !== undefined', '!ANCIENNES_FORMULES.includes(p.id) || p.fermee === true'],
-  ['la fermeture ne se marque pas', 'src/shared/bascule-de-janvier-pur.ts', "fermee: true, fermeeLe: jour, fermeeParLaBascule: true }", "fermee: true, fermeeLe: jour }"],
+  /* L'annulation */
+  ['janvier bascule encore', 'src/shared/nouvelle-grille-pur.ts', "export const phaseDeLaGrille = (_jour?: string): Temps => 'maintenant';", "export const phaseDeLaGrille = (_jour?: string): Temps => ((_jour ?? '') >= '2027-01-01' ? 'janvier' : 'maintenant');"],
+  ['on defait sans preuve', 'src/shared/nouvelle-grille-pur.ts', '  if (!carteDeJanvierPosee(services)) return null;\n', ''],
+  ['on defait un geste de la Maison', 'src/shared/nouvelle-grille-pur.ts', "r.id !== f.id || !deja(f, r.pose)) continue;", "r.id !== f.id) continue;"],
+  ['l archive garde sa date', 'src/shared/nouvelle-grille-pur.ts', '      if (r.pose.archived === true) delete f.archivedLe;\n', ''],
+  ['les fiches nees restent en vente', 'src/shared/nouvelle-grille-pur.ts', 'return { ...f, archived: true, archivedLe: jour };', 'return { ...f };'],
+  ['la Cure VIVIVO reste montree', 'src/shared/nouvelle-grille-pur.ts', 'const ids = [...MASQUEES_JUSQUEN_JANVIER, ...DEMASQUEES_EN_JANVIER];', 'const ids = [...MASQUEES_JUSQUEN_JANVIER];'],
+  ['une formule fermee a la main se rouvre', 'src/shared/bascule-de-janvier-pur.ts', '    if (p.fermeeParLaBascule !== true) return p;', '    if (p.fermee !== true) return p;'],
+  ['la formule rouverte garde sa marque', 'src/shared/bascule-de-janvier-pur.ts', 'delete q.fermeeParLaBascule;', ''],
+  /* Le renouvellement */
   ['le renouvellement se reprend sans fin', 'src/shared/bascule-de-janvier-pur.ts', '  return avant && !apres;', '  return avant;'],
   ['une formule fermee a la main se reprend', 'src/shared/bascule-de-janvier-pur.ts', "plan.fermee !== true || plan.fermeeParLaBascule !== true", "plan.fermee !== true"],
   ['le debut ignore le jour de la vente', 'src/shared/bascule-de-janvier-pur.ts', "(s.startIso ?? s.sinceIso ?? '')", "(s.startIso ?? '')"],
-  /* Le gel */
-  ['la veille se fige', 'src/shared/bascule-de-janvier-pur.ts', "  a.date.slice(0, 10) >= BASCULE\n", "  a.date.slice(0, 10) >= '2026-12-01'\n"],
-  ['un honore se fige', 'src/shared/bascule-de-janvier-pur.ts', "&& a.status !== 'honoré' && a.status !== 'annulé'", "&& a.status !== 'annulé'"],
-  ['un prix deja pose se refige', 'src/shared/bascule-de-janvier-pur.ts', "  && typeof a.priceXof !== 'number'\n", "  && true\n"],
-  ['une seance de suite se fige', 'src/shared/bascule-de-janvier-pur.ts', '  && (a.seriesIndex ?? 1) <= 1\n  && !a.forfait', '  && !a.forfait'],
-  ['un rendez-vous couvert se fige', 'src/shared/bascule-de-janvier-pur.ts', '  && !a.forfait && !a.coveredBySub\n', '  && !a.forfait\n'],
-  ['un rendez-vous pose apres se fige', 'src/shared/bascule-de-janvier-pur.ts', '(!a.creeLe || !(Date.parse(a.creeLe) >= instant))', 'true'],
-  ['l instant est minuit UTC', 'src/shared/bascule-de-janvier-pur.ts', "Date.parse('2027-01-01T00:00:00+01:00')", "Date.parse('2027-01-01T00:00:00Z')"],
-  ['un prix illisible fige zero', 'src/shared/bascule-de-janvier-pur.ts', "if (typeof prix !== 'number' || !Number.isFinite(prix) || prix < 0) return a;", "if (false) return a;"],
-  ['la raison du gel ne s ecrit pas', 'src/shared/bascule-de-janvier-pur.ts', '{ ...a, priceXof: prix, prixFigeParLaBascule: prix }', '{ ...a, priceXof: prix }'],
   ['une reprise recopie le prix de la bascule', 'src/shared/reprise-nue.ts', "  'prixFigeParLaBascule',\n", ''],
-  /* La visite de reference et les prix tenus */
-  ['une creation sert de visite', 'src/shared/bascule-de-janvier-pur.ts', '&& a.serviceIds.length > 0 && !a.serviceIds.some(estCreation)', '&& a.serviceIds.length > 0'],
-  ['une visite de plus d un an compte', 'src/shared/bascule-de-janvier-pur.ts', "&& a.date.slice(0, 10) >= depuis && a.date.slice(0, 10) < bascule)", "&& a.date.slice(0, 10) < bascule)"],
-  ['la plus ancienne visite sert', 'src/shared/bascule-de-janvier-pur.ts', '.sort((x, y) => y.date.localeCompare(x.date));', '.sort((x, y) => x.date.localeCompare(y.date));'],
-  ['10 % pile se tient', 'src/shared/bascule-de-janvier-pur.ts', 'totalApres <= totalAvant * (1 + HAUSSE_TENUE)', 'totalApres < totalAvant * (1 + HAUSSE_TENUE)'],
-  ['le seuil passe a 20 %', 'src/shared/bascule-de-janvier-pur.ts', 'export const HAUSSE_TENUE = 0.10;', 'export const HAUSSE_TENUE = 0.30;'],
-  ['l archivee ne trouve pas son successeur', 'src/shared/bascule-de-janvier-pur.ts', "  'sv-atl-iii-cou-l': 'sv-atl-iii-cou-c',\n", ''],
-  ['une ligne qui ne monte pas se tient', 'src/shared/bascule-de-janvier-pur.ts', 'if ((l.n as number) > (l.a as number) && tenus[l.neuf] === undefined)', 'if (tenus[l.neuf] === undefined)'],
+  /* Les prix tenus */
   ['les prix tenus durent toujours', 'src/shared/bascule-de-janvier-pur.ts', "t && jour.slice(0, 10) <= t.jusquau && ", "t && "],
   ['le prix tenu ecrase le prix ferme', 'src/shared/bascule-de-janvier-pur.ts', '{ ...actifs, ...(prixFixes ?? {}) }', '{ ...(prixFixes ?? {}), ...actifs }'],
   ['pricingOf ignore les prix tenus', 'src/shared/pricing.ts', '  prixFixes: avecLesPrixTenus(client?.prixFixes, client?.prixTenus, jour ?? jourLocal()),', '  prixFixes: client?.prixFixes,'],
@@ -79,21 +68,12 @@ const PANNES = [
   ['le plancher du Jumbo baisse', 'src/shared/nouvelle-grille-pur.ts', "auDelaDesLocks: AU_DELA_DE_250, prixParLongueur: { court: 80000, 'mi-long': 100000, long: 120000 } },", "auDelaDesLocks: AU_DELA_DE_250, prixParLongueur: { court: 80000, 'mi-long': 100000, long: 100000 } },"],
   ['le tarif de base reste celui d avant', 'src/shared/nouvelle-grille-pur.ts', "export const TARIF_DE_BASE = { court: 1150, 'mi-long': 1350, long: 1550 };", "export const TARIF_DE_BASE = { court: 1100, 'mi-long': 1350, long: 1550 };"],
   ['la Nano ne bascule pas', 'src/shared/nouvelle-grille-pur.ts', "SV('sv-atl-i-nan', { tarifLockParLongueur: TARIF_D_AVANT_FIN,", "SV('sv-atl-i-nan', { tarifLockParLongueur: undefined,"],
-  /* La grille de janvier */
-  ['la marche Kids reste a 250', 'src/shared/nouvelle-grille-pur.ts', "{ paliersDeLocks: [{ auDela: 150, prixXof: 20000 }] }", "{ paliersDeLocks: [{ auDela: 250, prixXof: 20000 }] }"],
-  ['la naissance Kids garde son prix unique', 'src/shared/nouvelle-grille-pur.ts', "{ priceXof: 0, forfaitRemisePct: 10 }", "{ priceXof: 150000, forfaitRemisePct: 10 }"],
-  ['la Cure VIVIVO reste masquee', 'src/shared/nouvelle-grille-pur.ts', "export const DEMASQUEES_EN_JANVIER: readonly string[] = ['sv-plt-30-cur'];", 'export const DEMASQUEES_EN_JANVIER: readonly string[] = [];'],
-  ['janvier demasque tout le site', 'src/shared/nouvelle-grille-pur.ts', ": site.filter((i) => !montrees.includes(i));", ": [];"],
-  ['la grille bascule un jour trop tard', 'src/shared/nouvelle-grille-pur.ts', "export const BASCULE_DE_JANVIER = '2027-01-01';", "export const BASCULE_DE_JANVIER = '2027-01-02';"],
   /* Le lanceur et les ecrans */
-  ['la bascule tourne avant janvier', 'src/apps/trone/shell/bascule-de-janvier.ts', 'if (isoDuJour(new Date()) < BASCULE || Date.now() > FIN', 'if (Date.now() > FIN'],
-  ['la carte passe avant le gel', 'src/apps/trone/shell/bascule-de-janvier.ts', "        await figeLesRendezVousPris();                                         // ①\n        poseLesPrixTenus(carte.services as unknown as Service[]);              // ②\n        categoriesStore.set(carte.categories as unknown as CatalogCategory[]); // ③\n        servicesStore.set(carte.services as unknown as Service[]);\n", "        categoriesStore.set(carte.categories as unknown as CatalogCategory[]); // ③\n        servicesStore.set(carte.services as unknown as Service[]);\n        await figeLesRendezVousPris();                                         // ①\n        poseLesPrixTenus(carte.services as unknown as Service[]);              // ②\n"],
-  ['un second poste refige au nouveau prix', 'src/apps/trone/shell/bascule-de-janvier.ts', '      if (carte) {\n', '      {\n'],
-  ['les masques avant les formules', 'src/apps/trone/shell/bascule-de-janvier.ts', "      if (formules) plansStore.set(formules.plans as Plan[]);                  // ④\n      if (!(await demasquee())) return;                                        // ⑤\n", "      if (!(await demasquee())) return;                                        // ⑤\n      if (formules) plansStore.set(formules.plans as Plan[]);                  // ④\n"],
-  ['sans session on bascule', 'src/apps/trone/shell/bascule-de-janvier.ts', '      if (!(await sb.auth.getSession()).data.session) return;\n', ''],
-  ['les rendez-vous non attendus', 'src/apps/trone/shell/bascule-de-janvier.ts', 'plans: false, appointments: false, clients: false', 'plans: false, clients: false'],
-  ['la vitrine non relue', 'src/apps/trone/shell/bascule-de-janvier.ts', ".eq('key', 'mnd_vitrine_config')", ".eq('key', 'autre')"],
-  ['le Trone ne lance pas la bascule', 'src/apps/trone/main.tsx', '\nmigreLaBasculeDeJanvier();\n', '\n'],
+  ['la marque de l ancien ne se pose pas', 'src/apps/trone/shell/bascule-annulee.ts', "const MARQUE_DE_L_ANCIEN = 'mnd_bascule_de_janvier_2027_v1';", "const MARQUE_DE_L_ANCIEN = 'mnd_bascule_annulee';"],
+  ['sans session on ecrit', 'src/apps/trone/shell/bascule-annulee.ts', '      if (!(await sb.auth.getSession()).data.session) return;\n', ''],
+  ['les formules non attendues', 'src/apps/trone/shell/bascule-annulee.ts', 'catalog_services: false, plans: false', 'catalog_services: false'],
+  ['la vitrine non relue', 'src/apps/trone/shell/bascule-annulee.ts', ".eq('key', 'mnd_vitrine_config')", ".eq('key', 'autre')"],
+  ['le Trone ne lance pas l annulation', 'src/apps/trone/main.tsx', '\nannuleLaBasculeDeJanvier();\n', '\n'],
   ['la vente oublie le renouvellement', 'src/apps/trone/routes/equipe/Abonnements.tsx', '|| peutReprendreSonAncienne(p, subForm.clientId, subs)).map(', ').map('],
 ];
 

@@ -12,13 +12,12 @@
      tient même si l'on rouvre le rendez-vous), sans attendre de rythme ;
    - après cette Retouche comprise, la suite est la première VENUE, à la
      sixième semaine de la couronne (GBÈJÍ™ Essentiel, ou SÍNSIN™ Kids) ;
-   - la Nano et la Pico (Pico et Galaxy) promettent « 1 SÍNSIN™ Essentiel
+   - la Mini, la Nano et la Pico (Pico et Galaxy) promettent « 1 SÍNSIN™ Essentiel
      offert à 6 semaines » : la Retouche porte la promesse (`sinsinOffert`),
      et la venue se pose ligne à ligne, le SÍNSIN™ offert (remise de ligne à
      100 %), le reste au prix de la carte, la sortie offerte comme dans la
-     venue. La Mini le promet encore aujourd'hui et le perd au 1er janvier
-     2027 (maquette validée : « Nano, Pico et Galaxy ») : une Mini créée
-     avant garde sa promesse.
+     venue. La Mini devait le perdre au 1er janvier 2027 : annulé avec la
+     bascule (30 décembre 2026, « on continue comme avant »), elle le garde.
 
    Pur : aucun magasin, aucun réseau. */
 
@@ -29,14 +28,9 @@ export const VENUE_ADULTE = 'sv-venue-gbeji-ess';
 export const VENUE_KIDS = 'sv-kids-sinsin';
 export const SINSIN_ESSENTIEL = 'sv-atl-ii-e';
 /** Les créations dont la carte promet « 1 SÍNSIN™ Essentiel offert à 6 semaines ». */
-export const CREATIONS_AU_SINSIN_OFFERT: readonly string[] = ['sv-atl-i-nan', 'sv-atl-i-pic'];
-export const CREATION_MINI = 'sv-atl-i-min';
-/** La Mini promet son SÍNSIN™ pour une création faite avant ce jour. */
-export const MINI_SANS_SINSIN_DES = '2027-01-01';
-/** Cette création, à cette date, promet-elle le SÍNSIN™ à 6 semaines ? */
-export const prometLeSinsin = (serviceId: string, date?: string): boolean =>
-  CREATIONS_AU_SINSIN_OFFERT.includes(serviceId)
-  || (serviceId === CREATION_MINI && (date ?? '').slice(0, 10) < MINI_SANS_SINSIN_DES);
+export const CREATIONS_AU_SINSIN_OFFERT: readonly string[] = ['sv-atl-i-min', 'sv-atl-i-nan', 'sv-atl-i-pic'];
+/** Cette création promet-elle le SÍNSIN™ à 6 semaines ? */
+export const prometLeSinsin = (serviceId: string): boolean => CREATIONS_AU_SINSIN_OFFERT.includes(serviceId);
 /** La Retouche comprise tombe à quatre semaines ; la venue, deux semaines après. */
 export const SEMAINES_DE_LA_RETOUCHE = 4;
 export const SEMAINES_JUSQU_A_LA_VENUE = 2;
@@ -92,7 +86,7 @@ export function suiteImposee(
   if (!creation) return null;
   const retouche = vivante(kids ? RETOUCHE_KIDS : RETOUCHE_ADULTE);
   if (!retouche) return null;
-  const promis = !kids && rituel.serviceIds.some((id) => prometLeSinsin(id, rituel.date));
+  const promis = !kids && rituel.serviceIds.some((id) => prometLeSinsin(id));
   return {
     serviceIds: [retouche.id], dureeMin: retouche.durationMin, semaines: SEMAINES_DE_LA_RETOUCHE,
     remisesLignes: [{ pct: 100 }], retoucheComprise: true, ...(promis ? { sinsinOffert: true as const } : {}),

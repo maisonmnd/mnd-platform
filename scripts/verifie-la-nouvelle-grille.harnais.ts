@@ -177,7 +177,7 @@ dit('Kids : la fiche voulue n a plus de prix barre, la Retouche Kids est au cali
     kidsVoulus('2026-10-10').find((s) => s.id === 'sv-kids-retouche')?.priceXof]);
 servicesStore.set(kidsPoses.map((s) => ({ ...s })));
 dit('Kids : le bouton ne touche aucune fiche apres la grille', 0, metAJourLaSectionKids());
-dit('la phase de la grille : maintenant jusqu au 31 decembre 2026, janvier ensuite', ['maintenant', 'janvier', 'janvier'],
+dit('la phase de la grille : maintenant, tous les jours (janvier annule le 30 decembre 2026)', ['maintenant', 'maintenant', 'maintenant'],
   [phaseDeLaGrille('2026-12-31'), phaseDeLaGrille('2027-01-01'), phaseDeLaGrille('2027-06-15')]);
 
 console.log(ko === 0 ? '\nLa nouvelle grille tient.' : `\n${ko} epreuve(s) en echec.`);

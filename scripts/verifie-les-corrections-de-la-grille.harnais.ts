@@ -52,7 +52,7 @@ dit('apres la Retouche Kids comprise : le SINSIN Kids', ['sv-kids-sinsin'],
   suiteImposee({ serviceIds: ['sv-kids-retouche'], retoucheComprise: true }, creation, CAT)?.serviceIds);
 dit('Mini, Nano, Pico : la Retouche porte le SINSIN promis ; Medium et Micro non', [true, true, true, undefined, undefined],
   ['sv-atl-i-min', 'sv-atl-i-nan', 'sv-atl-i-pic', 'sv-atl-i-med', 'sv-atl-i-mic'].map((id) => suiteImposee({ serviceIds: [id], date: '2026-12-31' }, creation, CAT)?.sinsinOffert));
-dit('au 1er janvier 2027 la Mini ne le promet plus ; Nano et Pico toujours', [undefined, true, true],
+dit('au 1er janvier 2027 rien ne change : Mini, Nano et Pico le promettent toujours', [true, true, true],
   ['sv-atl-i-min', 'sv-atl-i-nan', 'sv-atl-i-pic'].map((id) => suiteImposee({ serviceIds: [id], date: '2027-01-01' }, creation, CAT)?.sinsinOffert));
 const s3 = suiteImposee({ serviceIds: ['sv-retouches-post-reprise'], retoucheComprise: true, sinsinOffert: true }, creation, CAT);
 dit('la venue promise : ligne a ligne, le SINSIN et la sortie offerts, le KLOKLO a la carte', [['sv-plt-05-ess-c', 'sv-atl-ii-e', 'sv-plt-50-sty-e'], [null, { pct: 100 }, { pct: 100 }], 2],

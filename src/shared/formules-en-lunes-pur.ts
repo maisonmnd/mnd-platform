@@ -15,8 +15,9 @@
      dépasser 25 % au total ;
    - le paiement : comptant sous 100 000 F, en 2 fois dès 100 000 F, en 3 fois
      dès 200 000 F (la règle vit dans `shared/echeancier`, `decoupesPour`).
-   Calendrier (question 12) : au comptoir dès maintenant pour le pilote de
-   novembre, dans Ma Couronne en janvier 2027.
+   Calendrier : au comptoir, pour le pilote de novembre. Elles devaient entrer
+   dans Ma Couronne en janvier 2027 : annulé avec la bascule (30 décembre
+   2026), elles en restent masquées.
 
    LES PRIX SONT CEUX DE LA CARTE DU 10 OCTOBRE, écrits calibre par calibre
    (cheveux courts) avec le supplément de longueur : le resserrage est
@@ -146,8 +147,8 @@ export function poseLesFormulesEnLunes<P extends { id: string }>(plans: readonly
   return { plans: [...plans, ...nees.map((f) => ({ ...f, included: f.included.map((i) => ({ ...i })) }))], nees: nees.map((f) => f.id) };
 }
 
-/** Les formules en lunes masquées de Ma Couronne jusqu'en janvier (le pilote
-    est au comptoir). Rend la configuration neuve, ou `null`. */
+/** Les formules en lunes masquées de Ma Couronne (elles se vendent au
+    comptoir ; la phase « janvier », qui les montrait, est annulée). Rend la configuration neuve, ou `null`. */
 export function masquesDesFormules<C extends { hiddenPlans?: string[] }>(cfg: C, phase: 'maintenant' | 'janvier'): C | null {
   const caches = cfg.hiddenPlans ?? [];
   const ids = IDS_DES_FORMULES_EN_LUNES;
