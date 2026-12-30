@@ -2,7 +2,7 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
-## LE DEVIS D'UNE CRÉATION — 30 décembre 2026 (le Trône, et deux SQL dans l'ordre ; aucune fonction, aucun secret)
+## LE DEVIS D'UNE CRÉATION — 30 décembre 2026, **EN LIGNE** (Trône et Ma Couronne, build 20261230144036 @ c93de0659, 667/667 et 319/319 à 14:47Z ; `reglage_vekpe_deux_fiches_20261230.sql` PASSÉ à 14:37Z, `reglage_vekpe_recompose_20261230.sql` PASSÉ à 14:48Z : ne pas les relancer ; aucune fonction, aucun secret). Rien vu avec elle sur une vraie consultation.
 
 « Essentiel c'est du vekpe seul, confort c'est vekpe × gbeji, signature c'est confort + quelque chose. » (Yéman ; maquette approuvée par « construis ».)
 
@@ -13,6 +13,7 @@
 - **Remise globale** : au-dessus des propositions, d'un toucher ou à la main ; plus de 49 % pour la direction seule. Prix barré, total en grand, « Économiser <montant> ».
 - **Le Carnet garde le prix du devis** (`prixDuDevisAuCarnet`, `devis-lisible-pur.ts`) : la fenêtre du rendez-vous reprenait le prix du Catalogue, au nombre de locks de la fiche ; un entretien à − 20 % s'y posait plein, un soin offert s'y payait. Chaque soin part maintenant avec son prix du devis (prix convenu de la fenêtre) et sa remise de ligne, depuis la consultation comme depuis Factures.
 - **La bascule du 1er janvier** est annulée (section du même jour) : ne jamais poser `auDelaDesLocks` sur ces deux fiches avant avril, `shell/bascule-annulee.ts` y lirait une bascule posée.
+- **À lui demander** : l'acompte à 30 % garde sa petite monnaie (69 900 F pour le Confort) ; l'arrondir touche aussi la fonction `devis-en-direct` (`acompteAttendu`).
 - **L'ordre de la mise en ligne** : `reglage_vekpe_deux_fiches_20261230.sql`, puis le Trône, puis `reglage_vekpe_recompose_20261230.sql` (forfait recomposé, six tailles archivées, besoins, réponses et procédures repointés ; tables `repli_*_vekpe_20261230`). Les rendez-vous déjà pris gardent leur fiche et leur prix.
 - **Bancs** : `verifie-rubis` (7 bis), `verifie-prix`, `verifie-le-devis-lisible` (B7b à B7e), `banc-rubis` (17), les deux SQL joués deux fois sur PGlite, typecheck 0.
 
@@ -29,7 +30,7 @@
 - **Essayé sur une copie du catalogue vivant** (128 fiches) : la bascule posée puis défaite rend chaque fiche à l'identique ; seules les deux fiches nées de la bascule restent, archivées.
 - **Bancs** : `verifie-la-bascule-de-janvier` réécrit autour de l'annulation, `verifie-la-nouvelle-grille` et `verifie-les-corrections-de-la-grille` recalés. `verifie-prix` (2), `verifie-le-parrainage` (1) et `verifie-entre-deux-seances` (1) échouaient déjà, sur des fichiers non touchés ici.
 
-## LES TIGES : UNE SEULE LIGNE PAR CAS — 30 décembre 2026 (le Trône seul ; aucun SQL, aucune fonction, aucun secret)
+## LES TIGES : UNE SEULE LIGNE PAR CAS — 30 décembre 2026, **EN LIGNE** (Trône build 20261230144036 @ c93de0659 ; le Trône seul ; aucun SQL, aucune fonction, aucun secret)
 
 « Fixation des tiges et uniformisation des tiges sont complètement mélangées et incohérentes. La maison les crée, elle les apporte. » (Yéman, avec une capture : la fixation « offerte avec l'uniformisation » sur une proposition sans uniformisation.)
 
