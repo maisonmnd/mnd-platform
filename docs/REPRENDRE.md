@@ -2,6 +2,20 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LE DEVIS D'UNE CRÉATION — 30 décembre 2026 (le Trône, et deux SQL dans l'ordre ; aucune fonction, aucun secret)
+
+« Essentiel c'est du vekpe seul, confort c'est vekpe × gbeji, signature c'est confort + quelque chose. » (Yéman ; maquette approuvée par « construis ».)
+
+- **Les trois propositions d'une création** (`deLaCreation`, `rubis-vue-pur.ts`) : Essentiel = VÈKPÈ™ seul ; Confort = la création au prix plein et trois entretiens GBÈJÍ™ Essentiel à 6, 12 et 18 semaines, − 20 % sur eux seuls, à régler d'avance ; Signature = le Confort, trois entretiens de plus (24, 30, 36) et un soin offert un entretien sur deux (12, 24, 36), sublimation ou DÀNDÀN™. Sur mesure ne change pas. 150 locks mi-longues : 180 000, 243 000, 306 000 F. Ne jamais écrire « jusqu'à maturité ».
+- **Deux fiches au lieu de six tailles** : `sv-atl-i-vek` (`ATL·I·VEK`, 1 000 / 1 200 / 1 400 F par lock) et `sv-atl-i-ext` (`ATL·I·EXT`, 1 200 / 1 400 / 1 600 F), plancher 80 000 / 100 000 / 120 000 F gardé. Avec des tiges, les trois propositions portent la seconde ; les tiges se paient en plus, au Catalogue, fixation offerte.
+- **Les montants montent aux 500 F supérieurs** (`arrondi500`, `auCinqCents`) sur les lignes remisées, les compositions et les totaux du devis.
+- **La remise d'une ligne de forfait** : `includes[].remisePct`, une colonne « − % » dans l'éditeur du Catalogue.
+- **Remise globale** : au-dessus des propositions, d'un toucher ou à la main ; plus de 49 % pour la direction seule. Prix barré, total en grand, « Économiser <montant> ».
+- **Le Carnet garde le prix du devis** (`prixDuDevisAuCarnet`, `devis-lisible-pur.ts`) : la fenêtre du rendez-vous reprenait le prix du Catalogue, au nombre de locks de la fiche ; un entretien à − 20 % s'y posait plein, un soin offert s'y payait. Chaque soin part maintenant avec son prix du devis (prix convenu de la fenêtre) et sa remise de ligne, depuis la consultation comme depuis Factures.
+- **La bascule du 1er janvier** est annulée (section du même jour) : ne jamais poser `auDelaDesLocks` sur ces deux fiches avant avril, `shell/bascule-annulee.ts` y lirait une bascule posée.
+- **L'ordre de la mise en ligne** : `reglage_vekpe_deux_fiches_20261230.sql`, puis le Trône, puis `reglage_vekpe_recompose_20261230.sql` (forfait recomposé, six tailles archivées, besoins, réponses et procédures repointés ; tables `repli_*_vekpe_20261230`). Les rendez-vous déjà pris gardent leur fiche et leur prix.
+- **Bancs** : `verifie-rubis` (7 bis), `verifie-prix`, `verifie-le-devis-lisible` (B7b à B7e), `banc-rubis` (17), les deux SQL joués deux fois sur PGlite, typecheck 0.
+
 ## AUCUNE HAUSSE AU 1er JANVIER 2027 : LA BASCULE EST ANNULÉE — 30 décembre 2026, **EN LIGNE** (Trône et Ma Couronne, build 20261230133853 @ fd7968a9a, 667/667 et 319/319 ; aucun SQL, aucune fonction, aucun secret)
 
 « Je ne veux plus ce changement. Annule tout augmentation de prix. On continue comme avant » (Yéman).

@@ -313,6 +313,35 @@ function SesPropositions({ v, telephone }: AvecTelephone) {
         </div>
         <button type="button" onClick={v.onAjuste} style={st(v.ajusteStyle)}>{v.ajusteLabel}</button>
       </div>
+      {/* La remise globale, au-dessus des propositions (Yéman, 30 décembre 2026) : un toucher, et toutes se recalculent. */}
+      <div style={st('background:#FFFFFF;border:1px solid #E3DACB;border-radius:3px;padding:16px 18px;display:flex;flex-wrap:wrap;gap:16px 28px')} data-rubis-remise-globale="">
+        <div style={st('flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:8px')}>
+          <span style={st('font-size:15px;font-weight:500')}>Remise globale</span>
+          <div style={st('display:flex;flex-wrap:wrap;gap:6px')}>
+            {(v.remPiles || []).map((rp: any, i: number) => (
+              <button key={i} type="button" onClick={rp.on} style={st(rp.style)}>{rp.t}</button>
+            ))}
+          </div>
+          <span style={st('display:flex;gap:6px')}>
+            <input type="text" value={v.remVal ?? ''} onChange={v.onRem} autoComplete="off" aria-label="Remise ou code" placeholder="12 %, 15 000 F ou un code" style={st('flex:1 1 auto;min-width:0;font:inherit;font-size:16px;font-weight:400;padding:10px 12px;box-sizing:border-box;height:48px;border:1px solid #7B82AD;border-radius:3px;background:#FFFFFF;color:#131532')} />
+            <button type="button" onClick={v.remOff} style={st(v.sRemOff)}>Retirer</button>
+          </span>
+          {v.aCode ? (
+            <button type="button" onClick={v.codeOn} style={st('align-self:flex-start;font:inherit;font-size:14px;font-weight:500;min-height:44px;padding:6px 12px;border-radius:3px;border:1px dashed #B97A4A;background:#FFFFFF;color:#131532;text-align:left')}>{v.codeLabel}</button>
+          ) : null}
+          <div style={st(v.sRemDit)} aria-live="polite">{v.remDit}</div>
+        </div>
+        {(v.soinsOfferts || []).length ? (
+          <div style={st('flex:0 1 auto;min-width:0;display:flex;flex-direction:column;gap:8px')}>
+            <span style={st('font-size:15px;font-weight:500')}>Soin offert</span>
+            <div style={st('display:flex;flex-wrap:wrap;gap:6px')}>
+              {(v.soinsOfferts || []).map((so: any, i: number) => (
+                <button key={i} type="button" onClick={so.on} style={st(so.style)}>{so.t}</button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
       <div style={st('display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:14px;align-items:stretch')}>
         {(v.marches || []).map((ma: any, i: number) => (
           <div key={i} style={st(ma.style)} data-rubis-marche={ma.nom}>
@@ -321,8 +350,13 @@ function SesPropositions({ v, telephone }: AvecTelephone) {
               <span style={st(ma.sPuce)}>{ma.puce}</span>
             </div>
             <div style={st("font-family:'Cormorant Garamond','MND Fon',serif;font-weight:300;font-size:30px;line-height:1")}>{ma.nom}</div>
-            <div style={st("font-family:'Cormorant Garamond','MND Fon',serif;font-size:38px;line-height:1;font-variant-numeric:tabular-nums")}>{ma.prix}</div>
-            <div style={st(ma.sRem)}>{ma.rem}</div>
+            {/* Le prix normal barré, la remise globale, le nouveau prix en grand, ce qu'elle économise. */}
+            <div style={st('display:flex;flex-direction:column;gap:4px')}>
+              {ma.normal ? <div style={st('display:flex;justify-content:space-between;gap:10px;font-size:15px;color:#4A4D6B')}><span>Prix normal</span><s style={st('white-space:nowrap;font-variant-numeric:tabular-nums')}>{ma.normal}</s></div> : null}
+              {ma.rem ? <div style={st('display:flex;justify-content:space-between;gap:10px;font-size:15px;color:#131532')}><span style={st('min-width:0;overflow-wrap:anywhere')}>{ma.rem}</span><span style={st('white-space:nowrap;font-weight:500;font-variant-numeric:tabular-nums')}>{ma.remXof}</span></div> : null}
+              <div style={st("font-family:'Cormorant Garamond','MND Fon',serif;font-size:38px;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap")}>{ma.prix}</div>
+              {ma.economie ? <div style={st('font-size:15px;font-weight:500;color:#131532')}>{ma.economie}</div> : null}
+            </div>
             <div style={st(ma.sEcart)}>{ma.ecart}</div>
             <div style={st('display:flex;flex-direction:column;gap:12px;border-top:1px solid #E3DACB;padding-top:12px;flex:1 1 auto')}>
               {(ma.groupes || []).map((gr: any, j: number) => (
@@ -339,7 +373,13 @@ function SesPropositions({ v, telephone }: AvecTelephone) {
                           <span style={st('font-size:13px;line-height:1.3;color:#4A4D6B;overflow-wrap:anywhere')}>{li.pq}</span>
                         </div>
                         <div style={st('display:flex;flex-direction:column;align-items:flex-end;gap:6px')}>
-                          <span style={st('font-size:14px;color:#131532;font-variant-numeric:tabular-nums;padding-top:1px;white-space:nowrap')}>{li.p}</span>
+                          {li.barre ? (
+                            <span style={st('display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:2px 8px')}>
+                              {li.etiquette ? <span style={st('background:#1E2150;color:#F6F1E7;font-size:13px;font-weight:500;border-radius:2px;padding:1px 7px;white-space:nowrap')}>{li.etiquette}</span> : null}
+                              <s style={st('font-size:14px;color:#4A4D6B;font-variant-numeric:tabular-nums;white-space:nowrap')}>{li.barre}</s>
+                            </span>
+                          ) : null}
+                          <span style={st('color:#131532;font-variant-numeric:tabular-nums;padding-top:1px;white-space:nowrap;' + (li.barre ? 'font-size:16px;font-weight:500' : 'font-size:14px'))}>{li.p}</span>
                           <span style={st('display:flex;align-items:center;gap:4px')}>
                             <button type="button" onClick={li.remOn} aria-label="Remise sur la ligne" style={st(li.sRemOn)}>{li.remLabel}</button>
                             <button type="button" onClick={li.ret} aria-label="Retirer la ligne" style={st(li.sRet)}>×</button>
@@ -436,20 +476,6 @@ function SesPropositions({ v, telephone }: AvecTelephone) {
             ))}
           </div>
         ) : null}
-      </div>
-      {/* la remise ou le code, au bas du devis */}
-      <div style={st('background:#FFFFFF;border:1px solid #E3DACB;border-radius:3px;padding:16px 18px;display:flex;flex-direction:column;gap:8px')}>
-        <label style={st('display:flex;flex-direction:column;gap:6px;font-size:15px;font-weight:500')}>
-          Remise ou code
-          <span style={st('display:flex;gap:6px')}>
-            <input type="text" value={v.remVal ?? ''} onChange={v.onRem} autoComplete="off" placeholder="10 %, 5 000 F ou un code" style={st('flex:1 1 auto;min-width:0;font:inherit;font-size:16px;font-weight:400;padding:10px 12px;box-sizing:border-box;height:48px;border:1px solid #7B82AD;border-radius:3px;background:#FFFFFF;color:#131532')} />
-            <button type="button" onClick={v.remOff} style={st(v.sRemOff)}>Retirer</button>
-          </span>
-        </label>
-        {v.aCode ? (
-          <button type="button" onClick={v.codeOn} style={st('align-self:flex-start;font:inherit;font-size:14px;font-weight:500;min-height:44px;padding:6px 12px;border-radius:3px;border:1px dashed #B97A4A;background:#FFFFFF;color:#131532;text-align:left')}>{v.codeLabel}</button>
-        ) : null}
-        <div style={st(v.sRemDit)} aria-live="polite">{v.remDit}</div>
       </div>
       {/* sa décision */}
       {/* son téléphone, en direct */}

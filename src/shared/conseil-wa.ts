@@ -43,7 +43,7 @@ const brouillon = (ordre: number, id: string, titre: string, description: string
 export const BROUILLONS_DU_CONSEIL: readonly ReponseBrute[] = [
   brouillon(1, 'r-prix-creation', 'Prix d’une création', 'La consultation, puis le devis',
     ['prix', 'combien', 'tarif', 'coût', 'coûte', 'création', 'créer', 'microlocks', 'micro locks', 'nano', 'devis', 'VÈKPÈ', 'commencer mes locks', 'faire des locks'],
-    'Une création se chiffre après la consultation Origine (KÒKÒ™ Origine, {prix:sv-koko-ori}) : nous regardons vos cheveux, puis le devis vous est remis par écrit, avant toute intervention. La consultation est déduite de la création si elle a lieu dans les 45 jours. À titre de repère, une création commence à {prix:sv-atl-i-jum} (VÈKPÈ™ Jumbo, de 50 à 100 locks) et à {prix:sv-atl-i-med} pour un Medium (de 100 à 180 locks) ; plus les locks sont fines, plus elles sont nombreuses.',
+    'Une création se chiffre après la consultation Origine (KÒKÒ™ Origine, {prix:sv-koko-ori}) : nous regardons vos cheveux, puis le devis vous est remis par écrit, avant toute intervention. La consultation est déduite de la création si elle a lieu dans les 45 jours. À titre de repère, une création (VÈKPÈ™) commence à {prix:sv-atl-i-vek} ; elle se compte au nombre de locks et à la longueur de vos cheveux : plus les locks sont fines, plus elles sont nombreuses.',
     'creation'),
   brouillon(2, 'r-prix-entretien', 'Prix d’un entretien', 'Le resserrage, selon votre calibre',
     ['resserrage', 'entretien', 'racines', 'retouche', 'SÍNSIN', 'reprise', 'repousse'],

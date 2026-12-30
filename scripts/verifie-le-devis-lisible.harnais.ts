@@ -19,7 +19,7 @@ import {
   changeDepuisLEnvoi, devisApresLaSeance, devisARelancer, dupliqueEnBrouillon, evaluationDite, figeLEnvoi, laSuiteDuDevis,
   ligneDeLaPrivee, ligneDeLaVisio, ligneDuCatalogue, lignesDites, marqueLaRelance, papierDuDevis, pieceTelleQuEnvoyee,
   prixConvenuDit, refuseLeDevis, refusDit, relanceDuDevisDue, remisesDuDevis, seanceAPlanifier, seanceDuDevis,
-  seanceDuDevisAPoser, seFacture,
+  prixDuDevisAuCarnet, seanceDuDevisAPoser, seFacture,
 } from '../src/shared/devis-lisible-pur';
 
 let ko = 0;
@@ -90,6 +90,23 @@ dit('B5 la fenetre recoit la cliente, une prestation par ligne du catalogue (ni 
 dit('B6 ni jour ni heure : la Maison choisit ; la note nomme le devis et la ligne libre', [undefined, undefined, true, true],
   [pose.date, pose.time, pose.note.startsWith('Devis MND-D-2026-0042 accepté'), /ligne libre/.test(pose.note)]);
 dit('B7 la place qu elle a choisie sur son telephone vient avec (devis en direct)', ['2026-12-12', '10:00'], [seanceDuDevisAPoser(enDirect, () => undefined).date, seanceDuDevisAPoser(enDirect, () => undefined).time]);
+/* LE CARNET GARDE LE PRIX DU DEVIS (30 decembre 2026). */
+dit('B7b la seance part au prix du devis, quantite comprise', { 'sv-def': 242000, 'sv-ancienne': 5000 }, pose.prixDuDevis);
+{
+  const confort = [
+    L({ label: 'Creation', unitXof: 180000, serviceId: 'sv-crea' }),
+    L({ label: 'Entretien', unitXof: 26000, serviceId: 'sv-ent', discountXof: 5000 }),
+    L({ label: 'Sublimation', unitXof: 15000, serviceId: 'sv-sub', discountXof: 15000 }),
+  ];
+  dit('B7c l entretien d avance garde sa remise, le soin offert reste offert, la creation son prix',
+    { prixDuDevis: { 'sv-crea': 180000, 'sv-ent': 26000, 'sv-sub': 15000 }, remisesLignes: [null, { xof: 5000 }, { pct: 100 }] },
+    prixDuDevisAuCarnet(confort, ['sv-crea', 'sv-ent', 'sv-sub']));
+  dit('B7d un soin pose deux fois le meme jour garde le Catalogue', {}, prixDuDevisAuCarnet([confort[1], confort[1]], ['sv-ent', 'sv-ent']));
+  dit('B7e la fenetre du rendez-vous et la consultation le lisent', [true, true, true], [
+    /prixFixes: \{ \.\.\.rdvClient\.prixFixes, \.\.\.initial\.prixDuDevis \}/.test(lf('src/apps/trone/routes/clients/_shared.tsx')),
+    /!appt \? \(initial\?\.remisesLignes \?\? \[\]\)/.test(lf('src/apps/trone/routes/clients/_shared.tsx')),
+    /\.\.\.prixDuDevisAuCarnet\(d\.lines\.filter/.test(lf('src/apps/trone/routes/clients/rubis/LaConsultation.tsx'))]);
+}
 dit('B8 la seance posee : la piece prend son rendez-vous et passe confirme ; le devis en direct garde son fauteuil', [{ status: 'confirmé', apptId: 'r9' }, { status: 'confirmé' }, { status: 'payée', apptId: 'r9' }],
   [devisApresLaSeance(D({ status: 'acceptée' }), 'r9'), devisApresLaSeance(enDirect, 'r9'), devisApresLaSeance(D({ status: 'payée' }), 'r9')]);
 

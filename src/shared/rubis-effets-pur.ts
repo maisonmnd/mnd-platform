@@ -100,6 +100,10 @@ export function etatDuDevis(f: FaitsDeRubis): 'acceptée' | 'envoyée' | 'refus�
 /** Ce que le Catalogue sait d'une clé du moteur : sa prestation ou son produit, et son nom d'aujourd'hui. */
 export type CibleDeLaLigne = { serviceId?: string; produitId?: string; nom?: string };
 
+/** Le mot d'une remise de ligne : « remise − 20 % », ou « offert » (30 décembre 2026). L'espace y est ordinaire :
+    son téléphone le rend ainsi, et la pièce dit alors les mêmes mots par les deux chemins. */
+const motDeLaRemise = (l: LigneEcrite): string => (!l.remiseDit ? '' : l.remiseDit === 'offert' ? 'offert' : `remise ${l.remiseDit.replace(/\u00A0/g, ' ')}`);
+
 const pareil = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Les lignes de la pièce. Le prix de chaque ligne est celui de l'écran ; la
@@ -124,7 +128,7 @@ export function lignesDuDevis(p: PropositionEcrite, o: {
     /* LA REMISE DE LA LIGNE (23 décembre 2026) : la pièce écrit le prix brut et la remise en francs à côté
        (`discountXof`), jamais un prix unitaire maquillé ; le net de la ligne est celui de l'écran au franc près. */
     const remise = Math.max(0, Math.round(l.remise ?? 0));
-    const remiseDite = remise && l.remiseDit ? `remise ${l.remiseDit}` : '';
+    const remiseDite = remise ? motDeLaRemise(l) : '';
     const parVenue = remise / Math.max(1, ws.length);
     if (l.ven && !l.deduit && ws.length > 1 && l.u * ws.length === l.xof + remise && Number.isInteger(parVenue)) {
       const clairVenue = pareil(l.clair, label) ? '' : l.clair;
@@ -336,12 +340,29 @@ export function rangDeLaProposition(id: string | undefined | null, combien: numb
 }
 
 /** Ce que sa page dit d'une ligne : le soin en clair, sa quantité, son moment. */
-function ligneDitePourElle(l: LigneEcrite): string {
+function ligneDitePourElle(l: LigneEcrite, semaines?: number[]): string {
   const nom = majuscule((l.clair || l.nom).trim());
   const combien = l.dit ? ` · ${l.dit}` : l.n > 1 ? ` × ${l.n}` : '';
-  const quand = l.deduit ? ' · avant la création, déduit' : l.ven ? ' · à chaque venue' : l.autreJour ? ' · un autre jour' : l.w > 0 ? ` · dans ${l.w} semaines` : '';
-  const remise = l.remise && l.remiseDit ? ` · remise ${l.remiseDit}` : '';
+  const quand = l.deduit ? ' · avant la création, déduit' : semaines ? ` · semaines ${semaines.slice(0, -1).join(', ')} et ${semaines[semaines.length - 1]}` : l.ven ? ' · à chaque venue' : l.autreJour ? ' · un autre jour' : l.w > 0 ? ` · dans ${l.w} semaines` : '';
+  const remise = l.remise && l.remiseDit ? ` · ${motDeLaRemise(l)}` : '';
   return `${nom}${combien}${quand}${remise}`;
+}
+
+/** Les mêmes soins remis, à plusieurs semaines, en une ligne (30 décembre 2026) : trois entretiens se lisent
+    « × 3 · semaines 6, 12 et 18 », jamais en trois lignes qui poussent les autres hors de la page. */
+function contenuPourElle(lignes: readonly LigneEcrite[]): string[] {
+  const suite = (l: LigneEcrite) => l.w > 0 && !l.ven && !l.autreJour && !!l.remiseDit;
+  const cle = (l: LigneEcrite) => `${l.id}|${l.remiseDit}`;
+  const dites: string[] = [];
+  const vues = new Set<string>();
+  for (const l of lignes) {
+    const pareilles = suite(l) ? lignes.filter((x) => suite(x) && cle(x) === cle(l)) : [];
+    if (pareilles.length < 2) { dites.push(ligneDitePourElle(l)); continue; }
+    if (vues.has(cle(l))) continue;
+    vues.add(cle(l));
+    dites.push(ligneDitePourElle({ ...l, n: pareilles.reduce((s, x) => s + x.n, 0) }, pareilles.map((x) => x.w)));
+  }
+  return dites;
 }
 
 /** L'offre que son téléphone reçoit : deux à quatre propositions, la
@@ -372,7 +393,7 @@ export function offreDeRubis(f: FaitsDeRubis, o: {
       lignes,
       ...(parModele ? { deductionXof: deduite } : {}),
       ...(remise > 0 ? { remiseXof: remise, remiseNom: f.remise?.nom || 'Remise' } : {}),
-      contenu: p.lignes.map(ligneDitePourElle).slice(0, 12),
+      contenu: contenuPourElle(p.lignes).slice(0, 12),
       prestations: seanceDesLignes(lignes),
     };
   });

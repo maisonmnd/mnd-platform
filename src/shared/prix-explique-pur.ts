@@ -134,7 +134,11 @@ export function prixExplique(sv: Service, p: PersonalPricing, ctx: ContexteDuPri
     if (forfait !== undefined) {
       const lignes = (sv.includes ?? []).filter((i) => !i.offert).length;
       etapes.push(`Composition du forfait : ${lignes} ligne${lignes > 1 ? 's' : ''} au prix de sa tête.`);
-      if (sv.forfaitRemisePct !== undefined) etapes.push(`Remise du forfait : −${sv.forfaitRemisePct} %, montée au 500 F supérieur.`);
+      for (const pct of [...new Set((sv.includes ?? []).filter((i) => !i.offert && i.remisePct).map((i) => i.remisePct))]) {
+        const n = (sv.includes ?? []).filter((i) => !i.offert && i.remisePct === pct).length;
+        etapes.push(`Remise de ligne : −${pct} % sur ${n} ligne${n > 1 ? 's' : ''}, montée au 500 F supérieur.`);
+      }
+      if (sv.forfaitRemisePct) etapes.push(`Remise du forfait : −${sv.forfaitRemisePct} %, montée au 500 F supérieur.`);
       if (sv.priceXof > 0 && sv.priceXof !== xof) conflits.push(`La fiche du forfait annonce ${F(sv.priceXof)} ; sa composition donne ${F(xof)}, qui commande.`);
       return fini('forfait', regime.mots, { mots: 'le catalogue courant et les prix de sa tête' });
     }
@@ -166,10 +170,11 @@ export function prixExplique(sv: Service, p: PersonalPricing, ctx: ContexteDuPri
   const plancherLong = p.longueur ? sv.prixParLongueur?.[p.longueur] : undefined;
   if (tarifLong !== undefined) {
     if (p.lockCount && p.lockCount > 0) {
-      const brut = locksAuTarif(sv, p.lockCount, p.longueur as LongueurId, tarifLong);
+      const brut = locksAuTarif({ auDelaDesLocks: sv.auDelaDesLocks }, p.lockCount, p.longueur as LongueurId, tarifLong);
       etapes.push(sv.auDelaDesLocks && p.lockCount > sv.auDelaDesLocks.seuil
         ? `${sv.auDelaDesLocks.seuil} premiers locks × ${F(tarifLong)}, puis ${p.lockCount - sv.auDelaDesLocks.seuil} × ${F(sv.auDelaDesLocks.tarifParLongueur[p.longueur as LongueurId] ?? tarifLong)} (${motDeLaLongueur(p.longueur)}) = ${F(brut)}.`
         : `${p.lockCount} locks × ${F(tarifLong)} (${motDeLaLongueur(p.longueur)}) = ${F(brut)}.`);
+      if (sv.arrondi500 && brut % 500) etapes.push(`Monté au 500 F supérieur : ${F(locksAuTarif(sv, p.lockCount, p.longueur as LongueurId, tarifLong))}.`);
       if (plancherLong !== undefined && plancherLong > brut) etapes.push(`Jamais sous le prix affiché pour cette longueur : ${F(plancherLong)}.`);
       return fini('comptage-longueur', regime.mots, { mots: 'le catalogue courant' });
     }

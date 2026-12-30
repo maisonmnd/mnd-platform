@@ -29,7 +29,7 @@ import {
   jourDeLaConsultation, joursEcritsDe, ligneDeLaConsultation, repriseDite, repriseDuJour, rouvertureDite, sesConsultationsPassees, type ConsultationRubis,
 } from '../../../../../shared/consultations-rubis-pur';
 import { LIBELLE_DE_LA_CONSULTATION_DEDUITE, marqueDeLaRemise, peutEtreRemisAuFauteuil } from '../../../../../shared/devis-remis-pur';
-import { devisApresLaSeance, estUneVenueDApres, refuseLeDevis, seanceDuDevis, venueDuDevis, venueDuDevisAPoser } from '../../../../../shared/devis-lisible-pur';
+import { devisApresLaSeance, estUneVenueDApres, prixDuDevisAuCarnet, refuseLeDevis, seanceDuDevis, venueDuDevis, venueDuDevisAPoser } from '../../../../../shared/devis-lisible-pur';
 import { acompteDuDevisALaVenue } from '../../../../../shared/programme-du-devis-pur';
 import { RETOUCHE_ADULTE } from '../../../../../shared/retouche-comprise-pur';
 import { acompteDuDevisALaSeance } from '../../../../../shared/programme-du-devis-pur';
@@ -1101,11 +1101,14 @@ export default function LaConsultation() {
     const d = invoicesStore.get().find((i) => i.id === devisId);
     if (!d) return;
     tiensLeRegard(d);
+    const soins = seanceDesLignes(d.lines);
     setSeance({
       devisId,
       initial: {
         clientId: d.clientId,
-        serviceIds: seanceDesLignes(d.lines),
+        serviceIds: soins,
+        /* Le Carnet garde le prix du devis, soin par soin (30 décembre 2026). */
+        ...prixDuDevisAuCarnet(d.lines.filter((l) => !((l.semaine ?? 0) > 0)), soins),
         /* La place choisie dans le calendrier de la ligne d'abord (25 décembre 2026) ; sinon celle prise
            sur son téléphone ; sinon celle choisie à l'écran. */
         ...(place ? place : d.lienDuDevis?.place?.jour ? { date: d.lienDuDevis.place.jour } : faits.place?.iso ? { date: faits.place.iso } : {}),

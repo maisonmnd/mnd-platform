@@ -5,7 +5,7 @@ import { mondeDeCat, priceModeOf, type CatalogCategory, type GesteOffert, type L
 import type { Client } from './clients';
 import { settingsStore } from './settings';
 import { avecLesPrixTenus } from './bascule-de-janvier-pur';
-import { prixApresRemisePct } from './arrondi-des-remises-pur';
+import { arrondiAuCinqCents, prixApresRemisePct } from './arrondi-des-remises-pur';
 
 /** Le jour local (AAAA-MM-JJ) : un prix tenu se lit au jour de Cotonou. */
 const jourLocal = (): string => {
@@ -513,12 +513,14 @@ export const isPersonalized = (p: PersonalPricing): boolean =>
     avant. Au-delà : les `seuil` premiers au tarif de base, les suivants au
     tarif fin de la longueur. */
 export const locksAuTarif = (
-  sv: Pick<Service, 'auDelaDesLocks'>, locks: number, longueur: LongueurId, tarif: number,
+  sv: Pick<Service, 'auDelaDesLocks' | 'arrondi500'>, locks: number, longueur: LongueurId, tarif: number,
 ): number => {
   const fin = sv.auDelaDesLocks;
   const tarifFin = fin?.tarifParLongueur?.[longueur];
-  if (!fin || tarifFin === undefined || !(fin.seuil > 0) || locks <= fin.seuil) return locks * tarif;
-  return fin.seuil * tarif + (locks - fin.seuil) * tarifFin;
+  const brut = !fin || tarifFin === undefined || !(fin.seuil > 0) || locks <= fin.seuil
+    ? locks * tarif
+    : fin.seuil * tarif + (locks - fin.seuil) * tarifFin;
+  return sv.arrondi500 ? arrondiAuCinqCents(brut) : brut;
 };
 
 export const perLockPriceXof = (
@@ -748,7 +750,11 @@ export const forfaitPriceXof = (
       ? catalogue.find((x) => x.categoryId === inc.categoryId && servesBand(x, bandForService(x, p)))
       : catalogue.find((x) => x.id === inc.serviceId);
     if (!cible) continue;
-    somme += forfaitPriceXof(cible, p, catalogue, produits, profondeur + 1) ?? personalPriceXof(cible, p);
+    /* LA REMISE DE LA LIGNE (30 décembre 2026) : la création garde son prix, ses entretiens portent la leur. */
+    somme += prixApresRemisePct(
+      forfaitPriceXof(cible, p, catalogue, produits, profondeur + 1) ?? personalPriceXof(cible, p),
+      inc.remisePct ?? 0,
+    );
   }
   if (somme <= 0) return undefined;
   /* 7 novembre 2026 : le prix du forfait monte au 500 F supérieur (pas de
@@ -1069,6 +1075,9 @@ export const personalDurationMin = (sv: Service, p: PersonalPricing): number => 
   const base = (p.longueur ? sv.dureeParLongueur?.[p.longueur] : undefined) ?? sv.durationMin;
   if (isFixedPrice(sv)) return base; // hors Juste Prix — durée annoncée
   const bande = bandForService(sv, p);
+  /* VÈKPÈ™, une fiche pour toutes les tailles : la durée se lit au calibre, puis à la longueur. */
+  const duCalibre = bande ? sv.dureeParCalibre?.[bande.id]?.[p.longueur ?? 'mi-long'] : undefined;
+  if (duCalibre) return duCalibre;
   const c = scalesWithModel(sv) && bande ? bande.durCoef : 1;
   return Math.max(15, Math.round((base * c) / 15) * 15);
 };

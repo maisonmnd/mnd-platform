@@ -42,14 +42,11 @@ export const LIGNES_DE_RUBIS: Record<string, [emplacement: string, nom: string, 
   "sv-gbeji-sublimation": ["Renfort","Sublimation","tenue"],
   "PLT·30·C": ["Vivifiant","VÍVÍVÓ™","vivifier"],
   "PLT·30·CUR": ["Vivifiant","VÍVÍVÓ™ · Cure de trois","vivifier"],
-  "ATL·I·JUM": ["Création","VÈKPÈ™ Création","acte"],
-  "ATL·I·MED": ["Création","VÈKPÈ™ Création","acte"],
+  "ATL·I·VEK": ["Création","VÈKPÈ™","acte"],
+  "ATL·I·EXT": ["Création","VÈKPÈ™ Extensions","acte"],
+  "ATL·II·VEN·E": ["Entretien","GBÈJÍ™ Essentiel","entretien"],
   "FFT·I·01": ["Création","Forfait VÈKPÈ™ Initiation","programme"],
-  "ATL·I·MIN": ["Création","VÈKPÈ™ Création","acte"],
   "FFT·I·02": ["Création","Forfait VÈKPÈ™ × GBÈJÍ™","programme"],
-  "ATL·I·MIC": ["Création","VÈKPÈ™ Création","acte"],
-  "ATL·I·NAN": ["Création","VÈKPÈ™ Création","acte"],
-  "ATL·I·PIC": ["Création","VÈKPÈ™ Création","acte"],
   "prod-trousse-mnd": ["Trousse MND™","Trousse MND™","maison"],
   "sv-plt-50-ret-r-c": ["Contrôle","FÍNFÍN™ · La Retouche","suite"],
   "ATL·II·E": ["Reprise","SÍNSIN™ Essentiel","acte"],
@@ -124,6 +121,12 @@ export const SEMAINES_DE_RUBIS: Record<string, readonly number[]> = {
   'PLT·60·PC·L': [0, 2, 4],
 };
 
+/** LE DEVIS D'UNE CRÉATION (Yéman, 30 décembre 2026) : deux fiches, au nombre de locks et à la longueur, quelle que soit
+    la taille. VÈKPÈ™ avec ses seuls cheveux ; VÈKPÈ™ Extensions quand des tiges se posent. Ses entretiens : GBÈJÍ™. */
+export const CREATION_DE_RUBIS = 'ATL·I·VEK';
+export const CREATION_AVEC_TIGES_DE_RUBIS = 'ATL·I·EXT';
+export const ENTRETIEN_DE_RUBIS = 'ATL·II·VEN·E';
+
 /** L'Essai : payé avant, déduit de la création. */
 export const ESSAI_DE_RUBIS = 'SUP·30';
 
@@ -182,7 +185,7 @@ export function compteDeLaFiche(code: string | undefined, o: { locks: number | n
   /* LA REPRISE SE COMPTE SUR LES LOCKS QU'ELLE PORTERA (Yéman, 23 décembre 2026 : « la reprise est un choix
      personnel ») : celles de la fiche ouverte, jamais celles d'avant le passage. Dans les voies à comparer, la ligne
      commune se chiffre sur les siennes ; le nouveau départ la recompte sur les locks voulues (`compteDeLaRepriseVoulue`). */
-  const reprise = !!code && LIGNES_DE_RUBIS[code]?.[0] === 'Reprise';
+  const reprise = !!code && ['Reprise', 'Entretien'].includes(LIGNES_DE_RUBIS[code]?.[0]);
   const n = creation ? (o.voulues || o.locks) : reprise ? o.locks : (o.portees || o.locks);
   return n && n > 0 ? n : undefined;
 }
@@ -282,7 +285,8 @@ export function lignesDeRubis<F extends FicheLue, P extends ProduitLu>(s: Source
       const pv = LONGUEURS_DE_RUBIS.map((l) => s.prixVoulu!(f, l));
       if (pv.every((x): x is number => typeof x === 'number') && pv.some((x, i) => x !== (o.p as number[])[i])) o.pv = pv;
     }
-    if (f.includes?.length) {
+    /* L'entretien GBÈJÍ™ se dit en une ligne (30 décembre 2026) : « shampoing et reprise », jamais un programme. */
+    if (f.includes?.length && cle !== ENTRETIEN_DE_RUBIS) {
       const inc: [string, number, number][] = [];
       const dites = f.includes.some((x) => Number.isFinite(x.afterWeeks));
       const propres = dites ? undefined : SEMAINES_DE_RUBIS[cle];

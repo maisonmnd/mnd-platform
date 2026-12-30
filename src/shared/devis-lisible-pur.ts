@@ -296,15 +296,43 @@ export function venueDuDevis<R extends RdvLu>(d: Pick<Invoice, 'id'>, rdvs: read
 export const semainesDApres = (d: Pick<Invoice, 'lines'>): number[] =>
   [...new Set(d.lines.filter((l) => !l.evaluation && (Number(l.semaine) || 0) > 0 && ligneNetXof(l) > 0).map((l) => Math.round(Number(l.semaine))))].sort((a, b) => a - b);
 
+/** LE CARNET GARDE LE PRIX DU DEVIS (30 décembre 2026). La fenêtre du
+    rendez-vous reprenait le prix du Catalogue : un entretien réglé d'avance à
+    − 20 % s'y posait plein, un soin offert s'y payait, et une création de 150
+    locks se comptait sur les 136 de sa fiche. Chaque soin part donc avec son
+    prix plein du devis (`prixDuDevis`) et sa remise de ligne
+    (`remisesLignes`, dans l'ordre de `serviceIds`). Un soin posé deux fois le
+    même jour garde le prix du Catalogue : la fenêtre ne connaît qu'un prix par
+    soin. */
+export function prixDuDevisAuCarnet(
+  lignes: Invoice['lines'], serviceIds: readonly string[], idDuNom: (nom: string) => string | undefined = () => undefined,
+): { prixDuDevis?: Record<string, number>; remisesLignes?: ({ pct?: number; xof?: number } | null)[] } {
+  const prix: Record<string, number> = {};
+  const remises = serviceIds.map((id) => {
+    if (serviceIds.filter((x) => x === id).length > 1) return null;
+    const siennes = lignes.filter((l) => !l.evaluation && (l.serviceId ?? idDuNom(l.label)) === id);
+    const plein = Math.round(siennes.reduce((s, l) => s + (l.qty || 0) * (l.unitXof || 0), 0));
+    if (!(plein > 0)) return null;
+    prix[id] = plein;
+    const net = Math.round(siennes.reduce((s, l) => s + ligneNetXof(l), 0));
+    return net >= plein ? null : net <= 0 ? { pct: 100 } : { xof: plein - net };
+  });
+  return {
+    ...(Object.keys(prix).length ? { prixDuDevis: prix } : {}),
+    ...(remises.some(Boolean) ? { remisesLignes: remises } : {}),
+  };
+}
+
 /** CE QUE LA FENÊTRE REÇOIT POUR UNE VENUE D'APRÈS : la cliente, les soins de
     cette semaine (par leur identifiant du Catalogue), la note, le devis et sa
     semaine. Le jour proposé : celui de la séance plus N semaines, s'il n'est
     pas passé ; l'heure, c'est la Maison qui la choisit. Le même maître que la
-    séance. Aucune remise : celle du devis compte d'abord sur la séance (L37). */
+    séance. La remise sur tout le devis compte d'abord sur la
+    séance (L37) ; celle d'une ligne suit sa ligne. */
 export function venueDuDevisAPoser(
   d: Invoice, semaine: number, idDuNom: (nom: string) => string | undefined,
   o: { seance?: { date?: string; master?: string }; aujourdhui: string },
-): { clientId: string; serviceIds: string[]; note: string; devisId: string; semaineDuDevis: number; date?: string; master?: string } {
+): { clientId: string; serviceIds: string[]; note: string; devisId: string; semaineDuDevis: number; date?: string; master?: string } & ReturnType<typeof prixDuDevisAuCarnet> {
   const w = Math.max(1, Math.round(Number(semaine) || 0));
   const deLaVenue = d.lines.filter((l) => !l.evaluation && Math.round(Number(l.semaine) || 0) === w);
   const serviceIds = [...new Set(deLaVenue.map((l) => l.serviceId ?? idDuNom(l.label)).filter((x): x is string => !!x))];
@@ -319,6 +347,7 @@ export function venueDuDevisAPoser(
     note: `Devis ${d.number} · ${autreJour ? 'un autre jour' : `semaine ${w}`}.${sans > 0 ? ' Une ligne libre du devis est à reprendre à la main.' : ''}`,
     devisId: d.id,
     semaineDuDevis: w,
+    ...prixDuDevisAuCarnet(deLaVenue, serviceIds, idDuNom),
     ...(propose && propose >= o.aujourdhui ? { date: propose } : {}),
     ...(o.seance?.master ? { master: o.seance.master } : {}),
   };
@@ -339,7 +368,7 @@ export function seanceAPlanifier(d: Invoice, rdvs: readonly RdvLu[]): boolean {
     téléphone (devis en direct) : c'est la Maison qui CHOISIT le jour. */
 export function seanceDuDevisAPoser(
   d: Invoice, idDuNom: (nom: string) => string | undefined,
-): { clientId: string; serviceIds: string[]; note: string; devisId: string; discountPct?: number; discountXof?: number; date?: string; time?: string; master?: string } {
+): { clientId: string; serviceIds: string[]; note: string; devisId: string; discountPct?: number; discountXof?: number; date?: string; time?: string; master?: string } & ReturnType<typeof prixDuDevisAuCarnet> {
   /* Une ligne prévue à une venue d'après (`semaine`, 18 décembre 2026) n'est
      pas de la séance : elle reste au devis, le Carnet ne la pose pas ce jour-là. */
   const deLaSeance = d.lines.filter((l) => !l.evaluation && !((l.semaine ?? 0) > 0));
@@ -353,6 +382,7 @@ export function seanceDuDevisAPoser(
     serviceIds,
     note: `Devis ${d.number} accepté : la séance.${sans > 0 ? ' Une ligne libre du devis est à reprendre à la main.' : ''}`,
     devisId: d.id,
+    ...prixDuDevisAuCarnet(deLaSeance, serviceIds, idDuNom),
     ...(d.globalDiscountPct ? { discountPct: d.globalDiscountPct } : {}),
     ...(d.globalDiscountXof ? { discountXof: d.globalDiscountXof } : {}),
     ...(place?.jour ? { date: place.jour } : {}),

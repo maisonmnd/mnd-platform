@@ -73,8 +73,8 @@ const FORFAITS: Record<string, [string, number, number][]> = {
   'FFT·II·01': [['PLT·05·ESS·C', 0, 0], ['PLT·20·C', 0, 0], ['ATL·II·E', 0, 0], ['PLT·05·ESS·C', 4, 0], ['ATL·II·E', 4, 0], ['PLT·10·M', 6, 0], ['PLT·05·ESS·C', 10, 0], ['ATL·II·E', 10, 0], ['sv-retouches-post-reprise', 12, 0]],
   'ATL·II·VEN·X': [['PLT·05·ESS·C', 0, 0], ['sv-retouches-post-reprise', 0, 0]],
   'ATL·II·VEN·M': [['PLT·05·SIG·C', 0, 0], ['ATL·II·L', 0, 0], ['sv-gbeji-sublimation', 0, 0], ['PLT·05·SIG·C', 8, 0], ['PLT·30·C', 8, 1], ['PLT·05·ESS·C', 12, 1], ['PLT·10·M', 12, 0], ['ATL·II·L', 12, 0]],
-  'FFT·I·01': [['ATL·I·MED', 0, 0], ['prod-trousse-mnd', 0, 0], ['sv-plt-50-ret-r-c', 3, 0], ['ATL·II·E', 6, 0]],
-  'FFT·I·02': [['ATL·I·MIN', 0, 0], ['ATL·II·E', 2, 0], ['PLT·05·ESS·C', 4, 0], ['ATL·II·E', 4, 0], ['PLT·05·ESS·C', 8, 0], ['ATL·II·E', 8, 0]],
+  'FFT·I·01': [['ATL·I·VEK', 0, 0], ['prod-trousse-mnd', 0, 0], ['sv-plt-50-ret-r-c', 3, 0], ['ATL·II·E', 6, 0]],
+  'FFT·I·02': [['ATL·I·VEK', 0, 0], ['ATL·II·VEN·E', 6, 0], ['ATL·II·VEN·E', 12, 0], ['ATL·II·VEN·E', 18, 0]],
   'PLT·40·CUR': [['PLT·40·M', 0, 0], ['PLT·40·M', 3, 0], ['PLT·40·M', 6, 0]],
   'PLT·60·PC·M': [['PLT·40·M', 0, 0], ['PLT·10·M', 2, 0], ['PLT·20·C', 4, 0]],
   'PLT·60·CL·C': [['ATL·III·COU·C', 0, 0], ['ATL·III·LUM·C', 0, 0]],
@@ -161,7 +161,8 @@ const balayage = function* (): Generator<EtatRubis> {
 
 let rendus = 0; let devisVus = 0; const defauts: string[] = [];
 const note = (quoi: string, etat: EtatRubis) => { if (defauts.length < 8) defauts.push(`${quoi} · ${JSON.stringify(etat).slice(0, 220)}`); };
-const INTERDITS = /extension|faux cheveux|\bsalon\b/i;
+/* « VÈKPÈ™ Extensions » est le nom que Yéman a donné à sa fiche (30 décembre 2026) : lui seul passe. */
+const INTERDITS = /(?<!VÈKPÈ™ )extension|faux cheveux|\bsalon\b/i;
 const chainesDe = (x: unknown, vues: string[] = []): string[] => {
   if (typeof x === 'string') vues.push(x);
   else if (Array.isArray(x)) x.forEach((y) => chainesDe(y, vues));
@@ -969,11 +970,58 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
   dit('7a18 aucun mot interdit dans un devis fait à la main', [], chainesDe({ doc: fm.doc, messageDevis: fm.messageDevis, propositions: fm.propositions.map((p) => p.lignes.map((l) => [l.nom, l.clair, l.dit])) }).filter((m) => INTERDITS.test(m)));
 }
 
+/* ══ 7 bis · LE DEVIS D'UNE CRÉATION (Yéman, 30 décembre 2026) ══════════
+   Essentiel : VÈKPÈ™ seul. Confort : VÈKPÈ™ × GBÈJÍ™. Signature : le Confort
+   et plus. 150 locks mi-longues : 180 000, 243 000 et 306 000 F. */
+{
+  const L = { ...L0 } as Record<string, any>;
+  const PRIX: Record<string, number> = { 'ATL·I·VEK': 180000, 'ATL·I·EXT': 210000, 'ATL·II·VEN·E': 26000, 'sv-gbeji-sublimation': 15000, 'PLT·10·M': 25000, 'OPT·TIG·M': 1361 };
+  for (const [k, x] of Object.entries(PRIX)) L[k] = { ...L[k], p: [x, x, x] };
+  const DC = donnees(L as typeof L0);
+  const etat: EtatRubis = { client: 'c-k', bilan: 0, locks: 150, longueur: 1, temps: 2, rep: { f1_deja: 'Jamais' } };
+  const f = faitsDe(etat, DC);
+  const [ess, conf, sig] = f.propositions;
+  dit('10a1 Essentiel, Confort, Signature : 180 000, 243 000, 306 000', [['Essentiel', 180000], ['Confort', 243000], ['Signature', 306000]], f.propositions.map((p) => [p.nom, p.net]));
+  dit('10a2 l Essentiel est la création seule', ['ATL·I·VEK'], ess.lignes.map((l) => l.id));
+  dit('10a3 le Confort : trois entretiens à 6, 12 et 18 semaines, 26 000 barrés, 21 000 dus', [[6, 26000, 5000, 21000], [12, 26000, 5000, 21000], [18, 26000, 5000, 21000]],
+    conf.lignes.filter((l) => l.id === 'ATL·II·VEN·E').map((l) => [l.w, l.brut, l.remise, l.xof]));
+  dit('10a4 la Signature : six entretiens, une sublimation offerte à 12, 24 et 36', [[6, 12, 18, 24, 30, 36], [[12, 0, 15000], [24, 0, 15000], [36, 0, 15000]]],
+    [sig.lignes.filter((l) => l.id === 'ATL·II·VEN·E').map((l) => l.w), sig.lignes.filter((l) => l.id === 'sv-gbeji-sublimation').map((l) => [l.w, l.xof, l.brut])]);
+  dit('10a5 … ou le soin hydratant, à son choix, au même total', [306000, 3, 0], (() => { const g = faitsDe({ ...etat, soinOffert: 'PLT·10·M' }, DC).propositions[2]; return [g.net, g.lignes.filter((l) => l.id === 'PLT·10·M' && l.xof === 0).length, g.lignes.filter((l) => l.id === 'sv-gbeji-sublimation').length]; })());
+  dit('10a6 la création garde son prix partout', [undefined, undefined, undefined], f.propositions.map((p) => p.lignes.find((l) => l.id === 'ATL·I·VEK')?.remise));
+  dit('10a7 le Confort est conseillé', 'Confort', f.propositions[f.conseillee].nom);
+  const v = rend(etat, DC) as any;
+  dit('10b1 la carte barre le prix normal et dit ce qu elle économise', [['', ''], ['258 000 F', 'Économiser 15 000 F'], ['381 000 F', 'Économiser 75 000 F']], v.marches.map((m: any) => [m.normal, m.economie].map((t: string) => t.replace(/\u00A0/g, ' '))));
+  dit('10b2 trois entretiens se lisent en une ligne', [['GBÈJÍ™ Essentiel × 3', '63 000', '78 000', '− 20 %']], v.marches[1].groupes.flatMap((g: any) => g.lignes).filter((l: any) => /GBÈJÍ/.test(l.t)).map((l: any) => [l.t, l.p, l.barre, l.etiquette].map((t: string) => t.replace(/\u00A0/g, ' '))));
+  dit('10b3 … et leurs semaines', true, /semaines 6, 12 et 18 · à régler d’avance/.test(v.marches[1].groupes.flatMap((g: any) => g.lignes).find((l: any) => /GBÈJÍ/.test(l.t)).pq));
+  dit('10b4 en ajustant, chaque venue a sa ligne', 3, (rend({ ...etat, ajuste: true }, DC) as any).marches[1].groupes.flatMap((g: any) => g.lignes).filter((l: any) => /GBÈJÍ/.test(l.t)).length);
+  dit('10b5 l offert se lit « Offert »', ['Offert'], v.marches[2].groupes.flatMap((g: any) => g.lignes).filter((l: any) => /Sublimation/.test(l.t)).map((l: any) => l.p));
+  const g10 = faitsDe({ ...etat, rem: '10 %' }, DC);
+  dit('10c1 la remise globale touche les trois, au 500 F supérieur', [162000, 219000, 275500], g10.propositions.map((p) => p.net));
+  const v10 = rend({ ...etat, rem: '10 %' }, DC) as any;
+  dit('10c2 … et l Essentiel barre alors son prix', ['180 000 F', 'Remise globale − 10 %', 'Économiser 18 000 F'], [v10.marches[0].normal, v10.marches[0].rem, v10.marches[0].economie].map((t: string) => t.replace(/\u00A0/g, ' ')));
+  dit('10c3 60 % : refusé sans la direction, accordé avec elle', [180000, 72000], [faitsDe({ ...etat, rem: '60 %' }, DC).propositions[0].net, faitsDe({ ...etat, rem: '60 %' }, DC, contexte({ direction: true })).propositions[0].net]);
+  dit('10c4 jamais plus que le total', 0, faitsDe({ ...etat, rem: '150 %' }, DC, contexte({ direction: true })).propositions[0].net);
+  const t = faitsDe({ ...etat, rep: { f1_deja: 'Jamais', f1_apporte: 'La Maison les crée', f1_tige_taille: 'Mi-long', f1_tiges: 150 } }, DC);
+  dit('10d1 avec des tiges, les trois portent VÈKPÈ™ Extensions, et leurs tiges en plus, sans petite monnaie', [['ATL·I·EXT', 204500], ['ATL·I·EXT', 204500], ['ATL·I·EXT', 204500]],
+    t.propositions.map((p) => [p.lignes[0].id, p.lignes.find((l) => l.id === 'OPT·TIG·M')?.xof]));
+  const cible = (cle: string) => { const x = ficheDeLaCle(cle, fichesInventees); return x ? { serviceId: x.id, nom: x.name } : undefined; };
+  const piece = lignesDuDevis(sig, { cible, id: () => 'l' });
+  dit('10e1 la pièce tombe au franc : le brut, la remise à côté', 306000, piece.reduce((s, l) => s + l.qty * l.unitXof - (l.discountXof ?? 0), 0));
+  dit('10e2 … chaque entretien à sa semaine, relié à sa fiche', [6, 12, 18, 24, 30, 36], piece.filter((l) => l.serviceId === cible('ATL·II·VEN·E')?.serviceId).map((l) => l.semaine));
+  dit('10e3 … le soin offert le dit', true, piece.filter((l) => l.unitXof === 15000).every((l) => l.discountXof === 15000 && /offert$/.test(l.enClair ?? '') && !/remise offert/.test(l.enClair ?? '')));
+  const offre = offreDeRubis(f, { cible, jour: '2026-12-30', places: [] })!;
+  dit('10e4 son téléphone : trois lignes pour la Signature', 3, offre.modeles[2].contenu?.length);
+  dit('10e5 … dites en une fois', true, /× 6 · semaines 6, 12, 18, 24, 30 et 36 · remise − 20.%$/.test(offre.modeles[2].contenu?.[1] ?? '') && /× 3 · semaines 12, 24 et 36 · offert$/.test(offre.modeles[2].contenu?.[2] ?? ''));
+  dit('10f1 rien ne promet la maturité, ni petite monnaie', [], chainesDe({ v, doc: f.doc }).filter((m) => /maturité des locks|jusqu’à maturité/i.test(m)));
+  dit('10f2 aucun mot interdit', [], chainesDe({ d: f.doc, m: f.messageDevis, p: f.propositions, t: t.propositions, td: t.doc, r: v.docProps }).filter((m) => INTERDITS.test(m)));
+}
+
 /* ══ 8 · RÉPARER OU RECOMMENCER (23 décembre 2026) ══════════════════════
    Des locks nées ailleurs, un tracé à refaire, plus de volume : quatre voies
    à comparer, chacune son geste, le même lavage et la même reprise. */
 {
-  const PRIX: Record<string, number> = { 'PLT·05·ESS·C': 10000, 'ATL·II·L': 25000, 'sv-finfin-legere': 20000, 'ATL·IV·GBE·C': 60000, 'ATL·IV·GBP·C': 90000, 'ATL·I·MED': 105000, 'PLT·45·STD': 30000 };
+  const PRIX: Record<string, number> = { 'PLT·05·ESS·C': 10000, 'ATL·II·L': 25000, 'sv-finfin-legere': 20000, 'ATL·IV·GBE·C': 60000, 'ATL·IV·GBP·C': 90000, 'ATL·I·VEK': 105000, 'ATL·I·EXT': 105000, 'PLT·45·STD': 30000 };
   const L = { ...L0 } as Record<string, any>;
   for (const [k, x] of Object.entries(PRIX)) L[k] = { ...L[k], p: [x, x, x] };
   const DV = donnees(L as typeof L0);
@@ -989,13 +1037,13 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
   dit('8a1 quatre voies, dans l ordre, sans rien toucher', ['Réparation douce', 'Réparation complète', 'Reconstruction intensive', 'Nouveau départ'], f.propositions.map((p) => p.nom));
   dit('8a2 les trois réparations : le geste, plus le même lavage et la même reprise', [70000, 110000, 140000], f.propositions.slice(0, 3).map((p) => p.total));
   dit('8a3 un défaisage ne se répare jamais : il n est que dans le nouveau départ', [false, false, false, true], [0, 1, 2, 3].map((i) => !!ids(i)?.includes('PLT·45·STD')));
-  dit('8a4 la création suit les locks voulues (100, Médium), et le dit', [true, '100 locks'], [!!ids(3)?.includes('ATL·I·MED'), v.marches[3].groupes.flatMap((g: any) => g.lignes).map((l: any) => `${l.t} ${l.pq}`).join(' ').match(/100 locks/)?.[0]]);
+  dit('8a4 la création suit les locks voulues (100, Médium), et le dit', [true, '100 locks'], [!!ids(3)?.includes('ATL·I·VEK'), v.marches[3].groupes.flatMap((g: any) => g.lignes).map((l: any) => `${l.t} ${l.pq}`).join(' ').match(/100 locks/)?.[0]]);
   dit('8a5 un autre tracé, plus de volume : le nouveau départ est conseillé', 3, f.conseillee);
   dit('8a6 sans tracé ni volume à changer : les réparations seules, jamais le nouveau départ', ['Réparation douce', 'Réparation complète', 'Reconstruction intensive'],
     faitsDe({ ...scene, choix: 0, rep: { ...rep, lavage_maison: undefined, f4_souhaits: ['Garder ses locks'], f4_trace_actuel: 'Net', f4_trace: undefined, f4_cible: undefined } }, DV).propositions.map((p) => p.nom));
   dit('8a7 « Aucune » rend la consultation d avant', ['Essentiel'], faitsDe({ ...scene, choix: 0, rep: { ...rep, f4_voies: ['Aucune'], f4_protocole: 'Légère' } }, DV).propositions.slice(0, 1).map((p) => p.nom));
-  dit('8a14 défaire un jour, créer un autre : le lavage avec le défaisage, la reprise avec la création', [['PLT·45·STD', 0], ['PLT·05·ESS·C', 0], ['ATL·I·MED', 1], ['ATL·II·L', 1]],
-    f.propositions[3].lignes.map((l) => [l.id, l.w] as [string, number]).sort((a, b) => a[1] - b[1] || (a[0] === 'PLT·45·STD' || a[0] === 'ATL·I·MED' ? -1 : 1)));
+  dit('8a14 défaire un jour, créer un autre : le lavage avec le défaisage, la reprise avec la création', [['PLT·45·STD', 0], ['PLT·05·ESS·C', 0], ['ATL·I·VEK', 1], ['ATL·II·L', 1]],
+    f.propositions[3].lignes.map((l) => [l.id, l.w] as [string, number]).sort((a, b) => a[1] - b[1] || (a[0] === 'PLT·45·STD' || a[0] === 'ATL·I·VEK' ? -1 : 1)));
   {
     const ls = lignesDuDevis(f.propositions[3], { cible, id: () => 'l' });
     dit('8a15 … la place choisie est celle du défaisage seul, la création dite « un autre jour »', [false, true, 1], [
@@ -1006,7 +1054,7 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     dit('8a17 … sans défaisage, la création reste le jour même', true, faitsDe({ ...scene, bilan: 0, locks: 100, choix: 0, rep: { f1_deja: 'Jamais' } }, DV).propositions.every((p) => p.lignes.filter((l) => /ATL·I·|FFT·I·/.test(l.id)).every((l) => l.w === 0)));
     dit('8a18 nulle part « dans 1 semaines »', [], chainesDe({ v: rend(scene, DV), f }).filter((m) => /1 semaines\b/.test(m) && !/1[0-9] semaines/.test(m)).slice(0, 3));
   }
-  const reduit = faitsDe({ ...scene, prixO: { 'ATL·I·MED': 100000 } }, DV);
+  const reduit = faitsDe({ ...scene, prixO: { 'ATL·I·VEK': 100000 } }, DV);
   dit('8a8 un prix convenu pour elle seule baisse sa voie, pas les autres', [70000, 110000, 140000, f.propositions[3].total - 5000], reduit.propositions.map((p) => p.total));
   dit('8a9 le bilan de réparation : où, vu, fait', [
     'Arrière : des résidus dans les locks. Locks défaites, puis shampoing, avant la création.',
@@ -1021,7 +1069,7 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
   dit('8a10 son téléphone reçoit les quatre voies et trois places', [4, 3], [(offre as any)?.propositions?.length ?? (offre as any)?.modeles?.length, (offre as any)?.places?.length]);
   /* Elle change d'avis : venue réparer, elle recommence, puis revient. */
   {
-    let etat: EtatRubis = { ...scene, temps: 1, issue: null, choix: null, date: null, bloc: 1, prixO: { 'ATL·I·MED': 100000 } };
+    let etat: EtatRubis = { ...scene, temps: 1, issue: null, choix: null, date: null, bloc: 1, prixO: { 'ATL·I·VEK': 100000 } };
     const ctxP = contexte({ pose: (m) => { etat = { ...etat, ...m } as EtatRubis; } });
     const touche = (debut: string) => { const ch = (rend(etat, DV, ctxP) as any).champs.flatMap((c: any) => c.options).find((o: any) => o.t === debut); ch.on(); };
     dit('8b1 « Comparer » est suggéré, et dit pourquoi', ['Suggéré', 'Tracé à refaire · Plus de volume · Tailles inégales · Greffes à reprendre'], (() => { const c = (rend(etat, DV, ctxP) as any).champs.find((x: any) => x.label === 'Le chemin'); return [c.tag, c.note]; })());
@@ -1032,7 +1080,7 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
     const g = faitsDe({ ...etat, temps: 2 }, DV);
     dit('8b3 « Recommencer » : la Création, 100 locks, le prix convenu gardé', [0, 100, 78, 'Réparation, puis Nouveau projet'], [etat.bilan, etat.locks, (etat.rep as any).f4_passage, g.court]);
     const l0 = g.propositions[0].lignes;
-    dit('8b4 … son devis défait puis crée, sans réparation', [30000, 100000, false], [l0.find((l) => l.id === 'PLT·45·STD')?.xof, l0.find((l) => l.id === 'ATL·I·MED')?.xof, g.propositions.some((p) => p.lignes.some((l) => LIGNES_DE_RUBIS[l.id]?.[0] === 'Réparation'))]);
+    dit('8b4 … son devis défait puis crée, sans réparation', [30000, 100000, false], [l0.find((l) => l.id === 'PLT·45·STD')?.xof, l0.find((l) => l.id === 'ATL·I·VEK')?.xof, g.propositions.some((p) => p.lignes.some((l) => LIGNES_DE_RUBIS[l.id]?.[0] === 'Réparation'))]);
     dit('8b5 … son bilan suit, sans plus promettre de réparation', [6, false], [g.doc.reparation?.length, /réparer|Reprendre la greffe|Uniformiser/.test((g.doc.reparation ?? []).join(' '))]);
     {
       const prise = contexte({ consultationPrise: 9000, consultation: () => 12000 });
@@ -1098,7 +1146,7 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
       const tiges = (p: any) => p.lignes.filter((l: any) => /^OPT·(UNI|TIG·[CML]|FIX)$/.test(l.id)).map((l: any) => [l.id, l.n, l.xof, l.w]);
       dit('8f1 dans le nouveau départ seul : 100 tiges, une seule ligne, le jour de la création', [[], [], [], [['OPT·UNI', 100, 70000, 1]]], h.propositions.map(tiges));
       dit('8f2 … le total monte d autant, les réparations ne bougent pas', [0, 0, 0, 70000], h.propositions.map((p, i) => p.total - f.propositions[i].total));
-      dit('8f3 … dans l ordre : création, uniformisation, reprise', ['ATL·I·MED', 'OPT·UNI', 'ATL·II·L'], h.propositions[3].lignes.filter((l) => l.w === 1).map((l) => l.id).slice(0, 3));
+      dit('8f3 … dans l ordre : création, uniformisation, reprise', ['ATL·I·EXT', 'OPT·UNI', 'ATL·II·L'], h.propositions[3].lignes.filter((l) => l.w === 1).map((l) => l.id).slice(0, 3));
       const lus = lignesDuDevis(h.propositions[3], { cible, id: () => 'l' });
       dit('8f4 … la pièce : 100 × 700, la fixation dite offerte sur la même ligne', [[100, 700], [100, 700, true]], [lus.filter((l) => /tiges/i.test(l.label) && l.unitXof > 0).map((l) => [l.qty, l.unitXof])[0], lus.filter((l) => /fixation offerte/.test(l.enClair ?? '')).map((l) => [l.qty, l.unitXof, true])[0]]);
       dit('8f5 le nombre se change', 28000, faitsDe(apporte({ f1_tiges: 40 }, prixTige), DVT).propositions[3].lignes.find((l) => l.id === 'OPT·UNI')?.xof);
@@ -1185,7 +1233,7 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
       dit('8g4 … et « Revenir » la ramène, sans compter', [3, null, false, 100], [e2.bilan, e2.locks, !!e2.recompte, (e2.rep as any).f4_cible]);
     }
     {
-      const quatre = ['ATL·I·MED', 'PLT·45·STD', 'PLT·05·ESS·C', 'PLT·20·C', 'ATL·II·L'];
+      const quatre = ['ATL·I·VEK', 'PLT·45·STD', 'PLT·05·ESS·C', 'PLT·20·C', 'ATL·II·L'];
       dit('8g5 le compte de chaque fiche : la création sur les locks voulues, la reprise sur celles qu elle portera, le reste sur les siennes', [[100, 78, 78, 78, 78], [100, 78, 78, 78, 100], [78, 78, 78, 78, 78], [undefined, undefined, undefined, undefined, undefined]], [
         quatre.map((c) => compteDeLaFiche(c, { locks: 78, voulues: 100, portees: 0 })),
         quatre.map((c) => compteDeLaFiche(c, { locks: 100, voulues: 0, portees: 78 })),
@@ -1228,32 +1276,32 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
      et la pièce l'écrit en francs à côté du prix brut : le même franc partout. */
   {
     const xofDe = (ff: FaitsDeRubis, i: number, id: string) => ff.propositions[i].lignes.find((l) => l.id === id)?.xof ?? 0;
-    const b4 = xofDe(f, 3, 'ATL·I·MED');
+    const b4 = xofDe(f, 3, 'ATL·I·VEK');
     const auCinqCents = (x: number) => Math.ceil(x / 500 - 1e-9) * 500;
     const dir = contexte({ direction: true });
-    const moitie = faitsDe({ ...scene, remises: { 'ATL·I·MED': '50 %' } }, DV, dir);
-    const l4 = moitie.propositions[3].lignes.find((l) => l.id === 'ATL·I·MED')!;
+    const moitie = faitsDe({ ...scene, remises: { 'ATL·I·VEK': '50 %' } }, DV, dir);
+    const l4 = moitie.propositions[3].lignes.find((l) => l.id === 'ATL·I·VEK')!;
     dit('9a1 50 % sur la création, par la direction : le net au 500 F supérieur, le brut, la remise en francs, son mot',
       [auCinqCents(b4 / 2), b4, b4 - auCinqCents(b4 / 2), '− 50\u00A0%'], [l4.xof, l4.brut, l4.remise, l4.remiseDit]);
     dit('9a2 … la voie baisse d autant, les autres ne bougent pas', [f.propositions[0].total, f.propositions[1].total, f.propositions[2].total, f.propositions[3].total - (l4.remise ?? 0)],
       moitie.propositions.map((p) => p.total));
     dit('9a3 … chaque total reste la somme de ses lignes', true, moitie.propositions.every((p) => p.lignes.reduce((n, l) => n + (l.deduit ? 0 : l.xof), 0) === p.total));
-    const sansDir = faitsDe({ ...scene, remises: { 'ATL·I·MED': '50 %' } }, DV);
-    dit('9b1 50 % sans la direction : la ligne garde son prix, sans remise', [b4, undefined], [xofDe(sansDir, 3, 'ATL·I·MED'), sansDir.propositions[3].lignes.find((l) => l.id === 'ATL·I·MED')?.remise]);
+    const sansDir = faitsDe({ ...scene, remises: { 'ATL·I·VEK': '50 %' } }, DV);
+    dit('9b1 50 % sans la direction : la ligne garde son prix, sans remise', [b4, undefined], [xofDe(sansDir, 3, 'ATL·I·VEK'), sansDir.propositions[3].lignes.find((l) => l.id === 'ATL·I·VEK')?.remise]);
     dit('9b2 … et la carte dit pourquoi', true,
-      chainesDe({ v: rend({ ...scene, ajuste: true, remises: { 'ATL·I·MED': '50 %' } }, DV) }).some((m) => m.includes(`Plus de ${REMISE_SANS_LA_DIRECTION_PCT} % : la direction accorde.`)));
-    dit('9c1 10 % sans la direction : le net monte au 500 F supérieur', auCinqCents(b4 * 0.9), xofDe(faitsDe({ ...scene, remises: { 'ATL·I·MED': '10 %' } }, DV), 3, 'ATL·I·MED'));
-    const francs = faitsDe({ ...scene, remises: { 'ATL·I·MED': '5000' } }, DV).propositions[3].lignes.find((l) => l.id === 'ATL·I·MED')!;
+      chainesDe({ v: rend({ ...scene, ajuste: true, remises: { 'ATL·I·VEK': '50 %' } }, DV) }).some((m) => m.includes(`Plus de ${REMISE_SANS_LA_DIRECTION_PCT} % : la direction accorde.`)));
+    dit('9c1 10 % sans la direction : le net monte au 500 F supérieur', auCinqCents(b4 * 0.9), xofDe(faitsDe({ ...scene, remises: { 'ATL·I·VEK': '10 %' } }, DV), 3, 'ATL·I·VEK'));
+    const francs = faitsDe({ ...scene, remises: { 'ATL·I·VEK': '5000' } }, DV).propositions[3].lignes.find((l) => l.id === 'ATL·I·VEK')!;
     dit('9c2 5 000 : en francs, au franc près, dit en francs', [b4 - 5000, 5000, '− 5\u00A0000\u00A0F'], [francs.xof, francs.remise, francs.remiseDit]);
-    dit('9c3 un mot qui n est ni un nombre ni un pourcentage ne change rien', b4, xofDe(faitsDe({ ...scene, remises: { 'ATL·I·MED': 'moitié' } }, DV), 3, 'ATL·I·MED'));
+    dit('9c3 un mot qui n est ni un nombre ni un pourcentage ne change rien', b4, xofDe(faitsDe({ ...scene, remises: { 'ATL·I·VEK': 'moitié' } }, DV), 3, 'ATL·I·VEK'));
     /* La pièce : le prix brut, la remise en francs à côté, le net de l'écran au franc près. */
     const ls = lignesDuDevis(moitie.propositions[3], { cible, id: () => 'l' });
     const lp = ls.find((l) => l.discountXof)!;
-    dit('9d1 la pièce : la ligne au prix brut, sa remise en francs, dite en clair', [b4, l4.remise, true], [lp.qty * lp.unitXof, lp.discountXof, /remise − 50\u00A0%/.test(lp.enClair ?? '')]);
+    dit('9d1 la pièce : la ligne au prix brut, sa remise en francs, dite en clair', [b4, l4.remise, true], [lp.qty * lp.unitXof, lp.discountXof, /remise − 50 %/.test(lp.enClair ?? '')]);
     dit('9d2 … le total de la pièce est le net de l écran', moitie.propositions[3].net, ls.reduce((s, l) => s + ligneNetXof(l), 0));
     const offre9 = offreDeRubis(moitie, { cible, jour: AUJOURDHUI, places: PLACES.map((x) => ({ jour: x.iso, heure: x.heure })) }) as unknown as { modeles: { xof: number; contenu: string[]; lignes: { discountXof?: number }[] }[] };
     dit('9d3 … son téléphone lit le même net, la remise dite sur la ligne', [moitie.propositions[3].net, true, true],
-      [offre9.modeles[3].xof, offre9.modeles[3].contenu.some((t) => /remise − 50\u00A0%/.test(t)), offre9.modeles[3].lignes.some((l) => l.discountXof === l4.remise)]);
+      [offre9.modeles[3].xof, offre9.modeles[3].contenu.some((t) => /remise − 50 %/.test(t)), offre9.modeles[3].lignes.some((l) => l.discountXof === l4.remise)]);
     /* Elle suit la prestation : la reprise remisée l'est dans chaque voie qui la porte. */
     const rep9 = faitsDe({ ...scene, remises: { 'ATL·II·L': '10 %' } }, DV);
     dit('9e1 une remise sur la reprise suit la reprise dans chaque voie', [true, true], [
@@ -1261,8 +1309,8 @@ const pieceDe = (f: FaitsDeRubis): Invoice | null => {
       rep9.propositions.every((p, i) => { const a = f.propositions[i].lignes.find((l) => l.id === 'ATL·II·L'); const b = p.lignes.find((l) => l.id === 'ATL·II·L'); return !a || (!!b && b.xof === auCinqCents(a.xof * 0.9) && b.remise === a.xof - b.xof); })]);
     /* Le brouillon la garde, comme le prix pour elle. */
     const T9 = tetes[1] as unknown as { cle: string; locks: unknown; longueur: unknown };
-    const parti = asseoirLaCliente({ ...ETAT_INITIAL, ...scene, remises: { 'ATL·I·MED': '50 %' }, remLigne: 'ATL·I·MED' }, T9)!;
-    dit('9f1 le brouillon garde ses remises de ligne, et le champ ouvert se ferme', [{ 'ATL·I·MED': '50 %' }, {}, null], [parti.brouillons?.['c-k']?.remises, parti.remises, parti.remLigne]);
+    const parti = asseoirLaCliente({ ...ETAT_INITIAL, ...scene, remises: { 'ATL·I·VEK': '50 %' }, remLigne: 'ATL·I·VEK' }, T9)!;
+    dit('9f1 le brouillon garde ses remises de ligne, et le champ ouvert se ferme', [{ 'ATL·I·VEK': '50 %' }, {}, null], [parti.brouillons?.['c-k']?.remises, parti.remises, parti.remLigne]);
     /* L'écran et la page. */
     const lis9 = (rel: string) => readFileSync(rel, 'utf8').replace(/\r\n/g, '\n');
     dit('9g1 la carte porte le bouton « Remise » et son champ ; la page dit à Rubis si c est la direction', [true, true, true, true], [

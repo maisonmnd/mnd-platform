@@ -2032,7 +2032,10 @@ export type RdvInitial = Partial<Pick<Appointment, 'clientId' | 'serviceIds' | '
       choisit le jour. Plus aucun rendez-vous posé d'office à 09:00. */
   & Partial<Pick<Appointment, 'devisId' | 'discountPct' | 'discountXof'>>
   /** UNE VENUE D'APRÈS (Rubis, lot 3b) : la semaine N du devis `devisId`. */
-  & Partial<Pick<Appointment, 'semaineDuDevis'>>;
+  & Partial<Pick<Appointment, 'semaineDuDevis'>>
+  /** LE PRIX DU DEVIS (30 décembre 2026) : le prix plein de chaque soin et sa
+      remise de ligne, tels qu'elle les a acceptés (`prixDuDevisAuCarnet`). */
+  & Partial<Pick<Appointment, 'remisesLignes'>> & { prixDuDevis?: Record<string, number> };
 
 const RDV_STATUSES: Appointment['status'][] = ['en attente', 'confirmé', 'honoré', 'annulé'];
 const NOMS_DES_JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -2211,7 +2214,7 @@ function RdvModalCorps({
      reposent à chaque rendu selon la date (`remisesL`, plus bas). Celle d'un
      geste sans remise (le Rituel Sówà™, 4 novembre 2026) ne revient pas. */
   const [remisesALaMain, setRemisesL] = useState<({ pct?: number; xof?: number } | null)[]>(
-    () => (!appt ? [] : rdvFige ? (appt.remisesLignes ?? [])
+    () => (!appt ? (initial?.remisesLignes ?? []) : rdvFige ? (appt.remisesLignes ?? [])
       : remisesHorsDuGesteSansRemise(remisesDeLaMainDuRdv(appt, offresDeLaMaison), appt.serviceIds, (id) => gesteSansRemise(byId.get(id)))),
   );
   /* « Ne pas l'appliquer » : le comptoir garde la main, et son choix tient. */
@@ -2679,8 +2682,12 @@ function RdvModalCorps({
   /* LE CONTEXTE TARIFAIRE DE CE QUI EST À L'ÉCRAN — 9 octobre 2026. La
      fenêtre passe par la même définition que le Carnet et la caisse
      (`tarifsDuRituel`), avec SA longueur, celle du sélecteur. */
+  /* La séance d'un devis garde les prix du devis : pour cette tête, ce sont ses prix convenus (30 décembre 2026). */
+  const clientDuTarif = !appt && initial?.prixDuDevis && rdvClient && rdvClient.id === initial.clientId
+    ? { ...rdvClient, prixFixes: { ...rdvClient.prixFixes, ...initial.prixDuDevis } }
+    : rdvClient;
   const tarifs = tarifsDuRituel({ serviceIds, longueur }, {
-    client: rdvClient, bands, sets, cats, byId, tousServices: services, produits: produitsGamme,
+    client: clientDuTarif, bands, sets, cats, byId, tousServices: services, produits: produitsGamme,
   });
   const pricing = tarifs.pricing;
 

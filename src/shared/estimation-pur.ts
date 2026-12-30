@@ -34,6 +34,7 @@ export type PrestationBrute = {
   hidePrice?: boolean;
   prixParLongueur?: Partial<Record<string, number>>;
   tarifLockParLongueur?: Partial<Record<string, number>>;
+  arrondi500?: boolean;
   auDelaDesLocks?: { seuil: number; tarifParLongueur: Partial<Record<string, number>> };
   ratePerLock?: number;
   tarifMode?: string;
@@ -77,7 +78,8 @@ function prixAuLock(sv: PrestationBrute, locks: number, longueur: (typeof LONGUE
   if (!t) return undefined;
   const fin = longueur ? sv.auDelaDesLocks?.tarifParLongueur?.[longueur] : undefined;
   const seuil = sv.auDelaDesLocks?.seuil ?? 0;
-  const brut = positif(fin) && seuil > 0 && locks > seuil ? seuil * t + (locks - seuil) * fin : locks * t;
+  const exact = positif(fin) && seuil > 0 && locks > seuil ? seuil * t + (locks - seuil) * fin : locks * t;
+  const brut = sv.arrondi500 ? Math.ceil(exact / 500) * 500 : exact;
   const plancher = longueur ? sv.prixParLongueur?.[longueur] : undefined;
   return Math.max(brut, positif(plancher) ? plancher : 0);
 }

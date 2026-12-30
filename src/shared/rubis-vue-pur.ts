@@ -28,7 +28,7 @@
  *   d'abord sur la séance, puis chaque venue règle ce qu'on y fait ;
  * - côté cliente : jamais « extensions », toujours « cheveux naturels ».
  */
-import { PRIX_PAR_TIGE } from './rubis-catalogue-pur';
+import { CREATION_AVEC_TIGES_DE_RUBIS, CREATION_DE_RUBIS, ENTRETIEN_DE_RUBIS, PRIX_PAR_TIGE } from './rubis-catalogue-pur';
 
 /** L'état d'une consultation : ce que l'équipe a touché. Il se garde tel quel. */
 export type EtatRubis = Record<string, any>;
@@ -130,11 +130,15 @@ export type ContexteRubis = {
     paquet de cheveux naturels porte 75 locks (L27). */
 export const CIBLES_DE_RUBIS = { confort: 1.4, signature: 1.75 } as const;
 export const REMISE_SANS_LA_DIRECTION_PCT = 49;
+/** Les entretiens réglés d'avance avec une création : − 20 % sur eux seuls (Yéman, 30 décembre 2026). */
+export const REMISE_D_AVANCE_PCT = 20;
+/** Le soin offert de la Signature d'une création, au choix. */
+export const SOINS_OFFERTS: readonly [string, string][] = [['sv-gbeji-sublimation', 'Sublimation'], ['PLT·10·M', 'Soin hydratant']];
 /** L'acompte de Rubis quand rien n'est posé : 30 % de ce qui reste dû. Le taux d'un devis se change à l'écran (`S.acomptePct`). */
 export const ACOMPTE_PAR_DEFAUT_PCT = 30;
 export const LOCKS_PAR_PAQUET = 75;
 
-export const ETAT_INITIAL: EtatRubis = { temps: 0, client: null, jour: null, recherche: '', bilan: null, bloc: 0, locks: null, longueur: null, recompte: false, rep: {}, dernier: null, horizon: null, env: null, ajuste: false, edits: {}, issue: null, choix: null, motif: null, date: null, onglet: 0, module: 0, exp: null, nomN: '', telN: '', homN: false, loin: 0, rem: '', prixO: {}, prixM: {}, prevoirRetires: [], brouillons: {} };
+export const ETAT_INITIAL: EtatRubis = { temps: 0, client: null, jour: null, recherche: '', bilan: null, bloc: 0, locks: null, longueur: null, recompte: false, rep: {}, dernier: null, horizon: null, env: null, ajuste: false, edits: {}, issue: null, choix: null, motif: null, date: null, onglet: 0, module: 0, exp: null, nomN: '', telN: '', homN: false, loin: 0, rem: '', soinOffert: null, prixO: {}, prixM: {}, prevoirRetires: [], brouillons: {} };
 
 
 
@@ -146,9 +150,9 @@ export function asseoirLaCliente(S: EtatRubis, c: { cle: string | number; locks?
   if (S.client === c.cle) return null;
   const RAZ = { issue: null, choix: null, date: null, motif: null, envoye: false };
   const br = Object.assign({}, S.brouillons || {});
-  if (S.client != null && S.bilan != null) br[S.client] = { locks: S.locks, longueur: S.longueur, bilan: S.bilan, rep: S.rep || {}, recompte: S.recompte, bloc: S.bloc, exp: S.exp, rem: S.rem, prixO: S.prixO, remises: S.remises, prevoirRetires: Array.isArray(S.prevoirRetires) && S.prevoirRetires.length ? S.prevoirRetires : undefined };
+  if (S.client != null && S.bilan != null) br[S.client] = { locks: S.locks, longueur: S.longueur, bilan: S.bilan, rep: S.rep || {}, recompte: S.recompte, bloc: S.bloc, exp: S.exp, rem: S.rem, ...(S.soinOffert ? { soinOffert: S.soinOffert } : {}), prixO: S.prixO, remises: S.remises, prevoirRetires: Array.isArray(S.prevoirRetires) && S.prevoirRetires.length ? S.prevoirRetires : undefined };
   const b = br[c.cle as string]; delete br[c.cle as string];
-  return Object.assign({}, RAZ, { client: c.cle, locks: c.locks, longueur: c.longueur, bilan: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: null, temps: 0, exp: null, loin: 0, rem: '', prixO: {}, remises: {}, remLigne: null, prevoirRetires: [] }, b || {}, { brouillons: br });
+  return Object.assign({}, RAZ, { client: c.cle, locks: c.locks, longueur: c.longueur, bilan: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: null, temps: 0, exp: null, loin: 0, rem: '', soinOffert: null, prixO: {}, remises: {}, remLigne: null, prevoirRetires: [] }, b || {}, { brouillons: br });
 }
 
 export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any {
@@ -276,15 +280,16 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const echelle = voies.length >= 2;
     const depart = echelle && has(voies, 'Nouveau départ');
     const locksVoulues = Math.max(0, Math.round(R.f4_cible) || 0) || locks;
-    const creationVoulue = ['ATL·I·JUM', 'ATL·I·MED', 'ATL·I·MIN', 'ATL·I·MIC', 'ATL·I·NAN', 'ATL·I·PIC'][Math.min(5, Math.max(0, CAL.findIndex((b) => Math.min(locksVoulues, 650) <= b[1])))];
+    /* Les tiges : une par lock voulue, sauf si on dit autrement. Avec elles, la création est VÈKPÈ™ Extensions ; sans, VÈKPÈ™
+       (Yéman, 30 décembre 2026). La taille ne choisit plus la fiche : elle donne le nombre de locks et la durée. */
+    const desTiges = R.f1_apporte === 'Elle les apporte' || R.f1_apporte === 'La Maison les crée';
+    const creationVoulue = desTiges && LG[CREATION_AVEC_TIGES_DE_RUBIS] ? CREATION_AVEC_TIGES_DE_RUBIS : CREATION_DE_RUBIS;
     if (echelle) { sug('f4_reprise', 'Signature'); sug('lavage_maison', 'Essentiel'); }
     if (depart) sug('f4_defaisage', locks <= 150 ? 'Essentiel' : 'Intégral');
     /* Les cheveux naturels : « Plus longues » les ouvre. Un paquet fait 75 locks ; moins d'un paquet, un forfait à prix fixe */
     const LOT = LOCKS_PAR_PAQUET;
     const plusLongues = R.f1_longueur_voulue === 'Plus longues';
     if (plusLongues && locks) { sug('f1_nat', locks < LOT ? 'Forfait' : 'Paquet entier'); sug('f1_meches', Math.ceil(locks / LOT)); }
-    /* Les tiges : une par lock voulue, sauf si on dit autrement. */
-    const desTiges = R.f1_apporte === 'Elle les apporte' || R.f1_apporte === 'La Maison les crée';
     if (desTiges && locksVoulues) sug('f1_tiges', locksVoulues);
     if (R.f4_nat && touchees) sug('f4_meches', Math.ceil(touchees / LOT));
     /* Le rythme conseillé : six semaines, le mot du Catalogue ; quatre quand l'état le demande ; huit quand tout tient */
@@ -350,6 +355,8 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       return { id, e: o.e, k: o.e + '@' + w, nom: o.n, cl: o.cl, u, n, xof: o.ded ? 0 : u * n, ded: !!o.ded, w, g: x.g || 's', r: x.r || 'C', gr: x.gr || GRAV[x.r] || 1, p: x.p || '', src: x.src || '', th: o.th, cy: !!o.cy, inc: o.inc || null, ex: !!o.ex, pdt: o.t === 'p', st: o.st, m: (Array.isArray(o.m) ? o.m[lgi] : o.m) || 0, se: o.se || 0 };
     };
     const FIXATION_OFFERTE = 'fixation offerte';
+    /* Pas de petite monnaie (Yéman, 30 décembre 2026) : un montant monte au 500 F supérieur. */
+    const auCinqCents = (x: number) => Math.ceil(x / 500 - 1e-9) * 500;
     const cands: any[] = [];
     if (fam && pret) tous.forEach((ch: any) => {
       if (!visible(ch) || vide(R[ch.id])) return;
@@ -357,17 +364,18 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         if (d.f && d.f.indexOf(fid) < 0) return;
         if (!ok(d.s, R[ch.id])) return;
         /* Une ligne que le Catalogue ne porte plus n'est pas proposée */
-        if (!LG[d.l]) return;
+        const cle = d.l === CREATION_DE_RUBIS ? creationVoulue : d.l;
+        if (!LG[cle]) return;
         const n = d.q ? Math.max(0, Math.min(d.q === 'f1_tiges' ? 900 : 99, Math.round(R[d.q]) || 0)) : 1;
         if (!n) return;
-        const c: any = ligne(d.l, { w: d.w, g: d.g, r: d.r, p: d.p, src: ch.id, n });
+        const c: any = ligne(cle, { w: d.w, g: d.g, r: d.r, p: d.p, src: ch.id, n });
         if (d.l === 'pr-cheveux-naturels') { c.nst = n; c.qd = n + ' paquet' + (n > 1 ? 's' : ''); c.p = c.qd; }
         if (d.l === 'NAT·FOR') { c.nst = 1; c.qd = 'Forfait'; c.p = 'Forfait · moins d’un paquet'; }
         /* La tige : comptée une à une. LA FIXATION N'EST JAMAIS UNE LIGNE (Yéman, 30 décembre 2026 : « Fixation et
            uniformisation sont mélangées. La Maison les crée, elle les apporte ») : elle les apporte, on les uniformise ; la
            Maison les crée, on paie leur création. Dans les deux cas la fixation est offerte et se dit SUR la ligne payée :
            retirée ou remise avec elle, elle ne reste jamais seule. */
-        if (PRIX_PAR_TIGE.indexOf(d.l) >= 0) { c.qd = n + ' tige' + (n > 1 ? 's' : ''); c.p = (c.u ? fmt(c.u) + ' la tige' : 'Offerte') + ' · ' + FIXATION_OFFERTE; c.fix = true; }
+        if (PRIX_PAR_TIGE.indexOf(d.l) >= 0) { c.qd = n + ' tige' + (n > 1 ? 's' : ''); c.p = (c.u ? fmt(c.u) + ' la tige' : 'Offerte') + ' · ' + FIXATION_OFFERTE; c.fix = true; c.xof = auCinqCents(c.u * n); }
         c.socle = d.r === 'A' && !c.cy && (c.w === 0 || c.g === 'm') && (SOCLE.indexOf(ch.id) >= 0 || c.th === 'poux');
         if (!c.socle && c.th === 'acte') c.th = 'suite';
         cands.push(c);
@@ -391,18 +399,14 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const RET = 'sv-plt-50-ret-r-c';
     const PROT2 = ['ATL·IV·PROT', -1]; const PC3 = [['PLT·60·PC·C', -1], ['PLT·60·PC·M', -1], ['PLT·60·PC·L', -1]];
     const COMPRIS: any = {
-      'ATL·I·JUM': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1]], dit: ['La préparation', 'Le soin hydratant à la pose', 'La sortie', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
-      'ATL·I·MED': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1]], dit: ['La préparation', 'Le soin hydratant à la pose', 'La sortie signature', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
-      'ATL·I·MIN': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1], ['ATL·II·E', 6]], dit: ['La préparation', 'Le soin hydratant à la pose', 'La sortie signature', 'La Retouche à 4 semaines', 'Une reprise à 6 semaines'], prog: [[4, 'La Retouche'], [6, 'Reprise']] },
-      'ATL·I·MIC': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], ['PLT·40·M', 0], [RET, -1]], dit: ['La préparation', 'Le soin hydratant et le soin anti-casse à la pose', 'La sortie signature', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
-      'ATL·I·NAN': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], ['PLT·40·M', 0], [RET, -1], ['ATL·II·E', 6]], dit: ['La préparation', 'Le soin hydratant et le soin anti-casse à la pose', 'La sortie signature', 'La Retouche à 4 semaines', 'Une reprise à 6 semaines'], prog: [[4, 'La Retouche'], [6, 'Reprise']] },
+      'ATL·I·VEK': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1]], dit: ['La préparation', 'Le soin hydratant à la pose', 'La sortie', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
       'ATL·IV·GBE·C': { ids: [['PLT·20·C', 0], ['PLT·40·M', 0], [RET, -1], PROT2].concat(PC3), dit: ['WÈWÈ™ puis GBÌGBÌ™', 'Votre plan de soin, trois mois', 'La Retouche à 4 semaines'], prog: [[4, 'La Retouche']] },
       'ATL·IV·GBP·C': { ids: [['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1]], dit: ['Votre bilan écrit', 'Deux Retouches en 6 semaines', 'Un DÀNDÀN™ entre les séances'], prog: [[3, 'La Retouche'], [6, 'La Retouche']] },
       'ATL·IV·ALA·C': { ids: [['PLT·40·M', 0], ['PLT·10·M', 0], ['PLT·10·L', 0], [RET, -1], ['PLT·50·STY·S', 0], PROT2].concat(PC3), dit: ['GBÌGBÌ™ et DÀNDÀN™ à chaque séance', 'Votre plan de soin, six mois', 'Deux Retouches, semaines 4 et 10', 'La coiffure de sortie'], prog: [[4, 'La Retouche'], [10, 'La Retouche']] },
       'ATL·II·E': { ids: [], dit: ['La coiffure de sortie'], prog: [] },
       'ATL·II·L': { ids: [], dit: ['La coiffure de sortie'], prog: [] },
     };
-    COMPRIS['ATL·I·PIC'] = COMPRIS['ATL·I·NAN'];
+    COMPRIS['ATL·I·EXT'] = COMPRIS['ATL·I·VEK'];
     const RIEN_COMPRIS: any = { ids: [], dit: [], prog: [] };
     const cps = acte && COMPRIS[acte.id] ? COMPRIS[acte.id] : RIEN_COMPRIS;
     /* LE DÉTOX EST EN PLUS (Yéman, 23 décembre 2026) : « le shampoing WÈWÈ détox n'est pas inclus, il est en addition ». Chaque
@@ -438,6 +442,9 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       if (hz === 'venue' && c.w > 0) return null;
       if (c.th === 'couleur' && has(R.f2_sensibilites, 'Colorants')) return null;
       if (ls.some((l: any) => (l.id === c.id && l.w === c.w) || remplace(l.id).indexOf(c.id) >= 0)) return null;
+      /* Une venue d'entretien porte déjà son shampoing et sa reprise ; un soin offert ne se remplace ni ne se double. */
+      if (['Reprise', 'Lavage'].indexOf(c.e) >= 0 && ls.some((l: any) => l.e === 'Entretien' && l.w === c.w)) return null;
+      if (ls.some((l: any) => l.offert && l.w === c.w && l.e === c.e)) return null;
       const pg = progDe(ls);
       if (pg && venSlots.indexOf(c.e) >= 0) return null;
       /* Un soin « par trimestre » est déjà dans l'abonnement */
@@ -531,6 +538,8 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const tA = tot(A);
     const tol = Math.max(0.08 * tA, 5000);
     let M: any[][] = [[], [], [], []];
+    const deLaCreation = !echelle && fid === 'f1' && pret && !!LG[ENTRETIEN_DE_RUBIS] && A.some((l) => l.e === 'Création');
+    const soinOffert = SOINS_OFFERTS.some((x) => x[0] === S.soinOffert && LG[x[0]]) ? S.soinOffert : SOINS_OFFERTS[0][0];
     const tousForts = (ls: any) => forts.every((b) => repond(ls, b));
     /* LES VOIES : chacune son geste, puis le même lavage et la même reprise. Ce que le geste comprend ne se repaie pas. */
     const VOIES: any[] = [
@@ -556,6 +565,22 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         };
         return gestes.concat(A.filter((l) => !estLaVoie(l) && (DES_TIGES.indexOf(l.e) < 0 || gestes.some((g: any) => g.e === 'Création')) && l.e !== 'Défaisage' && !comprisDans(gestes, l)).map(auVoulu));
       });
+    } else if (deLaCreation) {
+      /* LES TROIS PROPOSITIONS D'UNE CRÉATION (Yéman, 30 décembre 2026) : « Essentiel c'est du VÈKPÈ seul, Confort c'est
+         VÈKPÈ × GBÈJÍ », la Signature est le Confort et plus : six entretiens, et un soin offert un entretien sur deux. La
+         création garde son prix ; seuls les entretiens, réglés d'avance, portent − 20 %. La Sur mesure se compose au-dessus. */
+      const entretien = (w: number) => {
+        const l = ligne(ENTRETIEN_DE_RUBIS, { w, g: 's', r: 'B', p: 'Shampoing et reprise', src: 'f1_taille' });
+        const xof = auCinqCents(l.u * (1 - REMISE_D_AVANCE_PCT / 100));
+        return Object.assign(l, { inc: null, av: true, brut: l.u, xof, rl: l.u - xof, remDit: '− ' + REMISE_D_AVANCE_PCT + '\u00A0%' });
+      };
+      const soin = (w: number) => {
+        const l = ligne(soinOffert, { w, g: 's', r: 'C', p: 'Un entretien sur deux', src: 'f1_taille' });
+        return Object.assign(l, { offert: true, brut: l.u, xof: 0, rl: l.u, remDit: 'offert' });
+      };
+      const B = A.concat([6, 12, 18].map(entretien));
+      const C = B.concat([24, 30, 36].map(entretien), LG[soinOffert] ? [12, 24, 36].map(soin) : []);
+      M = [A, B, C, compose(C, tot(C) * 1.2, 0, true)];
     } else if (fam && pret && A.some((l) => !l.pdt)) {
       let B = compose(A, tA * CIBLES_DE_RUBIS.confort, tol);
       if (tot(B) <= tA) { const c = appels.filter((x) => peut(A, x)).sort((x, y) => coutDe(A, x) - coutDe(A, y))[0]; if (c) B = apres(A, c); }
@@ -623,11 +648,13 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const avecLaRemise = (l: any) => {
       const r = litLaRemise(remises[l.id]);
       if (!r || l.ded || !(l.xof > 0)) return l;
-      const brut = l.xof; const base = l.ven ? l.u : brut;
+      /* Un entretien réglé d'avance a déjà ses − 20 % : la remise tapée s'y ajoute, le brut reste le prix du Catalogue. */
+      const brut = l.brut ?? l.xof; const avant = l.rl || 0; const base = l.ven ? l.u : l.xof;
       if (tropPourLaLigne(base, r)) return Object.assign({}, l, { remNon: TROP_LIGNE });
-      const rl = l.ven ? l.n * remiseSur(l.u, r) : remiseSur(brut, r);
-      if (!(rl > 0)) return l;
-      return Object.assign({}, l, { brut, rl, xof: brut - rl, remDit: r.pct ? '− ' + String(r.v).replace('.', ',') + '\u00A0%' : '− ' + fmt(l.ven ? rl / l.n : rl) + (l.ven ? ' la venue' : '') });
+      const sienne = l.ven ? l.n * remiseSur(l.u, r) : remiseSur(l.xof, r); const rl = avant + sienne;
+      if (!(sienne > 0)) return l;
+      if (avant && !ctx.direction && rl > Math.floor((brut * REMISE_SANS_LA_DIRECTION_PCT) / 100)) return Object.assign({}, l, { remNon: TROP_LIGNE });
+      return Object.assign({}, l, { brut, rl, xof: brut - rl, remDit: (avant ? l.remDit + ' puis ' : '') + (r.pct ? '− ' + String(r.v).replace('.', ',') + '\u00A0%' : '− ' + fmt(l.ven ? sienne / l.n : sienne) + (l.ven ? ' la venue' : '')) });
     };
     const P: any[][] = P0.map((ls) => dansLOrdre(!ouvreParUnDefaisage(ls) ? ls : ls.map((l: any) => (
       l.ded || l.g === 'm' || (l.w === 0 && ['Défaisage', 'Lavage', 'Détox', 'Détox et hydratation'].indexOf(l.e) >= 0) ? l
@@ -647,8 +674,8 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const TROP = `Plus de ${REMISE_SANS_LA_DIRECTION_PCT} % : la direction accorde.`;
     let rem: any = null; let remNon = '';
     if (remNum) {
-      const v = Number(remNum[1].replace(',', '.')); const enPct = remNum[2] ? remNum[2] === '%' : v <= 100;
-      if (v > 0 && (enPct ? v > REMISE_SANS_LA_DIRECTION_PCT : dist.length > 0 && v > Math.floor((T[dist[0]] * REMISE_SANS_LA_DIRECTION_PCT) / 100))) remNon = TROP;
+      const enPct = remNum[2] ? remNum[2] === '%' : Number(remNum[1].replace(',', '.')) <= 100; const lu100 = Number(remNum[1].replace(',', '.')); const v = enPct ? Math.min(100, lu100) : lu100;
+      if (!ctx.direction && v > 0 && (enPct ? v > REMISE_SANS_LA_DIRECTION_PCT : dist.length > 0 && v > Math.floor((T[dist[0]] * REMISE_SANS_LA_DIRECTION_PCT) / 100))) remNon = TROP;
       else if (v > 0) rem = enPct ? { pct: v, nom: 'Remise · ' + String(v).replace('.', ',') + ' %' } : { xof: Math.round(v), nom: 'Remise' };
     } else if (nettoie(remTxt).length >= 6) {
       /* Un code tapé : le Trône dit s'il existe, à qui il est, et s'il court encore */
@@ -666,7 +693,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       if (surMesureMain && iSM >= 0) return dist.filter((i) => i !== SM).slice(0, Math.max(1, nEnv - 1)).map((i) => dist.indexOf(i)).concat([iSM]);
       return nEnv === 2 && dist.length >= 3 ? [0, 2] : dist.slice(0, nEnv).map((x, j) => j);
     })();
-    const E = rangs.map((r, j) => ({ i: dist[r], j, r, nom: echelle ? VOIES[dist[r]][0] : dist[r] === SM ? NOMS[SM] : NOMS[r], ls: P[dist[r]], t: T[dist[r]], rem: remiseDe(T[dist[r]]), net: T[dist[r]] - remiseDe(T[dist[r]]) }));
+    const E = rangs.map((r, j) => ({ i: dist[r], j, r, nom: echelle ? VOIES[dist[r]][0] : dist[r] === SM ? NOMS[SM] : NOMS[r], ls: P[dist[r]], t: T[dist[r]], brut: P[dist[r]].reduce((s: any, l: any) => s + (l.rl ? l.brut : l.xof), 0), rem: remiseDe(T[dist[r]]), net: T[dist[r]] - remiseDe(T[dist[r]]) }));
     const repondTout = (ls: any) => forts.every((b) => repond(ls, b));
     let cons = -1;
     if (E.length && echelle) {
@@ -674,6 +701,9 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       const iVoie = depart && aRefaire ? 3 : Math.min(pi, 2);
       const vue = E.find((p) => p.i === iVoie);
       cons = vue ? vue.j : E.length - 1;
+    } else if (E.length && deLaCreation) {
+      /* Une création : le Confort, VÈKPÈ™ × GBÈJÍ™ ; envoyé à deux, celle d'après l'Essentiel. */
+      cons = (E.find((p) => p.i === 1) || E.filter((p) => p.i !== SM).slice(-1)[0]).j;
     } else if (E.length) {
       const pool = E.filter((p) => p.i !== SM);
       const juste = forts.length ? pool.find((p) => repondTout(p.ls)) : null;
@@ -736,20 +766,30 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     /* ── Dire une ligne ── */
     const semainesDe = (inc: any) => inc.map((x: any) => x[1]).filter((w: any, i: any, a: any) => a.indexOf(w) === i).length;
     const venuesDe = (inc: any) => { const r = inc.filter((x: any) => eDe(x[0]) === 'Reprise').length; return semainesDe(inc) + ' venues' + (r ? ', dont ' + r + ' reprise' + (r > 1 ? 's' : '') : ''); };
-    const prixDit = (l: any) => (l.ded ? 'Déduit' : tigeOfferte(l) ? 'Offerte' : nb(l.xof));
+    const prixDit = (l: any) => (l.ded ? 'Déduit' : l.offert ? 'Offert' : tigeOfferte(l) ? 'Offerte' : nb(l.xof));
     const tigeOfferte = (l: any) => !l.xof && DES_TIGES.indexOf(l.e) >= 0;
     const grp = (l: any) => (l.g === 'm' ? 2 : l.w > 0 ? 1 : 0);
     const GT = [hz === 'trimestre' && fam === 'racines' ? 'Les venues' : 'La séance', 'Ensuite', 'Chez vous'];
     const qDe = (l: any) => (l.qd ? ' · ' + l.qd : l.n > 1 ? ' × ' + l.n : ''); const nomDe = (l: any) => l.nom + (l.qd ? '' : qDe(l)); const bes = (l: any) => l.nst || l.n; const nomSt = (l: any, q: any) => (l.nst ? 'paquet' + (q > 1 ? 's' : '') + ' de cheveux naturels' : l.nom);
     const stockDit = (l: any) => { if (!l.pdt || typeof l.st !== 'number') return ''; const manque = Math.max(0, bes(l) - l.st); return manque ? (l.st ? l.st + ' en stock · ' : '') + manque + ' à commander' : ''; };
     /* La remise d'une ligne se dit sous elle : « 22 000 F − 50 % » ; refusée, la raison s'y lit. */
-    const remiseDite = (l: any) => (l.rl ? fmt(l.brut) + ' ' + l.remDit : l.remNon || '');
-    const sousDe = (l: any) => [l.cy ? venuesDe(l.inc) + ' · au lieu de ' + fmt(separement(l.id)) : l.ded ? 'Avant la création · ' + fmt(l.u) + ', déduits sous 45 jours' : l.p, remiseDite(l), l.autreJour ? 'un autre jour' : l.w ? 'dans ' + l.w + ' semaines' : '', l.ven ? 'à chaque venue' : '', stockDit(l), l.ex ? 'prix d’exemple' : ''].filter(Boolean).join(' · ');
-    const clairDe = (ls: any) => ls.map((l: any) => maj(l.cl) + qDe(l)).join(' · ');
+    /* LES VENUES RÉGLÉES D'AVANCE SE LISENT EN UNE LIGNE (30 décembre 2026) : « GBÈJÍ™ Essentiel × 3 · semaines 6, 12 et 18 ».
+       En ajustant, chacune reprend la sienne. */
+    const semainesDites = (ws: any[]) => 'semaines ' + ws.slice(0, -1).join(', ') + ' et ' + ws[ws.length - 1];
+    const regroupe = (ls: any[]) => ls.reduce((out: any[], l: any) => {
+      const i = l.av || l.offert ? out.findIndex((x) => x.id === l.id && !!x.av === !!l.av && !!x.offert === !!l.offert) : -1;
+      if (i < 0) { out.push(l); return out; }
+      const x = out[i];
+      out[i] = Object.assign({}, x, { n: x.n + l.n, xof: x.xof + l.xof, brut: x.brut + l.brut, rl: x.rl + l.rl, semaines: (x.semaines || [x.w]).concat([l.w]) });
+      return out;
+    }, []);
+    const remiseDite = (l: any) => (l.offert ? 'offert' : l.rl ? fmt(l.brut) + ' ' + l.remDit : l.remNon || '');
+    const sousDe = (l: any, barre?: any) => [l.cy ? venuesDe(l.inc) + ' · au lieu de ' + fmt(separement(l.id)) : l.ded ? 'Avant la création · ' + fmt(l.u) + ', déduits sous 45 jours' : l.p, barre && l.rl && !l.remNon ? '' : remiseDite(l), l.semaines ? semainesDites(l.semaines) : l.autreJour ? 'un autre jour' : l.w ? 'dans ' + l.w + ' semaines' : '', l.ven ? 'à chaque venue' : '', l.av && barre ? 'à régler d’avance' : '', stockDit(l), l.ex ? 'prix d’exemple' : ''].filter(Boolean).join(' · ');
+    const clairDe = (ls: any) => regroupe(ls).map((l: any) => maj(l.cl) + qDe(l) + (l.offert ? ' · offert' : '')).join(' · ');
     const minutes = (ls: any) => ls.filter((l: any) => !l.pdt && !l.ded && l.w === 0).reduce((s: any, l: any) => s + (l.m || 0), 0);
     const suitesDe = (ls: any) => ls.filter((l: any) => l.inc && l.w === 0).reduce((a: any, l: any) => a.concat(l.inc.map((x: any) => x[1])), []).filter((w: any, i: any, a: any) => w > 0 && a.indexOf(w) === i).length;
     const portent = (ls: any, id: any) => ls.some((l: any) => (l.id === id && l.w === 0) || (l.inc && l.inc.some((x: any) => x[0] === id)));
-    const dureeDit = (ls: any) => { const m = minutes(ls); if (!m) return ''; const h = Math.floor(m / 60); const r = m % 60; return (h ? h + ' h' + (r ? ' ' + (r < 10 ? '0' : '') + r : '') : r + ' min') + (acte && acte.se > 1 && portent(ls, acte.id) ? ' · en ' + acte.se + ' séances' : '') + (suitesDe(ls) ? ' · puis ' + suitesDe(ls) + ' venue' + (suitesDe(ls) > 1 ? 's' : '') : ''); };
+    const dureeDit = (ls: any) => { const m = minutes(ls); if (!m) return ''; const h = Math.floor(m / 60); const r = m % 60; return (h ? h + ' h' + (r ? ' ' + (r < 10 ? '0' : '') + r : '') : r + ' min') + (acte && acte.se > 1 && !(acte.e === 'Création' && ci === 0) && portent(ls, acte.id) ? ' · en ' + acte.se + ' séances' : '') + (suitesDe(ls) ? ' · puis ' + suitesDe(ls) + ' venue' + (suitesDe(ls) > 1 ? 's' : '') : ''); };
     const estActe = (l: any) => (echelle ? estLaVoie(l) : !!acte && (l.k === acte.k || l.cy));
 
     /* ── Ce qui reste à prévoir : appelé par le constat, dans aucune proposition envoyée ── */
@@ -1006,12 +1046,12 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const marches = E.map((p) => {
       const pct = p.j ? Math.round((p.t / E[0].t - 1) * 100) : 0;
       const sm = p.i === SM;
-      const hors = !sm && !echelle && (p.r === 1 || p.r === 2) && Math.abs(p.t - tA * visee[p.r]) > tol;
+      const hors = !sm && !echelle && !deLaCreation && (p.r === 1 || p.r === 2) && Math.abs(p.t - tA * visee[p.r]) > tol;
       /* La Sur mesure se compare à la plus riche des autres envoyées (la Signature, d'ordinaire) */
       const ref = sm ? E.filter((q) => q.i !== SM).slice(-1)[0] : null;
       const pctRef = ref && ref.t ? Math.round((p.t / ref.t - 1) * 100) : 0;
       const ecartSM = !ref ? 'À la main' : (pctRef < 0 ? '− ' + -pctRef : '+ ' + pctRef) + ' % sur ' + (ref.r === 0 ? 'l’Essentiel' : 'la ' + ref.nom) + (surMesureMain ? ' · à la main' : ref && (p.t < ref.t * 1.0995 || p.t > ref.t * 1.2005) ? ' · visé + 10 à 20 %' : '');
-      const ecart = !p.j ? 'La base' : sm ? ecartSM : (pct < 0 ? '− ' : '+ ') + Math.abs(pct) + ' %' + (hors ? ' · visé + ' + Math.round((visee[p.r] - 1) * 100) + ' %' : '');
+      const ecart = deLaCreation && !sm ? '' : !p.j ? 'La base' : sm ? ecartSM : (pct < 0 ? '− ' : '+ ') + Math.abs(pct) + ' %' + (hors ? ' · visé + ' + Math.round((visee[p.r] - 1) * 100) + ' %' : '');
       const e = edits[p.i] || {}; const ret = e.ret || [];
       const ajouts = !ajusteOn ? [] : base[p.i].filter((l: any) => ret.indexOf(l.k) >= 0).map((l: any) => ({ t: 'Remettre · ' + l.nom, on: () => poseEdit(p.i, (x: any) => { x.ret = x.ret.filter((k: any) => k !== l.k); return x; }) }))
         .concat(appels.filter((c) => !p.ls.some((l) => l.k === c.k) && !comprisDans(P0[p.i], c) && peut(P0[p.i], c)).slice(0, 6).map((c) => ({ t: c.nom + (c.w ? ' · sem. ' + c.w : '') + ' · ' + nb(c.xof), on: () => poseEdit(p.i, (x: any) => { if (x.aj.indexOf(cleDe(c)) < 0) x.aj.push(cleDe(c)); return x; }) })));
@@ -1021,9 +1061,14 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         .map((id) => ligneLibre(id)).filter((c) => (c.xof > 0 || c.ded) && !comprisDans(P0[p.i], c) && !!apres(P0[p.i], c)).slice(0, 8)
         .map((c) => ({ t: c.nom + ' · ' + nb(c.xof), on: () => poseEdit(p.i, (x: any) => { if (x.libres.indexOf(c.id) < 0) x.libres.push(c.id); return x; }, { cherche: '' }) }));
       const choisi = choix === p.j; const conseil = cons === p.j;
-      return { rang: 'Proposition ' + (p.j + 1), nom: p.nom, prix: fmt(p.net), rem: rem ? fmt(p.t) + ' − ' + fmt(p.rem) + ' de remise' : '', sRem: rem ? 'font-size:13px;font-weight:500;color:#7C4C2C' : 'display:none', ecart, sEcart: 'font-size:13px;min-height:18px;color:' + (hors ? '#7C4C2C' : '#4A4D6B') + (hors ? ';font-weight:500' : ''),
+      return { rang: 'Proposition ' + (p.j + 1), nom: p.nom, prix: fmt(p.net), /* LA REMISE SE COMPREND D'UN REGARD (Yéman, 30 décembre 2026 : « on ne comprend pas que c'est une remise avec un nouveau
+           tarif ») : le prix normal barré, le nouveau en grand, puis ce qu'elle économise. */
+        normal: p.brut > p.net ? fmt(p.brut) : '', rem: rem ? (rem.code ? rem.nom : 'Remise globale' + (rem.pct ? ' − ' + String(rem.pct).replace('.', ',') + '\u00A0%' : '')) : '', remXof: rem ? '− ' + fmt(p.rem) : '',
+        economie: p.brut > p.net ? 'Économiser ' + fmt(p.brut - p.net) : '',
+        ecart, sEcart: !ecart ? 'display:none' : 'font-size:13px;min-height:18px;color:' + (hors ? '#7C4C2C' : '#4A4D6B') + (hors ? ';font-weight:500' : ''),
         puce: choisi ? 'Son choix' : conseil ? 'Conseillée' : '', sPuce: choisi ? puce('#1E2150', '#F6F1E7') : conseil ? puce('#F1DDC9', '#7C4C2C') : 'display:none',
-        groupes: [0, 1, 2].map((g) => ({ titre: GT[g], lignes: p.ls.filter((l) => grp(l) === g).map((l) => ({ t: nomDe(l), pq: sousDe(l), p: prixDit(l),
+        groupes: [0, 1, 2].map((g) => ({ titre: GT[g], lignes: (ajusteOn ? (x: any[]) => x : regroupe)(p.ls.filter((l) => grp(l) === g)).map((l) => ({ t: nomDe(l).replace(' × ', ' ×\u00A0'), pq: sousDe(l, true), p: prixDit(l),
+          barre: l.rl ? nb(l.brut) : '', etiquette: l.rl && !l.offert ? l.remDit : '',
           ret: () => poseEdit(p.i, (x: any) => { if (l.libre) { x.libres = x.libres.filter((id: any) => id !== l.id); return x; } const cles = (l.de || [l.id]).map((id: any) => id + '@' + (l.w0 ?? l.w)); const avantN = x.aj.length; if (l.ajoute) x.aj = x.aj.filter((k: any) => cles.indexOf(k) < 0); if (x.aj.length === avantN && x.ret.indexOf(l.k) < 0) x.ret.push(l.k); return x; }),
           sRet: ajusteOn && !estActe(l) ? 'flex:0 0 auto;width:44px;height:44px;margin:-4px -8px -4px 0;border:0;background:transparent;color:#7C4C2C;font-size:20px;line-height:1' : 'display:none',
           /* La remise de la ligne : un bouton en ajustant, qui ouvre son champ sous la ligne ; posée, il la dit. */
@@ -1050,9 +1095,9 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
         sChoisir: 'font:inherit;font-size:15px;font-weight:500;min-height:48px;border-radius:3px;border:1px solid ' + (choisi ? '#1E2150' : '#7B82AD') + ';background:' + (choisi ? '#1E2150' : '#FFFFFF') + ';color:' + (choisi ? '#F6F1E7' : '#131532'),
         style: 'display:flex;flex-direction:column;gap:10px;background:#FFFFFF;border-radius:3px;padding:18px;border:1px solid ' + (choisi ? '#1E2150' : '#E3DACB') + ';border-top:3px solid ' + (choisi ? '#1E2150' : conseil ? '#B97A4A' : '#E3DACB') };
     });
-    const horsCible = !echelle && E.some((p) => (p.r === 1 || p.r === 2) && Math.abs(p.t - tA * visee[p.r]) > tol);
+    const horsCible = !echelle && !deLaCreation && E.some((p) => (p.r === 1 || p.r === 2) && Math.abs(p.t - tA * visee[p.r]) > tol);
     const arr = (n: any) => Math.round(n / 500) * 500;
-    const calcul = !aDevis ? '' : echelle ? 'Chaque proposition est une voie. Le lavage et la reprise y sont les mêmes. « Ajuster » change une voie sans toucher aux autres.' : 'Visé : Confort ' + fmt(arr(tA * CIBLES_DE_RUBIS.confort)) + ' · Signature ' + fmt(arr(tA * CIBLES_DE_RUBIS.signature)) + ' · à ' + fmt(arr(tol)) + ' près.' + (horsCible ? ' Rien d’autre n’est appelé : l’écart réel est montré.' : '') + (surMesureMain ? ' La Sur mesure, faite à la main, part toujours.' : '') + (E.length < 2 ? ' Il en faut deux : ajoutez une ligne.' : '');
+    const calcul = !aDevis ? '' : echelle ? 'Chaque proposition est une voie. Le lavage et la reprise y sont les mêmes. « Ajuster » change une voie sans toucher aux autres.' : deLaCreation ? 'Confort : la création au prix plein, trois entretiens réglés d’avance à − ' + REMISE_D_AVANCE_PCT + '\u00A0%. Signature : trois entretiens de plus, et un soin offert un entretien sur deux.' + (surMesureMain ? ' La Sur mesure, faite à la main, part toujours.' : '') + (E.length < 2 ? ' Il en faut deux : ajoutez une ligne.' : '') : 'Visé : Confort ' + fmt(arr(tA * CIBLES_DE_RUBIS.confort)) + ' · Signature ' + fmt(arr(tA * CIBLES_DE_RUBIS.signature)) + ' · à ' + fmt(arr(tol)) + ' près.' + (horsCible ? ' Rien d’autre n’est appelé : l’écart réel est montré.' : '') + (surMesureMain ? ' La Sur mesure, faite à la main, part toujours.' : '') + (E.length < 2 ? ' Il en faut deux : ajoutez une ligne.' : '');
     const aPrevoir = aPrevoirL.map((c) => ({ t: c.nom, pq: c.p + (c.w ? ' · dans ' + c.w + ' semaines' : ''), p: fmt(c.xof), ret: () => retirePrevu(c) }));
     const aRemettre = retiresL.map((c) => ({ t: 'Remettre · ' + c.nom, on: () => remetsPrevu(c) }));
     const forfaits = forfaitsL.map((c) => ({ t: c.nom, pq: venuesDe(c.inc) + ' · au lieu de ' + fmt(separement(c.id)), p: fmt(c.xof) }))
@@ -1170,7 +1215,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     /* Le programme : sa place, puis ce que le devis date, ce que l'acte comprend, son rythme, la nouvelle mesure */
     const ETD = choix != null ? 'Dans votre devis' : 'Dans vos propositions';
     const prog: any[] = [];
-    const DITP: any = { 'La Retouche': 'Retouche', 'Contrôle': 'Retouche', 'Portes closes': 'En privé', 'DÀNDÀN™ Léger': 'Hydratation' };
+    const DITP: any = { 'La Retouche': 'Retouche', 'Contrôle': 'Retouche', 'Portes closes': 'En privé', 'DÀNDÀN™ Léger': 'Hydratation', Renfort: 'Sublimation' };
     const poseProg = (w: any, nomP: any, etat: any) => { const quoi = DITP[nomP] || nomP; const x = prog.find((y) => y.w === w); if (x) { if (x.quoi.indexOf(quoi) < 0) x.quoi.push(quoi); if (etat === ETD) x.etat = etat; } else prog.push({ w, quoi: [quoi], etat }); };
     const hJ = R.jauge_hydratation || 0;
     if (aDevis) {
@@ -1197,7 +1242,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       while (prog.length > 6) { let i = prog.length - 2; while (i > 0 && prog[i].etat !== 'À réserver') i--; if (i <= 0) break; prog.splice(i, 1); }
     }
     /* Une venue se lit seule : sa date, son acte, puis ce qui l'accompagne */
-    const RANG = ['Création', 'Réparation', 'Grand jour', 'Reprise', 'Couleur', 'Retouche', 'Votre venue', 'Coiffure'];
+    const RANG = ['Création', 'Réparation', 'Grand jour', 'Reprise', 'Entretien', 'Couleur', 'Retouche', 'Votre venue', 'Coiffure'];
     const rangDe = (t: any) => { const i = RANG.indexOf(t); return i >= 0 ? i : t === 'Lavage' ? 98 : t === 'En privé' ? 99 : 20; };
     const jourMois = (d: any) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
     const isoDe = (d: any) => (d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : undefined);
@@ -1219,7 +1264,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
     const s0 = docProg.find((x) => x.w === 0);
     const docSeance = { a: !!s0, date: placeAuCarnet ? jourMois(placeAuCarnet) : 'À choisir', sous: placeAuCarnet ? jourNom(placeAuCarnet) + ' · ' + heureSe : 'votre place', titre: s0 ? s0.titre : '', plus: s0 ? s0.plus : [], sPlus: s0 ? s0.sPlus : 'display:none', etat: placeAuCarnet ? 'Réservée' : '', sEtat: placeAuCarnet ? 'font-size:14px;font-weight:500;color:#D6A06F;white-space:nowrap' : 'display:none' };
     /* La nouvelle mesure : à la venue la plus proche des douze semaines, sinon à douze semaines */
-    const wBilan = (prog.filter((y) => y.w >= 10).sort((p, q) => q.w - p.w)[0] || { w: 12 }).w;
+    const wBilan = (prog.filter((y) => y.w >= 10).sort((p, q) => Math.abs(p.w - 12) - Math.abs(q.w - 12) || q.w - p.w)[0] || { w: 12 }).w;
     const dBilan = place ? dans(7 * wBilan, place) : null;
     const docFin = !aDevis ? [] : [{ k: 'Prochain bilan', t: dBilan ? jourMois(dBilan) : 'Dans ' + wBilan + ' semaines', d: 'Nouvelle mesure de vos locks' }]
       .concat(forfaitsL.length && fam !== 'crea' ? [{ k: 'En forfait', t: forfaitsL[0].nom, d: fmt(forfaitsL[0].xof) + ' · ' + semainesDe(forfaitsL[0].inc) + ' venues' }] : []);
@@ -1247,7 +1292,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       .concat(seule && R.lavage_sait === 'Non' ? [Object.assign({ k: 'Apprendre' }, cours ? { t: cours.nom, e: etatDit(cours) } : { t: 'Un cours', p: fmt(prix('ACA·INI·DEC')), e: 'À réserver' })] : []));
     const docProps = choix != null ? [] : E.map((p) => ({ nom: p.nom, prix: fmt(p.net), resume: clairDe(p.ls), puce: cons === p.j ? 'Conseillée' : '', sPuce: cons === p.j ? puce('#F1DDC9', '#7C4C2C') : 'display:none',
       style: 'border:1px solid ' + (cons === p.j ? '#1E2150' : '#E3DACB') + ';border-radius:3px;padding:14px 16px;display:flex;flex-direction:column;gap:6px' }));
-    const docChoix = choix == null ? [] : [0, 1, 2].map((g) => ({ titre: GT[g], lignes: E[choix].ls.filter((l) => grp(l) === g).map((l) => ({ t: nomDe(l), cl: [maj(l.cl).toLowerCase() === l.nom.toLowerCase() ? '' : maj(l.cl), l.qd ? maj(l.p) : '', l.autreJour ? 'un autre jour' : l.w ? 'dans ' + l.w + ' semaines' : '', l.ex ? 'prix d’exemple' : ''].filter(Boolean).join(' · '), p: l.ded ? 'Déduit' : tigeOfferte(l) ? 'Offerte' : fmt(l.xof) })) })).filter((g) => g.lignes.length);
+    const docChoix = choix == null ? [] : [0, 1, 2].map((g) => ({ titre: GT[g], lignes: E[choix].ls.filter((l) => grp(l) === g).map((l) => ({ t: nomDe(l), cl: [maj(l.cl).toLowerCase() === l.nom.toLowerCase() ? '' : maj(l.cl), l.qd ? maj(l.p) : '', l.autreJour ? 'un autre jour' : l.w ? 'dans ' + l.w + ' semaines' : '', l.ex ? 'prix d’exemple' : ''].filter(Boolean).join(' · '), p: l.ded ? 'Déduit' : l.offert ? 'Offert' : tigeOfferte(l) ? 'Offerte' : fmt(l.xof) })) })).filter((g) => g.lignes.length);
     const docComptes = comptes.filter((x) => !suivable || (x.k.indexOf('Acompte') !== 0 && !x.a && x.k.indexOf('Reste') !== 0)).map((x, i) => ({ k: x.k, v: x.v, style: 'display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-top:1px solid ' + (i ? '#F0EADF' : '#1E2150') + ';font-size:' + (i ? '15px' : '17px') + ';font-weight:500' }));
     const prochaineW = (prog.find((x) => x.w > 0) || { w: ry }).w;
     const prochainePosee = poseeDe(prochaineW); const dProchaine = prochainePosee ? dateIso(prochainePosee.iso) : null;
@@ -1449,7 +1494,7 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       else if (temps === 1) ctx.pose(dernierBloc ? { temps: 2 } : { bloc: bi + 1 });
       else if (temps === 2) ctx.pose({ temps: 3 });
       else if (temps === 3 && suivable) ctx.pose({ temps: 4 });
-      else ctx.pose(Object.assign({}, RAZ, { temps: 0, client: null, bilan: null, locks: null, longueur: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: null, recherche: '', exp: null, loin: 0, rem: '', prixO: {}, remises: {}, remLigne: null, prevoirRetires: [], nomN: '', telN: '', homN: false, vers: null, pan: null, cal: null }));
+      else ctx.pose(Object.assign({}, RAZ, { temps: 0, client: null, bilan: null, locks: null, longueur: null, rep: {}, recompte: false, dernier: null, avant: null, bloc: 0, edits: {}, env: null, horizon: null, koko: null, recherche: '', exp: null, loin: 0, rem: '', soinOffert: null, prixO: {}, remises: {}, remLigne: null, prevoirRetires: [], nomN: '', telN: '', homN: false, vers: null, pan: null, cal: null }));
     };
     const retour = () => { if (temps === 1 && bi > 0) ctx.pose({ bloc: bi - 1 }); else if (temps > 0) ctx.pose({ temps: temps - 1 }); };
     const suiteLabel = temps === 0 ? (Object.keys(rep).length ? 'Reprendre' : 'Commencer') : temps === 1 ? (dernierBloc ? (fid === 'f3' ? 'Voir le verdict' : 'Voir ses propositions') : 'Suivant') : temps === 2 ? 'Remettre le bilan' : temps === 3 && suivable ? 'Voir son suivi' : 'Nouvelle consultation';
@@ -1466,6 +1511,9 @@ export function vueRubis(S: EtatRubis, D: DonneesRubis, ctx: ContexteRubis): any
       locksLabel: fid === 'f1' ? 'Locks prévues' : 'Nombre de locks', calibreDit: calDit || 'Posez le nombre', sourceDit, sourceStyle: 'font-size:14px;font-weight:500;color:' + (vieux || (cl && cl.vise && !S.recompte) ? '#7C4C2C' : '#4A4D6B'), longueurs,
       onglets, og0: temps === 1 && og === 0, og1: temps === 1 && og === 1, og2: og === 2 && temps > 0, dv, bilanBlocs, bilanVide: nBilan ? '' : 'Le bilan s’écrit à chaque réponse.', budgetDit, sBudget: budgetDit ? 'font-size:13px;line-height:1.45;color:' + (plafond && parMois > plafond ? '#7C4C2C' : '#4A4D6B') : 'display:none',
       aDevis2: temps === 2 && aDevis, aVerdict: temps === 2 && fid === 'f3', aHorizon: bascule, horizons, presets, onAjuste: () => ctx.pose({ ajuste: !ajusteOn }), ajusteLabel: ajusteOn ? 'Fini' : 'Ajuster', ajusteStyle: pile(ajusteOn, ';min-width:96px;justify-content:center'),
+      /* LA REMISE GLOBALE, AU-DESSUS DES PROPOSITIONS (Yéman, 30 décembre 2026) : elle se touche et les trois se recalculent. */
+      remPiles: ['', '5 %', '10 %', '15 %', '20 %'].map((t) => ({ t: t ? t.replace(' ', '\u00A0') : 'Aucune', style: pile(t ? !!rem && !rem.code && rem.pct === parseInt(t, 10) : !remTxt, ';min-width:64px;justify-content:center'), on: () => ctx.pose({ rem: t, envoye: false, dernier: null, avant: null }) })),
+      soinsOfferts: deLaCreation && E.some((p) => p.ls.some((l: any) => l.offert)) ? SOINS_OFFERTS.filter((x) => LG[x[0]]).map((x) => ({ t: x[1], style: pile(soinOffert === x[0], ''), on: () => ctx.pose({ soinOffert: x[0], envoye: false }) })) : [],
       remVal: S.rem || '', onRem: (e: any) => ctx.pose({ rem: String(e.target.value || '').slice(0, 24), envoye: false, dernier: null, avant: null }), remOff: () => ctx.pose({ rem: '', envoye: false }), sRemOff: remTxt ? 'font:inherit;font-size:14px;font-weight:500;min-height:48px;padding:6px 14px;border-radius:3px;border:1px solid #7B82AD;background:#FFFFFF;color:#131532' : 'display:none',
       remDit: remNon || (!rem ? '' : rem.code ? 'Code reconnu · ' + gain(rem) + ' · jusqu’à ' + finDit(rem) : gain(rem) + ' sur tout le devis'), sRemDit: remNon || rem ? 'font-size:14px;line-height:1.4;font-weight:500;color:' + (remNon ? '#7C4C2C' : '#131532') : 'display:none',
       aCode: !!promo && promo.j >= 0 && !(rem && rem.code), codeLabel: promo ? 'Son code · ' + promo.code + ' · ' + gain(promo) : '', codeOn: () => ctx.pose({ rem: promo ? promo.code : '', envoye: false, dernier: null, avant: null }),

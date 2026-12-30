@@ -62,6 +62,9 @@ const PANNES = [
   ['la seance posee ne prend pas son rendez-vous', PUR, "    ...(d.lienDuDevis && d.apptId ? {} : { apptId: rdvId }),", ""],
   ['la fenetre n ecrit pas le devis sur le rendez-vous', RDV, "        ...(initial?.devisId ? { devisId: initial.devisId } : {}),\n", ""],
   ['l ecran pose le rendez-vous sans ouvrir la fenetre', FA, "    setSeanceDe({ devisId: devis.id, initial: seanceDuDevisAPoser(devis, (nom) => services.find((s) => s.name === nom)?.id) });", "    appointmentsStore.set((prev) => [...prev, estampilleLaPose({ id: `apt-${uid()}`, branchId: branch.id, clientId: devis.clientId, serviceIds: [], date: todayISO(), time: '09:00', master: '', status: 'en attente' })]);"],
+  ['le soin offert se paie au Carnet', PUR, "net <= 0 ? { pct: 100 } : { xof: plein - net }", "net <= 0 ? null : { xof: plein - net }"],
+  ['l entretien d avance perd sa remise au Carnet', PUR, "net <= 0 ? { pct: 100 } : { xof: plein - net }", "net <= 0 ? { pct: 100 } : null"],
+  ['la fenetre reprend le prix du Catalogue', RDV, "prixFixes: { ...rdvClient.prixFixes, ...initial.prixDuDevis }", "prixFixes: { ...rdvClient.prixFixes }"],
   /* C. la visio, la privee */
   ['la visio se paie', PUR, "    return { couvre: 'L’évaluation, à part du prix de l’intervention', tarif: 'offerte', montant: argent(0), montantXof: 0 };", "    return { couvre: 'L’évaluation, à part du prix de l’intervention', tarif: argent(0), montant: argent(0), montantXof: 0 };"],
   ['la deduction reste dans les remises', PUR, "  const deduite = nommee ? Math.min(portee, francs) : 0;", "  const deduite = 0;"],

@@ -12,7 +12,7 @@
    pas construites.
 
    Module PUR : ni React, ni magasin, ni horloge. */
-import { CIBLES_DE_RUBIS, LOCKS_PAR_PAQUET, REMISE_SANS_LA_DIRECTION_PCT } from './rubis-vue-pur';
+import { CIBLES_DE_RUBIS, LOCKS_PAR_PAQUET, REMISE_D_AVANCE_PCT, REMISE_SANS_LA_DIRECTION_PCT } from './rubis-vue-pur';
 import { BLOCS_COMMUNS_RUBIS } from './rubis-fiches-pur';
 import { ACOMPTE_DE_RUBIS_PCT } from './rubis-effets-pur';
 import { PAQUET_DE_CHEVEUX_NATURELS, PRIX_PROPRES_DE_RUBIS, ficheDeLaCle } from './rubis-catalogue-pur';
@@ -77,6 +77,9 @@ export function reglesDuDevis(s: SourcesDesRegles): SectionDesRegles[] {
       lignes: [
         `De 2 à 4 : Essentiel, Confort (${ecart(conf)}), Signature (${ecart(sig)}), et la Sur mesure.`,
         'Sur mesure : « Envoyer 4 » la montre. « Ajuster », puis chercher : toute ligne du Catalogue ou de la Gamme s’y pose. Faite à la main, elle part toujours.',
+        `Une création de locks : l’Essentiel est la création seule ; le Confort y ajoute trois entretiens GBÈJÍ™ à 6, 12 et 18 semaines ; la Signature en ajoute trois autres et un soin offert un entretien sur deux, sublimation ou soin hydratant.`,
+        `Ces entretiens, réglés d’avance, portent − ${REMISE_D_AVANCE_PCT} %. La création garde son prix.`,
+        'La création se compte au nombre de locks et à la longueur, quelle que soit la taille : VÈKPÈ™ avec ses seuls cheveux, VÈKPÈ™ Extensions quand des tiges se posent.',
         'Chaque ligne vient du Catalogue. La Maison calcule le total, la remise et l’écart réel.',
         'Réparer ou recommencer (Restauration) : dès deux « Voies à comparer », chaque proposition est une voie : réparation douce, complète, reconstruction intensive, nouveau départ. Le lavage et la reprise y sont les mêmes.',
         'Le nouveau départ : défaisage, puis création comptée sur les locks souhaitées. Un défaisage ne se répare pas.',

@@ -309,7 +309,7 @@ dit('H4 les semaines d apres : celles qui coutent', [[4, 8], []],
   const idDuNom = (nom: string) => (nom === 'Entretien du banc' ? 'sv-ent' : undefined);
   const a = venueDuDevisAPoser(DEVIS, 4, idDuNom, { seance: { date: '2026-12-22', master: 'Maitre du banc' }, aujourdhui: '2026-12-18' });
   dit('H5 la fenetre recoit la venue : ses soins, sa note, son devis, sa semaine, la seance + 4 semaines, le meme maitre',
-    { clientId: 'cl-banc', serviceIds: ['sv-ent'], note: 'Devis MND-D-BANC-dv1 · semaine 4.', devisId: 'dv1', semaineDuDevis: 4, date: '2027-01-19', master: 'Maitre du banc' }, a);
+    { clientId: 'cl-banc', serviceIds: ['sv-ent'], note: 'Devis MND-D-BANC-dv1 · semaine 4.', devisId: 'dv1', semaineDuDevis: 4, prixDuDevis: { 'sv-ent': 15000 }, date: '2027-01-19', master: 'Maitre du banc' }, a);
   dit('H6 un jour deja passe ne se propose pas', undefined,
     venueDuDevisAPoser(DEVIS, 4, idDuNom, { seance: { date: '2026-10-01' }, aujourdhui: '2026-12-18' }).date);
   const libre = venueDuDevisAPoser(DEVIS, 8, () => undefined, { aujourdhui: '2026-12-18' });

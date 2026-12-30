@@ -142,12 +142,13 @@ const catalogue = [
   svc({ id: 'sv-b', priceXof: 10_000 }),
   forfait,
 ];
-dit('le forfait vaut sa composition moins 15 %', 46_750,
+/* 30 décembre 2026 : une composition remisée monte aux 500 F supérieurs (46 750 → 47 000). */
+dit('le forfait vaut sa composition moins 15 %, au 500 F supérieur', 47_000,
   personalPriceXof(forfait, pricingOf({ priceCoef: 1 }, []), catalogue));
 /* La composition est DÉJÀ au prix de la cliente : (45 000 + 10 000) × 0,5
-   = 27 500, moins 15 % = 23 375. Le moteur l'appliquait une SECONDE fois sur
+   = 27 500, moins 15 % = 23 375, au 500 F supérieur : 23 500. Le moteur l'appliquait une SECONDE fois sur
    le résultat (11 687 → 11 500) — attrapé ici, corrigé au moteur. */
-dit('… au Juste Prix de la cliente, appliqué UNE seule fois', 23_375,
+dit('… au Juste Prix de la cliente, appliqué UNE seule fois', 23_500,
   personalPriceXof(forfait, pricingOf({ priceCoef: 0.5 }, []), catalogue));
 
 /* ── LES PRODUITS D'UNE COMPOSITION COMPTENT (12 août) ──

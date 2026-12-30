@@ -35,6 +35,8 @@
         pour toutes, écrit sa fiche du Catalogue ;
     12. (lot 4c) l'onglet « Les règles » dit les six règles, avec les
         nombres du moteur et le prix lu au Catalogue ;
+    17. LE DEVIS D'UNE CRÉATION (30 décembre) : Essentiel, Confort, Signature,
+        la remise globale d'un toucher, la pièce écrite ;
      6. au téléphone, rien ne déborde.
    L'horloge est figée au vendredi 18 décembre 2026, 10 h à Cotonou. Toutes les
    données sont inventées. */
@@ -949,7 +951,7 @@ const FICHES_VOIES = [
   { ...SV('sv-lavage', 'PLT·05·ESS·C', 'Lavage du banc', 10000, 30) }, { ...SV('sv-reprise-plus', 'ATL·II·L', 'Reprise Signature du banc', 25000, 120) },
   SV('sv-finfin-legere', '', 'Réparation légère du banc', 20000, 60), SV('sv-gbe', 'ATL·IV·GBE·C', 'Reconstruction du banc', 60000, 180),
   SV('sv-gbp', 'ATL·IV·GBP·C', 'Reconstruction intensive du banc', 90000, 240), SV('sv-defaisage', 'PLT·45·STD', 'Défaisage du banc', 30000, 240),
-  { ...SV('sv-crea', 'ATL·I·MED', 'Création du banc', 0, 600), tarifMode: 'lock', tarifLockParLongueur: { court: 1000, 'mi-long': 1000, long: 1000 } },
+  { ...SV('sv-crea', 'ATL·I·VEK', 'Création du banc', 0, 600), tarifMode: 'lock', tarifLockParLongueur: { court: 1000, 'mi-long': 1000, long: 1000 } },
 ];
 await evalue(`(() => {
   localStorage.setItem('trone::mnd_catalog_services', ${JSON.stringify(JSON.stringify([...DONNEES['trone::mnd_catalog_services'].filter((x) => !['sv-lavage', 'sv-reprise-plus'].includes(x.id)), ...FICHES_VOIES]))});
@@ -1092,6 +1094,62 @@ const piecesRefus = (await lu('mnd_invoices')) ?? [];
 dit('un seul devis, « refusée », avec son motif', piecesRefus.length === 1 && piecesRefus[0].kind === 'devis' && piecesRefus[0].status === 'refusée' && piecesRefus[0].refus?.raison === 'Le prix', JSON.stringify(piecesRefus.map((x) => [x.kind, x.status, x.refus?.raison ?? null])));
 dit('… et la note de sa fiche le dit', /Elle refuse le devis : Le prix/.test(((await lu('mnd_clients')) ?? []).find((c) => c.id === 'cl-k')?.notes ?? ''), '');
 await photo('rubis-36-refuse-ecrit');
+
+/* ── 17. LE DEVIS D'UNE CRÉATION (30 décembre 2026) ──
+   Essentiel : VÈKPÈ™ seul. Confort : VÈKPÈ™ × GBÈJÍ™, trois entretiens à − 20 %.
+   Signature : six entretiens et un soin offert un entretien sur deux. */
+const FICHES_CREATION = [
+  { ...SV('sv-atl-i-vek', 'ATL·I·VEK', 'VÈKPÈ du banc', 0, 600), tarifMode: 'lock', tarifLockParLongueur: { court: 1000, 'mi-long': 1200, long: 1400 } },
+  { ...SV('sv-atl-i-ext', 'ATL·I·EXT', 'VÈKPÈ Extensions du banc', 0, 600), tarifMode: 'lock', tarifLockParLongueur: { court: 1200, 'mi-long': 1400, long: 1600 } },
+  SV('sv-entretien', 'ATL·II·VEN·E', 'Entretien du banc', 26000, 120),
+  SV('sv-gbeji-sublimation', '', 'Sublimation du banc', 15000, 30),
+];
+await seme({ 'trone::mnd_rubis_ecrits': {}, 'trone::mnd_consultations_rubis': [], 'trone::mnd_invoices': [], 'trone::mnd_rubis_prix': {},
+  'trone::mnd_catalog_services': [...DONNEES['trone::mnd_catalog_services'].filter((x) => x.id !== 'sv-gbeji-sublimation'), ...FICHES_CREATION],
+  'trone::mnd_rubis_brouillon': { ...VIDE, client: 'cl-k', bilan: 0, locks: 150, longueur: 1, temps: 2, rep: { f1_deja: 'Jamais' } } });
+await evalue('location.reload()');
+await attend(7000);
+await ouvre('#/la-consultation');
+await attendQue(`document.querySelectorAll('[data-rubis-marche]').length >= 3`, 12000);
+const cartes17 = async () => (await textes('[data-rubis-marche]')).map((t) => plat(t));
+const c17 = await cartes17();
+dit('trois propositions : 180 000, 243 000 et 306 000 F', c17.length === 3 && [180000, 243000, 306000].every((x, i) => c17[i].includes(montant(x))), JSON.stringify(c17.map((t) => t.slice(0, 160))));
+dit('… le Confort barre 258 000 F et dit « Économiser 15 000 F »', c17[1]?.includes(montant(258000)) && c17[1]?.includes(`Économiser ${montant(15000)}`) && /− 20 %/.test(c17[1]), (c17[1] ?? '').slice(0, 400));
+dit('… la Signature dit « Économiser 75 000 F » et son soin « Offert »', c17[2]?.includes(`Économiser ${montant(75000)}`) && /Offert/.test(c17[2]), (c17[2] ?? '').slice(0, 500));
+await photo('rubis-37-une-creation', 1360, 1700);
+await photo('rubis-38-une-creation-telephone', 390, 844, true);
+await photo('rubis-39-une-creation-360', 360, 800, true);
+for (const l of [390, 360]) {
+  await cdp('Emulation.setDeviceMetricsOverride', { width: l, height: 844, deviceScaleFactor: 2, mobile: true });
+  await attend(900);
+  const hors = await evalue(`(() => { const L = document.documentElement.clientWidth; return [...document.querySelectorAll('[data-rubis-marche], [data-rubis-marche] *, [data-rubis-remise-globale] *')].filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.right > L + 1 || r.left < -1); }).map((x) => x.textContent.slice(0, 40)).slice(0, 5); })()`);
+  dit(`a ${l} px, les cartes et la remise globale tiennent dans l ecran`, Array.isArray(hors) && hors.length === 0, JSON.stringify(hors));
+}
+await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
+await attend(500);
+dit('« Remise globale », d un toucher : − 10 %', await evalue(`(() => { const b = [...document.querySelectorAll('[data-rubis-remise-globale] button')].find((x) => /^−?\\s*10\\s*%$/.test(x.textContent.replace(/\\u00A0/g, ' ').trim())); if (b) b.click(); return !!b; })()`), JSON.stringify(await textes('[data-rubis-remise-globale] button')));
+await attend(700);
+const r17 = await cartes17();
+dit('… les trois se recalculent, au 500 F superieur', [162000, 219000, 275500].every((x, i) => r17[i]?.includes(montant(x))), JSON.stringify(r17.map((t) => t.slice(0, 200))));
+await photo('rubis-40-une-creation-remise-globale', 1360, 1700);
+dit('« Retirer »', await evalue(`(() => { const b = [...document.querySelectorAll('[data-rubis-remise-globale] button')].find((x) => x.textContent.trim() === 'Retirer'); if (b) b.click(); return !!b; })()`));
+await attend(600);
+dit('elle prend la Signature', await evalue(`(() => { const b = [...document.querySelectorAll('[data-rubis-marche="Signature"] button')].find((x) => /Elle prend celle-ci/.test(x.textContent)); if (b) b.click(); return !!b; })()`));
+await attend(800);
+dit('elle choisit sa place', await evalue(`(() => { const b = [...document.querySelectorAll('.rubis button')].find((x) => /\\d{1,2} (déc|janv)\\.? · \\d{1,2} h/.test(x.textContent)); if (b) b.click(); return !!b; })()`));
+await attend(800);
+dit('« Remettre le bilan »', await touche('Remettre le bilan'));
+await attendQue(`(JSON.parse(localStorage.getItem('trone::mnd_invoices') || '[]')).length > 0`, 9000);
+await attend(1200);
+const devis17 = ((await lu('mnd_invoices')) ?? []).find((p) => p.kind === 'devis');
+/* Le total net des remises de ligne, moins la consultation deduite (10 000 F). */
+const netDe17 = (p) => p.lines.reduce((s, l) => s + l.qty * l.unitXof * (1 - (l.discountPct ?? 0) / 100) - (l.discountXof ?? 0), 0) - (p.globalDiscountXof ?? 0);
+dit('son devis : 306 000 F moins sa consultation, six entretiens a leurs semaines, relies au Catalogue', !!devis17 && netDe17(devis17) === 296000 && devis17.lines.filter((l) => l.serviceId === 'sv-entretien').map((l) => l.semaine).join() === '6,12,18,24,30,36',
+  JSON.stringify([devis17 && netDe17(devis17), devis17?.lines.map((l) => [l.label, l.semaine ?? 0, l.unitXof])]));
+const panier17 = plat(await evalue(`document.querySelector('.trc-rdv5__panier')?.innerText ?? ''`));
+dit('la fenetre du rendez-vous garde le prix du devis : 180 000 F, 170 000 F apres la consultation', panier17.includes(montant(180000)) && panier17.includes(montant(170000)), panier17.slice(0, 300));
+await photo('rubis-41-une-creation-remise', 1360, 2400);
+await photo('rubis-42-une-creation-remise-telephone', 390, 844, true);
 
 dit('aucune erreur dans la page', erreurs.length === 0, erreurs.length ? erreurs.slice(0, 3).join(' | ') : 'aucune');
 console.log(ko === 0 ? '\nRubis tient : la cliente du jour, la consultation, ses propositions, son telephone en direct, le bilan remis et ce qu il ecrit, son carnet, son programme, la Sur mesure a la main.' : `\n${ko} controle(s) en echec.`);

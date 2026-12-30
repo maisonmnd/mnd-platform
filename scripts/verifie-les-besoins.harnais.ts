@@ -72,7 +72,7 @@ dit('sans la garde, les residus font proposer WEWE', true, ligne(qualifie(r, [re
 /* ── ④ LES PALIERS ───────────────────────────────────────────────────── */
 dit('paliers par le prix : 15 000 / 15 001 / 40 001 / 100 001', [0, 1, 2, 3], [15000, 15001, 40001, 100001].map((p) => palierDe(r, 'x', p)));
 dit('un prix inconnu se range au palier le plus haut', 3, palierDe(r, 'x', undefined));
-dit('un palier pose a la main l emporte sur le prix', 2, palierDe(r, 'sv-atl-i-med', undefined));
+dit('un palier pose a la main l emporte sur le prix', 2, palierDe(r, 'sv-atl-i-vek', undefined));
 
 /* ── ⑤ LES LIENS ET LA SANTÉ ──────────────────────────────────────────── */
 const lie = relie(r, contours, 'svc-extension', true);

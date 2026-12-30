@@ -177,6 +177,9 @@ export type Service = {
       base et le tarif fin, jamais le saut d'un calibre au suivant.
       `prixParLongueur` reste le plancher. Absent : le comptage d'avant. */
   auDelaDesLocks?: { seuil: number; tarifParLongueur: Partial<Record<LongueurId, number>> };
+  /** PAS DE PETITE MONNAIE (Yéman, 30 décembre 2026) : le prix au lock de cette fiche monte au 500 F supérieur
+      (113 locks à 1 200 F : 136 000 F, jamais 135 600). Absent : au franc près, comme avant. */
+  arrondi500?: boolean;
   /** Qui commande le prix : le comptage ou la tranche. Voir TarifMode. */
   tarifMode?: TarifMode;
   /** Prestations reellement couvertes par ce forfait. Voir ServiceInclus. */
@@ -247,6 +250,10 @@ export type Service = {
       45 minutes et l'agenda aurait débordé sur le rituel suivant.
       Absent pour une longueur = `durationMin`, la durée annoncée. */
   dureeParLongueur?: Partial<Record<LongueurId, number>>;
+  /** DURÉE PAR CALIBRE, puis par longueur, en minutes (30 décembre 2026). VÈKPÈ™ est une seule fiche pour toutes les
+      tailles : le prix suit les locks, la durée suit la taille (trois heures en Jumbo, douze en Nano). Calibre
+      inconnu ou longueur absente : `dureeParLongueur`, puis `durationMin`. */
+  dureeParCalibre?: Record<string, Partial<Record<LongueurId, number>>>;
   /** CALIBRE PROPRE — la prestation n'existe QUE dans cette tranche. Un VÈKPÈ™
       Jumbo, c'est 50 à 100 locks : au-delà, ce n'est pas « plus cher », ça
       n'existe pas. Le nombre de locks de la cliente CHOISIT la création ; il ne
@@ -490,6 +497,9 @@ export type ServiceInclus = {
       Le Moment offre le VÍVÍVÓ™ et la sortie Signature. Un pourcentage sur
       tout le forfait ne dirait pas la même chose à toutes les têtes. */
   offert?: boolean;
+  /** LA REMISE DE CETTE LIGNE SEULE, en pourcentage (30 décembre 2026) : VÈKPÈ™ × GBÈJÍ™ vend la création au prix
+      plein et ses trois entretiens à − 20 %. Le prix de la ligne monte au 500 F supérieur. Absente : prix plein. */
+  remisePct?: number;
   /** LA VENUE DU PLAN QUI CONSOMME CETTE LIGNE — 7 novembre 2026 (« Quand je prends Le Moment, je dois voir
       lesquels des services je consomme à chaque séance », Yéman). Pour Le Moment cuir chevelu en quatre venues :
       1 à 4, la répartition lue par l'écran (le détail venue par venue). `afterWeeks` reste le guide du délai ; une

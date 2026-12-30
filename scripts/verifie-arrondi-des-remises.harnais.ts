@@ -163,8 +163,8 @@ dit(2, 'la porte de date', [false, true, true, false],
   const ticket = source('src/apps/trone/routes/vente/encaissement-pur.ts');
   dit(9, 'le forfait du Catalogue et son apercu passent par la regle', [true, true, true, true], [
     /return prixApresRemisePct\(somme, remise\);/.test(pricing),
-    /prixApresRemisePct\(inclusValeur, remisePct\)/.test(catalogue),
-    /prixApresRemisePct\(inclusValeurHaute, remisePct\)/.test(catalogue),
+    /prixApresRemisePct\(apresLesLignes\('bas'\), remisePct\)/.test(catalogue),
+    /prixApresRemisePct\(apresLesLignes\('haut'\), remisePct\)/.test(catalogue),
     /prix: prixApresRemisePct\(compo, remisePct\)/.test(catalogue),
   ]);
   dit(9, 'la Caisse : la ligne et la piece passent par la regle', [true, true], [

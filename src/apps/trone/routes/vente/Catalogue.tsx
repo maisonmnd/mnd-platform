@@ -834,11 +834,13 @@ export default function Catalogue() {
   const remisePct = svcForm?.forfaitRemise.trim()
     ? Math.max(0, Math.min(100, parseInt(svcForm.forfaitRemise.replace(/[^0-9]/g, ''), 10) || 0))
     : undefined;
+  /* La remise d'une ligne (30 décembre 2026) passe avant celle du forfait. */
+  const apresLesLignes = (cote: 'bas' | 'haut') => inclusPaires.reduce((n, x) => n + (x.inc.offert ? 0 : prixApresRemisePct(x[cote], x.inc.remisePct ?? 0)), 0);
   const inclusPrix = remisePct !== undefined
-    ? prixApresRemisePct(inclusValeur, remisePct)
+    ? prixApresRemisePct(apresLesLignes('bas'), remisePct)
     : inclusSaisi;
   const inclusPrixHaut = remisePct !== undefined
-    ? prixApresRemisePct(inclusValeurHaute, remisePct)
+    ? prixApresRemisePct(apresLesLignes('haut'), remisePct)
     : inclusSaisi;
   const inclusEcart = inclusValeur - inclusPrix;
 
@@ -855,8 +857,10 @@ export default function Catalogue() {
      les montants diffèrent vraiment. Mémoïsé : chaque frappe du formulaire
      relançait tranches × includes × catalogue de recherches. */
   const cleForm = svcForm
-    ? `${svcForm.id}|${svcForm.includes.map((i) => i.serviceId || (i.categoryId ? `c:${i.categoryId}` : i.productId ? `p:${i.productId}` : '')).join(',')}|${svcForm.forfaitRemise}`
+    ? `${svcForm.id}|${svcForm.includes.map((i) => i.serviceId || (i.categoryId ? `c:${i.categoryId}` : i.productId ? `p:${i.productId}` : '') + (i.remisePct ? `-${i.remisePct}` : '')).join(',')}|${svcForm.forfaitRemise}`
     : '';
+  /* Une création au lock n'a pas de prix sans longueur : l'aperçu se lit alors en mi-long, et le dit. */
+  const auLockParLongueur = (svcForm?.includes ?? []).some((i) => Object.keys(services.find((s) => s.id === i.serviceId)?.tarifLockParLongueur ?? {}).length > 0);
   const prixParModele = useMemo(() => {
     if (!svcForm || remisePct === undefined) return [];
     const incs = svcForm.includes.filter((i) => i.serviceId || i.categoryId || i.productId);
@@ -865,12 +869,14 @@ export default function Catalogue() {
       id: svcForm.id || 'apercu-forfait', name: '', categoryId: '',
       priceXof: 0, durationMin: 0, includes: incs,
     } as unknown as Service;
+    /* La valeur barrée : la même composition, sans aucune remise de ligne. */
+    const plein = { ...virtuel, includes: incs.map((i) => ({ ...i, remisePct: undefined })) } as Service;
     const rows = bands.map((b, i) => {
       const rep = b.maxLocks ?? ((bands[i - 1]?.maxLocks ?? 0) + 1);
-      const p: PersonalPricing = { band: b, lockCount: rep, clientCoef: 1, sets: bandSets, cats: categories };
+      const p: PersonalPricing = { band: b, lockCount: rep, clientCoef: 1, sets: bandSets, cats: categories, ...(auLockParLongueur ? { longueur: 'mi-long' as const } : {}) };
       const compo = forfaitPriceXof(virtuel, p, services, products);
       if (compo === undefined) return { b, valeur: 0, prix: null as number | null };
-      return { b, valeur: compo, prix: prixApresRemisePct(compo, remisePct) };
+      return { b, valeur: forfaitPriceXof(plein, p, services, products) ?? compo, prix: prixApresRemisePct(compo, remisePct) };
     });
     /* Un seul montant distinct = rien à tabuler ; le récapitulatif suffit. */
     return new Set(rows.filter((r) => r.prix != null).map((r) => r.prix)).size > 1 ? rows : [];
@@ -2413,9 +2419,10 @@ export default function Catalogue() {
                 </div>
               )}
               {svcForm.includes.length > 0 && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 84px 52px 26px', gap: 8, marginBottom: 4 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 62px 56px 26px 22px', gap: 8, marginBottom: 4 }}>
                   <span className="mnd-muted" style={{ fontSize: 10, letterSpacing: '.1em', textTransform: 'uppercase' }}>Prestation</span>
-                  <span className="mnd-muted" style={{ fontSize: 10, letterSpacing: '.1em', textTransform: 'uppercase' }}>Semaines</span>
+                  <span className="mnd-muted" style={{ fontSize: 10, letterSpacing: '.1em', textTransform: 'uppercase' }}>Sem.</span>
+                  <span className="mnd-muted" style={{ fontSize: 10, letterSpacing: '.1em', textTransform: 'uppercase' }}>− %</span>
                   <span />
                   <span />
                 </div>
@@ -2425,7 +2432,7 @@ export default function Catalogue() {
                    `<select>` dont le libelle est long refuse de se retrecir et
                    pousse les colonnes suivantes hors du cadre — c'est ce qui
                    faisait deborder la fenetre et sortir la colonne semaines. */
-                <div key={`inc-${i}`} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 84px 52px 26px', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                <div key={`inc-${i}`} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 62px 56px 26px 22px', gap: 8, alignItems: 'center', marginBottom: 6 }}>
                   <select
                     className="ds-select"
                     style={{ minWidth: 0, width: '100%' }}
@@ -2512,7 +2519,22 @@ export default function Catalogue() {
                         ? { ...x, afterWeeks: parseInt(e.target.value.replace(/[^0-9]/g, ''), 10) || undefined }
                         : x)),
                     })}
-                    placeholder="semaines"
+                    placeholder="0"
+                    aria-label="Semaines après la visite"
+                  />
+                  {/* LA REMISE DE CETTE LIGNE SEULE (30 décembre 2026) : la création au prix plein, ses entretiens à − 20 %. */}
+                  <Input
+                    inputMode="numeric"
+                    style={{ width: '100%', minWidth: 0, textAlign: 'center' }}
+                    value={inc.remisePct ? String(inc.remisePct) : ''}
+                    onChange={(e) => setSvcForm({
+                      ...svcForm,
+                      includes: svcForm.includes.map((x, j) => (j === i
+                        ? { ...x, remisePct: Math.min(100, parseInt(e.target.value.replace(/[^0-9]/g, ''), 10) || 0) || undefined }
+                        : x)),
+                    })}
+                    placeholder="0"
+                    aria-label="Remise de cette ligne, en pourcentage"
                   />
                   {/* 7 novembre 2026 (Y.) : « mets-moi des onglets up and down » : monter ou descendre une ligne du forfait. */}
                   <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 3 }}>
@@ -2573,7 +2595,7 @@ export default function Catalogue() {
                   {prixParModele.length > 0 ? (
                     <div style={{ margin: '2px 0 8px', paddingTop: 6, borderTop: '1px solid var(--line)' }}>
                       <div className="mnd-muted" style={{ fontSize: 10, letterSpacing: '.1em', textTransform: 'uppercase', marginBottom: 6 }}>
-                        Le prix par modèle
+                        Le prix par modèle{auLockParLongueur ? ' · mi-long' : ''}
                       </div>
                       {prixParModele.map(({ b, valeur, prix }) => (
                         <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontFamily: 'var(--font-sans)', fontSize: 12, marginBottom: 3 }}>

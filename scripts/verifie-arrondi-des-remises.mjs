@@ -71,7 +71,7 @@ const FAUTES = [
   { n: 9, fichier: FA, avant: 'const d = figeLesRemisesDeLaPiece(dBrut,', apres: 'const d = (<T,>(x: T, _a?: unknown) => x)(dBrut,' },
   { n: 9, fichier: FA, avant: 'const apercu = editing\n    ? figeLesRemisesDeLaPiece(editing.draft,', apres: 'const apercu = editing\n    ? ((x: Invoice, _a?: unknown) => x)(editing.draft,' },
   { n: 9, fichier: BO, avant: '? { discountXof: chiffre.remiseOffre }', apres: '? (chiffre.sansRemiseXof > 0 ? { discountXof: chiffre.remiseOffre } : { discountPct: chiffre.pctOffre })' },
-  { n: 9, fichier: CT, avant: 'prixApresRemisePct(inclusValeur, remisePct)', apres: 'Math.round(inclusValeur * (1 - remisePct / 100))' },
+  { n: 9, fichier: CT, avant: "prixApresRemisePct(apresLesLignes('bas'), remisePct)", apres: "Math.round(apresLesLignes('bas') * (1 - remisePct / 100))" },
   { n: 9, fichier: CT, avant: 'prix: prixApresRemisePct(compo, remisePct)', apres: 'prix: Math.round(compo * (1 - remisePct / 100))' },
 ];
 

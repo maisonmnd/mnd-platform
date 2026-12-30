@@ -78,7 +78,8 @@ export const SENS_DES_POINTS: Record<number, string> = {
    Trône le jour où elles existent. */
 const P = {
   ori: 'sv-koko-ori', acc: 'sv-koko-sui', bil: 'sv-koko-bilan', con: 'svc-doto-conseil', essai: 'sv-sup-30',
-  jum: 'sv-atl-i-jum', med: 'sv-atl-i-med', min: 'sv-atl-i-min', mic: 'sv-atl-i-mic', nan: 'sv-atl-i-nan', pic: 'sv-atl-i-pic',
+  /* Une seule création depuis le 30 décembre 2026, quelle que soit la taille (Yéman) ; les six tailles sont archivées. */
+  vek: 'sv-atl-i-vek',
   xxl: 'sv-sup-40', prel: 'sv-sup-03-c',
   pcc: 'sv-souv-crea', pcr: 'sv-souv-rep', pc1: 'sv-souv-1h', pc2: 'sv-souv-2h',
   finl: 'sv-finfin-legere', fine: 'sv-atl-iv-gbe-c', finp: 'sv-atl-iv-gbp-c', alala: 'sv-atl-iv-ala-c', finr: 'sv-plt-50-ret-r-c',
@@ -112,13 +113,13 @@ export const FAMILLES_DE_DEPART: Famille[] = [
 ];
 
 const S: [IdFamille, string, number, Cle[], 'peau'?][] = [
-  ['creer', 'Je veux mes premières locks', 30, ['ori', 'jum', 'med', 'essai']],
-  ['creer', 'Je veux des locks fines, très définies', 20, ['ori', 'min', 'mic', 'essai']],
-  ['creer', 'Je veux des locks épaisses, faciles à vivre', 15, ['ori', 'jum', 'med']],
+  ['creer', 'Je veux mes premières locks', 30, ['ori', 'vek', 'essai']],
+  ['creer', 'Je veux des locks fines, très définies', 20, ['ori', 'vek', 'essai']],
+  ['creer', 'Je veux des locks épaisses, faciles à vivre', 15, ['ori', 'vek']],
   ['creer', 'J’hésite sur la taille de mes locks', 10, ['essai', 'ori']],
   ['creer', 'Je veux voir le résultat avant de m’engager', 10, ['essai', 'ori']],
   ['creer', 'Mes cheveux sont lisses ou bouclés : est-ce possible ?', 15, ['ori', 'prel']],
-  ['creer', 'Je veux des locks très fines, presque des fils', 25, ['ori', 'nan', 'pic']],
+  ['creer', 'Je veux des locks très fines, presque des fils', 25, ['ori', 'vek']],
   ['creer', 'Je veux reprendre les contours un mois après ma création', 10, ['retc']],
   ['creer', 'Je veux être seule au salon pendant ma création', 15, ['pcc']],
   ['creer', 'Mes cheveux sont très longs', 10, ['xxl']],
@@ -242,7 +243,7 @@ export const BESOINS_DE_DEPART = (): ReglagesDesBesoins => ({
   sansSeuil: SANS_SEUIL.map((c) => P[c]),
   /* Medium se compte au lock, sans plancher : le prix ne dit pas son palier.
      Le Moment Cuir chevelu est un forfait composé. Posés à la main. */
-  paliersPoses: { [P.med]: 2, [P.momc]: 2 },
+  paliersPoses: { [P.vek]: 2, [P.momc]: 2 },
   /* Détox et décapant. La décoloration n'y est plus (17 novembre 2026) : elle se réserve directement. */
   ecartesParLaPeau: [P.wewe, P.wedec, P.wd, P.momc],
 });
