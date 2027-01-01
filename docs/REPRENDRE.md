@@ -2,6 +2,16 @@
 
 État au 15 août 2026. À lire en premier dans une nouvelle session.
 
+## LES VŒUX 2027 — 1er janvier 2027, départ le samedi 2 janvier à 10 h (deux SQL, un modèle Meta ; aucune fonction, aucune publication)
+
+« Je veux juste un message de vœu, rien de plus », « je veux un message automatique », « tout part demain à 10 h » (Yéman).
+
+- **Le modèle** `voeux_nouvelle_annee_2027` (Marketing, French, une variable : l'appel) : approuvé chez Meta le 1er janvier.
+- **Le dépôt** : `supabase/voeux_2027_depot.sql` pose 194 lignes « retenu » (une par numéro, adressée au payeur du foyer) ; `supabase/voeux_2027_depart.sql` les passe « en-attente ». Ne pas les relancer après le 2 janvier.
+- **La règle** : un vœu n'est pas une nouvelle, il part à toutes sauf refus et STOP, comme la carte d'anniversaire. Type `gerard` sans genre : sollicitation pour le facteur, sans trace pour Perle. Le type `campagne` aurait exigé l'accord des nouvelles (19 fiches).
+- **À savoir** : Perle se tait quatorze jours après tout message hors service, donc après ce vœu aussi (jusqu'au 16 janvier).
+- **Écartés** : 12 numéros (refus), 23 jamais venus, 3 numéros faux sur leur fiche, à corriger avec Yéman.
+
 ## LE DEVIS D'UNE CRÉATION — 30 décembre 2026, **EN LIGNE** (Trône et Ma Couronne, build 20261230144036 @ c93de0659, 667/667 et 319/319 à 14:47Z ; `reglage_vekpe_deux_fiches_20261230.sql` PASSÉ à 14:37Z, `reglage_vekpe_recompose_20261230.sql` PASSÉ à 14:48Z : ne pas les relancer ; aucune fonction, aucun secret). Rien vu avec elle sur une vraie consultation.
 
 « Essentiel c'est du vekpe seul, confort c'est vekpe × gbeji, signature c'est confort + quelque chose. » (Yéman ; maquette approuvée par « construis ».)
