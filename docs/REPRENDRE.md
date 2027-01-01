@@ -7,7 +7,7 @@
 « Je veux juste un message de vœu, rien de plus », « je veux un message automatique », « tout part demain à 10 h » (Yéman).
 
 - **Le modèle** `voeux_nouvelle_annee_2027` (Marketing, French, une variable : l'appel) : approuvé chez Meta le 1er janvier.
-- **Le dépôt** : `supabase/voeux_2027_depot.sql` pose 194 lignes « retenu » (une par numéro, adressée au payeur du foyer) ; `supabase/voeux_2027_depart.sql` les passe « en-attente ». Ne pas les relancer après le 2 janvier.
+- **Le dépôt** : `supabase/voeux_2027_depot.sql` pose 194 lignes « retenu » (une par numéro, adressée au payeur du foyer) ; `supabase/voeux_2027_depart.sql` les passe « en-attente ». PASSÉS tous les deux le 1er janvier à 21:18Z, avec `reglage_voeux_nouvelle_annee_2027_approuve_20270101.sql` (21:20Z) : ne pas les relancer. 194 « en-attente » relus en base, aucun écart avec les fiches. Le départ réel reste à regarder le 2 janvier.
 - **La règle** : un vœu n'est pas une nouvelle, il part à toutes sauf refus et STOP, comme la carte d'anniversaire. Type `gerard` sans genre : sollicitation pour le facteur, sans trace pour Perle. Le type `campagne` aurait exigé l'accord des nouvelles (19 fiches).
 - **À savoir** : Perle se tait quatorze jours après tout message hors service, donc après ce vœu aussi (jusqu'au 16 janvier).
 - **Écartés** : 12 numéros (refus), 23 jamais venus, 3 numéros faux sur leur fiche, à corriger avec Yéman.
