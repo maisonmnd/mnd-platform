@@ -5,8 +5,9 @@
 -- « Tu peux renvoyer la carte à tous en un deuxième message. Pas de souci »
 -- (Yéman). Le premier message est parti à 10 h ; la carte suit.
 -- Modèle Meta `voeux_2027_carte` (Marketing, French) : une image, une ligne.
--- L'image est servie par le Trône (public/assets/cartes/carte-voeux-2027.png),
--- à côté de la carte d'anniversaire (IMAGE_DE_LA_CARTE, gerard-pur.ts).
+-- L'image est servie par le Trône (public/assets/cartes/carte-voeux-2027-large.png),
+-- à côté de la carte d'anniversaire (IMAGE_DE_LA_CARTE, gerard-pur.ts). En
+-- largeur, au format de l'en-tête WhatsApp : en hauteur, le logo est rogné.
 --
 -- À qui : celles que WhatsApp a servies ce matin. Un numéro « non remis » n'en
 -- reçoit pas : le même refus tomberait, et cinq refus de suite mettraient le
@@ -39,7 +40,7 @@ select 'voeux-2027-carte-' || (d->>'clientId') || '-whatsapp', branch_id, jsonb_
   'texte', 'La carte de vœux 2027. Une très belle année 2027, à vous et aux vôtres.',
   'colis', jsonb_build_object('genre', 'whatsapp', 'numero', numero, 'modele', 'voeux_2027_carte',
     'composants', jsonb_build_array(jsonb_build_object('type', 'header', 'parameters', jsonb_build_array(
-      jsonb_build_object('type', 'image', 'image', jsonb_build_object('link', 'https://maisonmnd.com/trone/assets/cartes/carte-voeux-2027.png'))))),
+      jsonb_build_object('type', 'image', 'image', jsonb_build_object('link', 'https://maisonmnd.com/trone/assets/cartes/carte-voeux-2027-large.png'))))),
     'texteAuFil', E'[La carte de vœux 2027]\n\nUne très belle année 2027, à vous et aux vôtres.\n\nmi nyɔ́ ɖɛkpɛ, votre beauté est déjà là', 'parQui', 'Le Trône'))
 from matin
 on conflict (id) do nothing;
